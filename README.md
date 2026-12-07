@@ -291,7 +291,3 @@ height to print with and the parameters for the design files (`line_width`, `bri
   * `tools/check_deps.py` (`make lint`): keeps the library layered (no `lib/*.scad` file uses a name defined in a later one); `--graph` prints every file's dependencies.
 
 How the default design works and why (fuselage cavity, hinges, joints, spars, servo installation, the sweep / washout / airfoil studies): [docs/design-notes.md](docs/design-notes.md).
-
-## Repository Topics
-
-`lw-pla` · `3d-printing` · `flying-wing` · `rc-aircraft` · `openscad` · `aerodynamics` · `aeroelasticity` · `finite-element-analysis` · `additive-manufacturing`
