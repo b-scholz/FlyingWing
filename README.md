@@ -1,16 +1,117 @@
-# Vase-mode Prandtl flying wing
+# FlyingWing — LW-PLA Flying Wing Design, Analysis & Manufacturing
 
-A parametric, 3D-printable flying wing: a swept elliptic wing with Prandtl's bell lift distribution, blended into a lifting fuselage, with a pusher motor or as a glider, a small fin or winglets. The aircraft is an OpenSCAD library (`lib/`) driven by design files (`designs/`); scripts analyse every design aerodynamically, check every printed part and write a report per design.
+**An integrated engineering and additive manufacturing framework for designing, analysing and producing ultra-lightweight 3D-printed flying wings.**
 
-## Concept
+FlyingWing is a parametric aircraft design and manufacturing project focused on **LW-PLA (Lightweight PLA) flying wings**. It combines aerodynamic design, structural engineering, aeroelastic analysis and specialised 3D-printing technology in a single workflow.
 
-* **Tailless, wingletless.** Pitch stability comes from sweep and washout; the washout follows Prandtl's (1933) bell distribution, so the outer wing runs in upwash and the elevons yaw proverse. Two elevons act as elevator and ailerons. (Winglets are an option, `winglet = true`: see `wing1m_winglet`; so are flaperons, `flaperon = true`: an inboard control surface on the elevon's hinge axis that works as camber / reflex flap and aileron: see `wing2_5m`.)
-* **Blended lifting fuselage.** NACA 5-digit sections blend into the wing root; a root fairing makes the fuselage–wing junction smooth (C1 outline and thickness). An electronics cavity with a flush, stepped access hatch carries battery, flight controller, receiver and ESC; a tail cone carries the pusher motor and a small fin.
-* **Printed in vase (spiral) mode.** Every wing and fuselage part prints as one continuous perimeter line per layer. The internal structure (diagonal rib grid, spar tubes, crash nose box, solid zones around hinges and horns) is cut into the solid model as 0.05 mm slits, which the slicer turns into fused double walls.
-* **Simple structure.** Two straight carbon spars run through all sections and a PLA joiner (two halves and a base, glued and screwed together inside the fuselage through the hatch); the sections (2, 4, or more for large wings: `mid_count`) join with flush sleeve joints; printed TPU flat hinges carry the elevons; a servo box with a flush cover sits in the flap section.
-* **Analysis built in.** A lifting-line estimate in OpenSCAD (polars from NeuralFoil), a vortex-lattice analysis (AeroSandbox) with elevon polars, flight envelope and dynamic modes, and slice-based printability checks.
+The project goes beyond generating printable aircraft geometry. It develops complete flying-wing airframes in which the aerodynamic surfaces, fuselage, internal structural reinforcement and manufacturing constraints are designed together.
 
-Each design has **one annotated report** (`output/<design>/report/README.md`): renders and exploded views, key figures, configuration, weights and balance, performance (stall, minimum sink, best L/D, top speed, climb; polars), spanwise loading, stability and dynamic modes, part checks and all parameters, every section with a short aerodynamic explanation of its data.
+A defining feature is the use of **continuous vase-mode (spiralized) printing for both wings and fuselage**, with the internal structural architecture integrated directly into the printed geometry. This makes it possible to manufacture lightweight, structurally reinforced airframe components without relying on conventional infill.
+
+## Key Features
+
+### 1. LW-PLA Flying Wing Design
+
+- Parametric design of swept, elliptic flying wings.
+- Prandtl-inspired bell-shaped lift distribution and spanwise washout.
+- Aerodynamic optimisation of airfoils, sweep, chord and twist.
+- Integrated lifting fuselage with smoothly blended wing roots.
+- Configurations for powered pusher aircraft and unpowered gliders.
+- Optional winglets, flaperons, FPV equipment and payload bays.
+- Modular designs scalable across different wingspans.
+
+### 2. Continuous 3D Printing with Integrated Internal Structures
+
+The central manufacturing concept is to print the wing and fuselage components in **vase mode (continuous spiralized extrusion)**.
+
+Rather than using conventional infill to provide structural support, the internal architecture is incorporated directly into the CAD geometry.
+
+The design integrates:
+
+- Single-skin aerodynamic outer shells.
+- Internal diagonal rib grids for structural stiffness.
+- Integrated carbon-fibre spar tubes and alignment channels.
+- Reinforced leading edges and crash-resistant nose structures.
+- Local reinforcement around hinges, control horns and servo installations.
+- Internal fuselage wall reinforcement and structural supports.
+
+The internal features are generated as extremely narrow geometric slits in the solid model. During slicing, these features produce fused double-wall structures while preserving the continuous vase-mode printing strategy.
+
+**The result is an integrated lightweight airframe architecture: aerodynamic shell and internal reinforcement are manufactured together, rather than assembled from separately printed ribs and conventional infill structures.**
+
+This approach is specifically developed around the characteristics of foaming LW-PLA, including extrusion width, expansion, density, layer adhesion and structural performance.
+
+### 3. Comprehensive Aerodynamic and Engineering Analysis
+
+Every aircraft design is supported by a dedicated engineering analysis workflow.
+
+The project incorporates:
+
+- **Aerodynamic analysis:** lifting-line calculations, airfoil polars and vortex-lattice modelling.
+- **Performance analysis:** lift and drag polars, stall speed, minimum sink, best glide ratio, climb performance and maximum speed.
+- **Stability analysis:** centre of gravity, neutral point, static margin, trim and dynamic stability modes.
+- **Structural analysis:** finite-element modelling of wings, spars, hinges and critical structural regions.
+- **Aeroelastic analysis:** flutter, divergence, control-surface effectiveness and roll reversal.
+- **Propulsion analysis:** motor, propeller, battery and ESC selection for powered configurations.
+- **Flight envelope analysis:** load limits, operating speeds, stall progression and control authority.
+- **Manufacturing analysis:** print geometry, build-volume constraints, vase-mode continuity and printable-part validation.
+
+The analysis tools combine OpenSCAD, Python, NeuralFoil, AeroSandbox and PyNite FEM.
+
+### 4. Manufacturing Validation and Print Testing
+
+The design process also addresses the practical challenges of printing structural components in LW-PLA.
+
+Dedicated print tests evaluate:
+
+- Foaming behaviour and resulting material density.
+- Extrusion temperature and flow.
+- Line width and layer height.
+- Layer adhesion and structural strength.
+- Fusion of internal rib and spar structures.
+- Spar clearances and mechanical fit.
+- Printable wall angles and overhang behaviour.
+
+Automated geometry and vase-mode checks validate generated STL files before manufacturing.
+
+### 5. Complete Design-to-Manufacturing Workflow
+
+The project provides an integrated pipeline:
+
+1. Define the aircraft using parametric design files.
+2. Generate aerodynamic geometry and internal structural features.
+3. Analyse aerodynamic performance and stability.
+4. Evaluate structural strength and aeroelastic behaviour.
+5. Optimise propulsion and flight configurations where applicable.
+6. Generate printable STL components.
+7. Validate geometry and continuous vase-mode printability.
+8. Generate comprehensive engineering reports and manufacturing documentation.
+
+Each design produces a dedicated report containing aircraft renders, component views, aerodynamic performance, stability, structural analysis, mass properties, bill of materials and manufacturing checks.
+
+## Project Philosophy
+
+FlyingWing explores a different approach to lightweight RC aircraft construction:
+
+**Design the aerodynamics, structure and manufacturing process as one integrated engineering problem.**
+
+The objective is not simply to 3D-print an existing aircraft design, but to develop flying wings whose geometry, internal reinforcement, material properties and printing strategy are engineered together.
+
+The result is a reproducible, parametric design and manufacturing workflow for lightweight, structurally integrated, 3D-printed flying-wing aircraft.
+
+---
+
+## Getting Started
+
+See the sections below for installation, design generation, engineering analysis, print settings, assembly instructions and customisation.
+
+- `designs/` — Parametric aircraft configurations.
+- `lib/` — OpenSCAD geometry and structural design library.
+- `tools/` — Aerodynamic, structural and manufacturing analysis.
+- `airfoils/` — Airfoil definitions and aerodynamic polars.
+- `printtest/` — LW-PLA material and manufacturing calibration.
+- `docs/` — Design documentation and engineering notes.
+- `web/` — Browser-based aircraft designer.
 
 ## Building
 
@@ -190,3 +291,7 @@ height to print with and the parameters for the design files (`line_width`, `bri
   * `tools/check_deps.py` (`make lint`): keeps the library layered (no `lib/*.scad` file uses a name defined in a later one); `--graph` prints every file's dependencies.
 
 How the default design works and why (fuselage cavity, hinges, joints, spars, servo installation, the sweep / washout / airfoil studies): [docs/design-notes.md](docs/design-notes.md).
+
+## Repository Topics
+
+`lw-pla` · `3d-printing` · `flying-wing` · `rc-aircraft` · `openscad` · `aerodynamics` · `aeroelasticity` · `finite-element-analysis` · `additive-manufacturing`
