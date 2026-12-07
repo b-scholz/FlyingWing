@@ -1,0 +1,294 @@
+# FlyingWing: STL export, analysis, checks and a report folder per design.
+#
+#   make                 STLs + report + checks of DESIGN (default: designs/wing1_8_default.scad)
+#   make reports         the report folder of EVERY design in designs/ (output/<name>/report/README.md, html, pdf)
+#   make report          the report folder of DESIGN: output/<name>/report/README.md (configuration, weights,
+#                        performance, stability, parts and print checks, bill of materials, renders, diagrams,
+#                        VLM and FEM results) + report.html / report.pdf
+#   make html            only the HTML report: report.html (+ fem.html, aeroelastic.html, ... per analysis), styled, images beside it
+#   make pdf             only the PDF report: report.pdf (design report + FEM, A4; needs Google Chrome or Chromium,
+#                        CHROME=/path/to/chrome to choose one) and pandoc
+#   make printtest       generic test prints for the slicer settings of every design (temperature tower, line-width
+#                        coupons, rod-fit combs, slits, overhang): printtest/printtest.scad -> printtest/stl/,
+#                        printtest/README.md (procedure, band table), printtest/measurements.csv (docs/print-test.md)
+#   make printtest-eval  evaluate the filled-in measurements.csv -> printtest/results.md (settings + design parameters)
+#   make stl             every printable part of DESIGN -> $(STL_DIR)/*.stl (+ report.txt)
+#   make check           geometry + vase-mode checks of the STLs; fails if a part fails
+#   make check-geometry  only: closed meshes, on the bed, fit the bed; fit checks of the design report
+#   make check-vase      only: one island per layer (spiral mode), every LAYER mm (0.2)
+#   make diagrams        only the lifting-line diagrams + data.json (~15 s)
+#   make vlm             only the vortex-lattice analysis (~1 min)
+#   make fem             only the structural analysis (FEM: spars, shell, hinges, impacts, the spar joiner and centre
+#                        fuselage, load limits; ~6 min)
+#   make propulsion      only the motor / prop / battery selection (powered designs; BEMT prop, motor model, the design's polar,
+#                        mass and CG; ~10 s); `make propulsion PROP_ARGS=--apply` writes the chosen setup into the design
+#   make aeroelastic     only flutter (p-k, body freedom), divergence, elevon effectiveness / reversal and the hinge
+#                        placement from the FEM and the VLM (~4 min); `make aeroelastic AE_ARGS=--apply` writes the
+#                        recommended hinge stations into the design
+#   make flight          only the flight checks (tools/flight_checks.py: trim / static margin / loads on the flexible wing,
+#                        servo torque, CG envelope, stall progression, adverse yaw and aileron differential, the circling
+#                        polar of gliders, tumbling, the dynamic gust response on the flexible aircraft; ~3 min)
+#   make fc              only the flight-controller parameters (tools/fc_params.py: INAV CLI, ArduPilot .param, PX4 script
+#                        and fc.md from the VLM, FEM, flight checks and propulsion; ~1 min)
+#   make service         only the service loads (tools/service_loads.py: prop vs structure resonance, belly landing, hand
+#                        launch, motor mount, heat; ~1 min)
+#   make spars           spar sizing for flutter (tools/spar_opt.py: the lightest rods that pass strength, flutter, divergence
+#                        and roll reversal; ~1 h; not part of `make report`); `make spars SPAR_ARGS=--apply` writes them
+#   make renders         only the OpenSCAD renders (assembly, exploded views; ~2.5 min each, parallel with -j)
+#   make report-txt      only the OpenSCAD design report ($(STL_DIR)/report.txt)
+#   make -j8 ...         parts and renders build in parallel
+#   make lint            library layering: no lib/*.scad file uses a name defined in a later one (tools/check_deps.py)
+#   make web             the browser designer: web/dist/flyingwing.html (one self-contained file, opens from disk:
+#                        parameters, 3D preview, checks, optimiser, STL export with OpenSCAD WebAssembly; needs Node.js)
+#   make web-test        the browser engine against desktop OpenSCAD: every design's report, every part's STL
+#                        (needs `make reports` output to compare with)
+#
+#   make DESIGN=designs/wing1_8_optimized.scad    -> output/wing1_8_optimized/stl/, output/wing1_8_optimized/report/
+#
+# Layout: output/<design>/stl/ (parts + report.txt), output/<design>/report/ (documents, diagrams, data)
+#   make PY=/path/to/python ...           use an existing Python with the packages of requirements.txt
+#
+# Only what changed is rebuilt (the design files, lib/*.scad, airfoils/*.scad, the tools).
+
+DESIGN   ?= designs/wing1_8_default.scad
+NAME     := $(basename $(notdir $(DESIGN)))
+OUTPUT   ?= output/$(NAME)
+STL_DIR  ?= $(OUTPUT)/stl
+OUT      ?= $(OUTPUT)/report
+OPENSCAD ?= openscad
+VENV     ?= .venv
+PY       ?= $(VENV)/bin/python
+LAYER    ?= 0.2
+DESIGNS  := $(filter-out designs/_%,$(wildcard designs/*.scad))
+
+# a design depends on its own file, the base design it includes, the library and the airfoils
+SRC := $(sort $(DESIGN) designs/wing1_8_default.scad) $(wildcard lib/*.scad) $(wildcard airfoils/*.scad)
+
+# wing_sections of the design (4: root mid flap tip + elevon elevon_tip; 2: root outer + elevon); the design
+# overrides the base design, which sets the default
+SECTIONS := $(shell sed -n 's/^wing_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+# elevon_root (elevon from the root face: two elevon parts also with 2 sections) and servo_place
+# (fuselage: a servo_mount per side instead of the wing's servo box, cover and horn), read the same way
+ELROOT := $(shell sed -n 's/^elevon_root[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+SPLACE := $(shell sed -n 's/^servo_place[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+# mid_count (4 sections: mid mid2 mid3 ...) and flaperon (one flaperon part per root / mid section)
+MIDC     := $(or $(shell sed -n 's/^mid_count[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1),1)
+FLAPERON := $(shell sed -n 's/^flaperon[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+# (2 .. n: empty for n < 2; BSD seq would count down)
+upto = $(shell i=2; while [ $$i -le $(1) ]; do echo $$i; i=$$((i + 1)); done)
+MIDS     := mid $(addprefix mid,$(call upto,$(MIDC)))
+FPSEC    := $(or $(shell sed -n 's/^flaperon_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1),0)
+FPN      := $(if $(filter 0,$(FPSEC)),$(shell echo $$(($(MIDC) + 1))),$(FPSEC))
+FLAPERONS := $(if $(filter true,$(FLAPERON)),flaperon $(addprefix flaperon,$(call upto,$(FPN))))
+ifeq ($(SECTIONS),2)
+WING_PARTS := root outer elevon $(if $(filter true,$(ELROOT)),elevon_tip)
+else
+WING_PARTS := root $(MIDS) flap elevon elevon_tip tip $(FLAPERONS)
+endif
+# (a flaperon wing has both: fuselage servos for the flaperons, wing servos for the elevons)
+ifeq ($(SPLACE),fuselage)
+SERVO_PARTS := servo_mount $(if $(filter true,$(FLAPERON)),servo_box servo_cover servo_horn)
+else
+SERVO_PARTS := servo_box servo_cover servo_horn
+endif
+# winglet = true: winglet_root and winglet per side
+WINGLET := $(shell sed -n 's/^winglet[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+CAMMOUNT := $(shell sed -n 's/^cam_mount[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+SIDED  := $(WING_PARTS) $(SERVO_PARTS) $(if $(filter true,$(WINGLET)),winglet_root winglet) $(if $(filter true,$(CAMMOUNT)),cam_mount) joiner
+# motor = false (glider): no motor mount; fin = false: no fin
+DROPBAY := $(shell sed -n 's/^drop_bay[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+MOTOR  := $(shell sed -n 's/^motor[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+FIN    := $(shell sed -n 's/^fin[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+SINGLE := hinges body_nose body_tail body_end hatch_nose hatch_tail $(if $(filter true,$(DROPBAY)),drop_door) $(if $(filter false,$(MOTOR)),,motor_mount) \
+          $(if $(filter false,$(FIN)),,fin) joiner_base
+SIDED_STL  := $(foreach p,$(SIDED),$(STL_DIR)/$(p)_left.stl $(STL_DIR)/$(p)_right.stl)
+SINGLE_STL := $(SINGLE:%=$(STL_DIR)/%.stl)
+STLS       := $(SIDED_STL) $(SINGLE_STL)
+REPORT_TXT := $(STL_DIR)/report.txt
+
+DIAGRAMS := $(addprefix $(OUT)/,planform.png spanwise.png polar.png mass.png stability.png data.json)
+VLM      := $(OUT)/vlm.txt $(OUT)/vlm_loading.png
+RENDERS  := $(addprefix $(OUT)/,assembly.png exploded.png exploded_flap.png)
+FEM      := $(OUT)/fem.md
+AE       := $(OUT)/aeroelastic.md
+FLIGHT   := $(OUT)/flight.md
+SERVICE  := $(OUT)/service.md
+FC       := $(OUT)/fc.md
+PROP     := $(if $(filter true,$(shell sed -n 's/^motor *= *\([a-z]*\).*/\1/p' $(DESIGN) | tail -1)),$(OUT)/propulsion.md,$(if $(filter false,$(shell sed -n 's/^motor *= *\([a-z]*\).*/\1/p' $(DESIGN) | tail -1)),,$(OUT)/propulsion.md))
+PT_DIR   := printtest
+HTML     := $(OUT)/report.html
+PDF      := $(OUT)/report.pdf
+EXPORT   := tools/export_report.py tools/report.css tools/report_links.lua
+CHECK    := $(PY) tools/check_parts.py --stl $(STL_DIR) --design $(DESIGN) --report $(REPORT_TXT) --out $(OUT) --step $(LAYER)
+
+# OpenSCAD cameras (gimbal: translate, rotate, distance; --viewall fits the distance) and label rotation.
+# The labels lie flat in XY: a view turned about Z needs label_rot turned by the same angle to stay
+# readable. Exploded view: span across the image, nose down (like exploded_view.jpg).
+CAM_assembly      := 0,0,0,55,0,215,1
+CAM_exploded      := 0,0,0,20,0,270,1
+CAM_exploded_flap := 0,0,0,20,0,0,1
+LROT_assembly      := 0
+LROT_exploded      := 270
+LROT_exploded_flap := 0
+
+.PHONY: all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion flight service fc spars html pdf printtest printtest-eval venv lint web web-test \
+        clean clean-stl clean-reports distclean help
+.DELETE_ON_ERROR:
+
+all: stl report check
+
+help:
+	@sed -n '2,/^$$/p' Makefile | sed 's/^# \{0,1\}//'
+
+# ---------------------------------------------------------------- every design
+reports:
+	@for d in $(DESIGNS); do \
+	  echo "== $$d"; $(MAKE) --no-print-directory DESIGN=$$d report || exit 1; done
+
+# ---------------------------------------------------------------- STL export
+stl: $(STLS) $(REPORT_TXT)
+
+# root_left.stl -> part "root", side "left"
+$(SIDED_STL): $(STL_DIR)/%.stl: $(SRC)
+	@echo "-> $@"; mkdir -p $(@D)
+	@stem=$*; $(OPENSCAD) --backend=Manifold -q -o $@ -D "part=\"$${stem%_*}\"" -D "side=\"$${stem##*_}\"" $(DESIGN)
+
+$(SINGLE_STL): $(STL_DIR)/%.stl: $(SRC)
+	@echo "-> $@"; mkdir -p $(@D)
+	@$(OPENSCAD) --backend=Manifold -q -o $@ -D 'part="$*"' $(DESIGN)
+
+report-txt: $(REPORT_TXT)
+$(REPORT_TXT): $(SRC)
+	@echo "-> $@"; mkdir -p $(@D)
+	@$(OPENSCAD) -o $@.echo -D 'part="report"' $(DESIGN) 2>/dev/null
+	@sed 's/^ECHO: //; s/"//g' $@.echo > $@ && rm -f $@.echo
+
+# ---------------------------------------------------------------- report folder
+report: $(OUT)/README.md $(HTML) $(PDF)
+
+$(OUT)/README.md: $(OUT)/.diagrams $(OUT)/.vlm $(OUT)/.checked $(FEM) $(AE) $(PROP) $(FLIGHT) $(SERVICE) $(FC) $(RENDERS) $(wildcard $(OUT)/spars.md) tools/make_report.py | $(PY)
+	$(PY) tools/make_report.py $(DESIGN) --out $(OUT) --stl $(STL_DIR)
+
+# lifting line of lib/estimate.scad: planform, spanwise solution, polars, masses, stability + data.json
+diagrams: $(DIAGRAMS)
+$(OUT)/.diagrams: $(SRC) tools/plot_analysis.py | $(PY)
+	@mkdir -p $(OUT)
+	$(PY) tools/plot_analysis.py $(DESIGN) --out $(OUT)
+	@touch $@
+$(DIAGRAMS): $(OUT)/.diagrams
+
+# vortex lattice (AeroSandbox): comparison table, elevon polars, flight envelope, dynamic modes, span loading
+vlm: $(VLM)
+$(OUT)/.vlm: $(SRC) tools/vlm_wing.py | $(PY)
+	@mkdir -p $(OUT)
+	$(PY) tools/vlm_wing.py $(DESIGN) --plot $(OUT)/vlm_loading.png > $(OUT)/vlm.txt
+	@touch $@
+$(VLM): $(OUT)/.vlm
+
+# HTML (report.html, fem.html, aeroelastic.html) and PDF (report.pdf: all documents, A4) from the markdown (pandoc + headless Chrome)
+html: $(HTML)
+pdf: $(PDF)
+$(HTML): $(OUT)/README.md $(EXPORT) | $(PY)
+	$(PY) tools/export_report.py $(OUT) --html
+$(PDF): $(OUT)/README.md $(EXPORT) | $(PY)
+	$(PY) tools/export_report.py $(OUT) --pdf
+
+# print test: STLs + procedure (README.md) + measurements.csv; evaluation of the filled-in measurements
+printtest: $(PT_DIR)/README.md
+$(PT_DIR)/README.md: $(PT_DIR)/printtest.scad lib/printtest.scad lib/util.scad tools/print_test.py | $(PY)
+	$(PY) tools/print_test.py export --dir $(PT_DIR)
+	$(PY) tools/print_test.py plan --dir $(PT_DIR)
+printtest-eval: $(PT_DIR)/README.md
+	$(PY) tools/print_test.py evaluate --dir $(PT_DIR)
+
+# structural analysis (PyNite FEM): fem.md + fem_*.png + fem.json; uses the VLM's stall CL and inertias
+fem: $(FEM)
+$(FEM): $(SRC) tools/fem_wing.py tools/joiner_fem.py $(OUT)/.vlm | $(PY)
+	$(PY) tools/fem_wing.py $(DESIGN) --out $(OUT)
+
+# aeroelastics (p-k flutter with the reduced FEM wing, Theodorsen strips on the VLM lift slopes) and hinge placement
+aeroelastic: $(AE)
+$(AE): $(SRC) tools/aeroelastic.py tools/fem_wing.py $(OUT)/.vlm | $(PY)
+	$(PY) tools/aeroelastic.py $(DESIGN) --out $(OUT) $(AE_ARGS)
+
+# motor / prop / battery selection (BEMT prop, three-constant motor, the trimmed polar; not for gliders)
+propulsion: $(PROP)
+$(OUT)/propulsion.md: $(SRC) $(OUT)/.diagrams tools/propulsion.py tools/data/motors.csv | $(PY)
+	$(PY) tools/propulsion.py $(DESIGN) --out $(OUT) $(PROP_ARGS)
+
+# flight checks: flexible-wing trim, servo torque, CG envelope, stall progression, roll / adverse yaw, circling polar
+flight: $(FLIGHT)
+$(FLIGHT): $(SRC) tools/flight_checks.py tools/flight_dyn.py tools/aeroelastic.py $(FEM) $(OUT)/.vlm | $(PY)
+	$(PY) tools/flight_checks.py $(DESIGN) --out $(OUT) $(FLIGHT_ARGS)
+
+# service loads: resonance with the prop, belly landing, hand launch, motor mount, heat (uses fem.json, propulsion.json)
+# flight-controller parameters (INAV, ArduPilot, PX4) from the VLM and the other analyses
+fc: $(FC)
+$(FC): $(SRC) tools/fc_params.py tools/vlm_wing.py $(FLIGHT) $(FEM) $(PROP) $(OUT)/.vlm | $(PY)
+	$(PY) tools/fc_params.py $(DESIGN) --out $(OUT)
+
+service: $(SERVICE)
+$(SERVICE): $(SRC) tools/service_loads.py tools/aeroelastic.py $(FEM) $(PROP) $(OUT)/.vlm | $(PY)
+	$(PY) tools/service_loads.py $(DESIGN) --out $(OUT) $(SERVICE_ARGS)
+
+# spar sizing for flutter (long: not part of the report target)
+spars:
+	$(PY) tools/spar_opt.py $(DESIGN) --out $(OUT) $(SPAR_ARGS)
+
+# OpenSCAD renders (full render: the headless preview draws nothing)
+renders: $(RENDERS)
+$(RENDERS): $(OUT)/%.png: $(SRC) tools/autocrop.py | $(PY)
+	@echo "-> $@ (render, ~2.5 min)"; mkdir -p $(@D)
+	@$(OPENSCAD) --backend=Manifold -q -D 'part="$*"' -D 'label_rot=$(LROT_$*)' --render --imgsize=2400,1500 \
+	  --viewall --autocenter --camera=$(CAM_$*) --projection=p --colorscheme=Tomorrow -o $@ $(DESIGN)
+	@$(PY) tools/autocrop.py $@
+
+# ---------------------------------------------------------------- checks of the exported parts
+# .checked records the results for the report (never fails the build); `make check` fails on a failed part
+$(OUT)/.checked: $(STLS) $(REPORT_TXT) tools/check_parts.py | $(PY)
+	@mkdir -p $(OUT)
+	-@$(CHECK) geometry vase | grep -E "^(geometry|vase):|FAIL"
+	@touch $@
+
+check: $(OUT)/.checked
+	@grep -q "geometry: OK" $(OUT)/geometry_check.txt && grep -q "vase: OK" $(OUT)/vase_check.txt \
+	  && echo "checks OK ($(OUT)/geometry_check.txt, vase_check.txt)" \
+	  || { echo "CHECK FAILED: see $(OUT)/geometry_check.txt, vase_check.txt"; exit 1; }
+
+check-geometry: $(STLS) $(REPORT_TXT) | $(PY)
+	@mkdir -p $(OUT); $(CHECK) geometry
+
+check-vase: $(STLS) | $(PY)
+	@mkdir -p $(OUT); $(CHECK) vase
+
+# ---------------------------------------------------------------- library layering
+lint: | $(PY)
+	@$(PY) tools/check_deps.py
+
+# ---------------------------------------------------------------- browser designer (web/)
+NPM ?= npm
+web/node_modules: web/package.json
+	cd web && $(NPM) install --no-audit --no-fund && touch node_modules
+web: web/dist/flyingwing.html
+web/dist/flyingwing.html: web/node_modules web/build.mjs $(wildcard web/src/*.js web/src/scad/*.js web/src/*.html web/src/*.css) \
+                          $(wildcard lib/*.scad) $(wildcard designs/*.scad) $(wildcard airfoils/*.scad)
+	cd web && node build.mjs
+web-test: web/node_modules
+	cd web && node test/engine_vs_native.mjs && node test/csg_vs_native.mjs && node test/wizard_combos.mjs
+
+# ---------------------------------------------------------------- Python environment
+venv: $(VENV)/bin/python
+$(VENV)/bin/python: requirements.txt
+	python3 -m venv $(VENV)
+	$(VENV)/bin/pip install -q -r requirements.txt
+	@touch $@
+
+# ---------------------------------------------------------------- cleanup
+clean:
+	rm -rf $(OUT)
+clean-reports:
+	rm -rf output/*/report
+clean-stl:
+	rm -f $(STLS) $(REPORT_TXT)
+distclean: clean-reports
+	rm -rf $(VENV)

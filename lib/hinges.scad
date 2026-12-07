@@ -1,0 +1,145 @@
+// =====================================================================
+//  Elevon hinges: printed TPU flat hinges in slots in the flap section's
+//  hinge face and in the elevon's LE, on the straight hinge axis
+// =====================================================================
+
+// ---------------------------------------------------------------------
+//  Each hinge sits in a slot hinge_slot[2] thick on the hinge axis: from the
+//  flap section's concave hinge face forward and from the elevon's convex nose
+//  aft (to hinge_slot[1] behind the axis). The TPU flex zone lies on the axis,
+//  inside the elevon nose: the nose is relieved by a fan (+-HS_TM about the
+//  axis) so it turns around the fixed wing-side leaf, and the elevon pivots
+//  about the centre of its nose arc (constant gap). Around each slot the part
+//  is printed solid (vase mode): the rib slits are removed and replaced by
+//  vertical webs parallel to the hinge axis, one double line (HS_P) apart, from
+//  both skins to 2 lines short of the slot (or fan), so their lines fuse. At the
+//  print bottom of each zone the webs grow from the skins at rib_taper_angle;
+//  the slot itself starts once the zone is solid.
+// ---------------------------------------------------------------------
+HS_P = 2*line_width + slit_w;                     // web pitch
+HS_W = hinge_slot[0];
+HS_T = hinge_slot[2];
+// hinge centre stations: the flaperon's (flaperon_hinge_stations, fractions of its span), then the elevon's
+HS_SS = concat(flaperon ? [for (f = flaperon_hinge_stations) lerp(FP_S0, FP_S1 - elevon_cap, f)] : [],
+               [for (f = hinge_stations) lerp(EL_S0, EL_S1 - elevon_cap, f)]);
+HS_N = len(HS_SS);
+HS_TM = elevon_throw + 3;                         // half angle of the fan relief in the elevon nose
+function hs_s(i) = HS_SS[i];
+// opening of the slot (panel X: face / nose front) and the direction into the material
+function hs_ref(side, s) = side == "wing" ? face_x(s) : el_nose_x(s);
+function hs_dir(side) = side == "wing" ? -1 : 1;
+// deep end of a slot D deep: measured from the face (wing) or from the axis (elevon)
+function hs_deep(side, s, D) = side == "wing" ? face_x(s) - D : hinge_x_mm(s) + D;
+// half thickness of the cut (slot, fan) at panel offset dx from the axis (elevon: the fan ahead of it)
+function hs_half(side, dx) = HS_T/2 + (side == "elevon" ? max(0, -dx*HS_AF[0])*tan(HS_TM) : 0);
+// slot depth: wing side up to hinge_slot[1], but the zone (2 web pitches beyond the slot)
+// stays 1 mm clear of the rear spar tube
+HS_RT = tube_r(rear_spar_d) + tube_slit_w/2 + line_width;                     // rear tube outer radius
+// both sides: at least 2 lines (HS_P) of material between the slot and either skin at its deep end
+// (on the flap section measured from the inset skin of its bottom end, see neck_cut)
+function hs_skin_ok(side, i, D) =
+  let(sc = hs_s(i))
+  min([for (k = [0:6]) let(s = lerp(sc - HS_W/2 - 2.5, sc + HS_W/2 + 2.5, k/6), x = hs_deep(side, s, D),
+                          yp = hinge_pt(s)[1])
+         min(surf_pt(x, s, 1)[1] - (yp + HS_T/2), (yp - HS_T/2) - surf_pt(x, s, -1)[1])
+           - (side == "wing" && x < sl_xt(s, "face") + joint_gap ? hs_neck(s) : 0)]) - HS_P;
+// inset of the wing's bottom ends (flap at s2, tip at s3) at station s
+// (every wing joint with a hinge face: the section above it starts with the inset neck)
+function hs_neck(s) = max(concat([0], [for (sj = WJ) if (sl_kind(sj) == "face" && sj < S && s >= sj && s <= sj + SL_H) sl_n(s, sj)]));
+function hs_depth_skin(side, i) =
+  hs_skin_ok(side, i, hinge_slot[1]) >= 0 ? hinge_slot[1] : bisect(function(D) hs_skin_ok(side, i, D), 1, hinge_slot[1], false, 16);
+function hs_depth(side, i) =
+  let(ds = hs_depth_skin(side, i))
+  side == "elevon" ? ds :
+  let(sc = hs_s(i), ss = [for (k = [0:6]) lerp(sc - HS_W/2 - 8, sc + HS_W/2 + 2, k/6)])
+  min(concat([ds],
+             [for (s = ss) if (s <= rear_spar_end + 2) face_x(s) - spar_axis_pt(1, s)[0] - HS_RT - 1 - 2*HS_P - slit_w]));
+// webs: from the opening to one beyond the slot end
+function hs_nweb(side, i) = ceil((hs_depth(side, i) + (side == "wing" ? 0 : hinge_x_mm(hs_s(i)) - el_nose_x(hs_s(i))))/HS_P) + 1;
+HS_TAPER = (4 + 0.5)/tan(rib_taper_angle);                               // webs grow in over this span
+// the slots are rectangles in the hinge frame (HS_W along the axis, depth across it), so in
+// span they reach HS_SW beyond +-HS_W/2 at their deep end (hinge sweep)
+EL_RMAX = hx_ext(function(s) face_r(s), flaperon ? FP_S0 : EL_S0, EL_S1);                  // largest face extent ahead of the axis
+HS_SW = (hinge_slot[1] + EL_RMAX)*abs(HINGE_X1 - HINGE_X0)/norm([HINGE_X1 - HINGE_X0, HAX_L]) + 0.3;
+// [zone start, solid from, -, zone end] along the span
+function hs_span(i) = let(sc = hs_s(i)) [sc - HS_W/2 - HS_SW - 1 - HS_TAPER, sc - HS_W/2 - HS_SW, sc + HS_W/2, sc + HS_W/2 + HS_SW + 1];
+// hinge frame at station s: x across the axis (aft, in plan), y up, z along the 3D hinge axis
+HS_AX = unit(hinge_pt(s3) - hinge_pt(s2));
+HS_AF = unit(cross([0, 1, 0], HS_AX));
+// shear in the hinge frame that turns the spanwise ends of slots and hinges chordwise (panel x):
+// the local direction (1, 0, HS_K) maps to a panel vector without a span component
+HS_K  = -HS_AF[2]/HS_AX[2];
+HS_SH = [[1, 0, 0, 0], [0, 1, 0, 0], [HS_K, 0, 1, 0], [0, 0, 0, 1]];
+function hs_frame(s) = let(o = hinge_pt(s), u = HS_AF, v = cross(HS_AX, HS_AF), w = HS_AX)
+  [[u[0], v[0], w[0], o[0]], [u[1], v[1], w[1], o[1]], [u[2], v[2], w[2], o[2]], [0, 0, 0, 1]];
+// flat hinge length across the axis: as long as both slots allow (0.3 mm short of each slot bottom)
+function hs_len(i) = face_r(hs_s(i)) + hs_depth("wing", i) + hs_depth("elevon", i) - 0.6;
+HS_LW = HS_W - 0.5;                               // hinge width along the axis
+// glue key holes across the leaf width: up to 3 in a row, 1.5 mm from the edges
+HS_NZ = max(1, min(3, floor((HS_LW - 3 - hinge_tpu[3])/(hinge_tpu[3] + 1.5)) + 1));
+function hs_zs() = HS_NZ == 1 ? [0] : [for (k = [0:HS_NZ - 1]) (k - (HS_NZ - 1)/2)*(HS_LW - 3 - hinge_tpu[3])/(HS_NZ - 1)];
+function hs_x0(i) = -(face_r(hs_s(i)) + hs_depth("wing", i) - 0.3);   // wing-side end (hinge frame x)
+
+// ---------------------------------------------------------------------
+//  TPU flat hinge i in the hinge frame (x across the axis, aft; y up; z along
+//  the axis): a leaf hinge_tpu[0] thick, thinned from the top to hinge_tpu[1]
+//  over hinge_tpu[2] centred on the axis (the flex zone spans the hinge gap),
+//  with glue key holes through both leaves where they are glued in (adhesive
+//  rivets: TPU bonds poorly, so the glue locks it mechanically): in the wing
+//  slot ahead of the face and in the elevon slot behind the fan. Printed flat,
+//  groove up.
+// ---------------------------------------------------------------------
+function hs_holes(i) =
+  let(T = hinge_tpu, r = T[3]/2, x0 = hs_x0(i), x1 = x0 + hs_len(i), fw = face_r(hs_s(i)) + 1.5 + r, f = T[2]/2 + 1.5 + r, p = T[3] + 2.5)
+  concat([for (x = [-fw: -p: x0 + 1.5 + r]) x], [for (x = [f: p: x1 - 1.5 - r]) x]);
+module tpu_hinge(i) {
+  T = hinge_tpu; x0 = hs_x0(i); L = hs_len(i);
+  difference() {
+    translate([x0, -T[0]/2, -HS_LW/2]) cube([L, T[0], HS_LW]);
+    translate([-T[2]/2, -T[0]/2 + T[1], -HS_LW]) cube([T[2], T[0], 2*HS_LW]);
+    for (x = hs_holes(i), z = hs_zs())
+      translate([x, 0, z]) rotate([90, 0, 0]) cylinder(d = T[3], h = 2*T[0], center = true, $fn = 16);
+  }
+}
+// all hinges of one wing laid flat for printing (groove up); parallelograms (HS_SH) like their slots
+module tpu_hinges_print()
+  for (i = [0:HS_N - 1])
+    translate([-hs_x0(i), i*(HS_LW + 4 + abs(HS_K)*25) + HS_LW/2, hinge_tpu[0]/2]) rotate([90, 0, 0]) multmatrix(HS_SH) tpu_hinge(i);
+function hs_mass() = hinge_density/1000*sumv([for (i = [0:HS_N - 1])
+  hs_len(i)*HS_LW*hinge_tpu[0] - hinge_tpu[2]*HS_LW*(hinge_tpu[0] - hinge_tpu[1])
+  - len(hs_holes(i))*HS_NZ*PI*pow(hinge_tpu[3]/2, 2)*hinge_tpu[0]]);
+
+// rib-free zone around every slot (subtracted from the rib slits)
+module hinge_slot_zones(side)
+  for (i = [0:HS_N - 1]) let(sp = hs_span(i), d = hs_dir(side), b = (hs_nweb(side, i) + 1)*HS_P + slit_w)
+    rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
+      polygon([[hs_ref(side, sp[0]) - d, sp[0]], [hs_ref(side, sp[0]) + d*b, sp[0]],
+               [hs_ref(side, sp[3]) + d*b, sp[3]], [hs_ref(side, sp[3]) - d, sp[3]]]);
+
+// webs + slot (subtracted from the part)
+module hinge_slot_cuts(side, n = 16)
+  for (i = [0:HS_N - 1]) let(sp = hs_span(i), d = hs_dir(side), D = hs_depth(side, i)) {
+    // webs from the upper (k = 1) and lower (k = -1) skin to 2 lines short of the slot
+    for (j = [1:hs_nweb(side, i)], k = [1, -1]) let(
+        ss = [for (m = [0:n]) lerp(sp[0], sp[3], m/n)],
+        rows = [for (s = ss) let(x = hs_ref(side, s) + d*j*HS_P, sk = surf_pt(x, s, k)[1],
+                                 lim = hinge_pt(s)[1] + k*(hs_half(side, x - hinge_x_mm(s)) + 2*line_width + slit_w/2),
+                                 e = k > 0 ? max(lim, sk - 0.3 - (s - sp[0])*tan(rib_taper_angle))
+                                           : min(lim, sk + 0.3 + (s - sp[0])*tan(rib_taper_angle)))
+                  [x, sk + k, k > 0 ? min(e, sk - 0.1) : max(e, sk + 0.1), s]])
+      if (max([for (q = rows) k*(q[1] - k - q[2])]) >= 0.4)
+        loft([for (q = rows) let(a = min(q[1], q[2]), b = max(q[1], q[2]))
+                [[q[0] - slit_w/2, a, q[3]], [q[0] + slit_w/2, a, q[3]], [q[0] + slit_w/2, b, q[3]], [q[0] - slit_w/2, b, q[3]]]]);
+    // the slot: a rectangle in the hinge frame, open at the hinge face / nose (sheared so its
+    // spanwise ends run chordwise: no closed pocket in any print layer); in the elevon plus the
+    // fan relief ahead of the axis (the fixed wing-side leaf turned by up to +-HS_TM)
+    let(sc = hs_s(i), R = face_r(sc), r = el_r(sc), F = r + hinge_gap)
+      multmatrix(hs_frame(sc)) multmatrix(HS_SH) {
+        if (side == "wing") translate([-(R + D), -HS_T/2, -HS_W/2]) cube([D + hinge_gap/2, HS_T, HS_W]);
+        else {
+          translate([-F, -HS_T/2, -HS_W/2]) cube([F + D, HS_T, HS_W]);
+          translate([0, 0, -HS_W/2]) linear_extrude(height = HS_W)
+            polygon([[0, -HS_T/2], [0, HS_T/2], [-F, HS_T/2 + F*tan(HS_TM)], [-F, -HS_T/2 - F*tan(HS_TM)]]);
+        }
+      }
+  }

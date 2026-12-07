@@ -1,0 +1,54 @@
+// =====================================================================
+//  Section layout: panel span, wing sections and joints, tip type, control surfaces and servos
+// =====================================================================
+
+eps  = 0.01;
+bw   = body_width/2;
+S    = span/2 - bw;                    // panel span (root face -> tip)
+// Section layout (wing_sections): 4 = root | mid | flap | tip (joints at s1, s2, s3); 2 = root | outer
+// (one joint at s1 = s2, the hinge-face joint; the outer section carries the servo bay, the hinge
+// face and the closed wingtip, and the elevon is one part). s3 is the end of the flap section (S for 2).
+assert(wing_sections == 2 || wing_sections == 4, "wing_sections must be 2 or 4");
+two_sec = wing_sections == 2;
+// (4 sections: mid_count mid sections of mid_len each between the root and the flap section: parts mid, mid2, mid3, ...)
+assert(two_sec ? mid_count == 1 : mid_count >= 1, "mid_count must be >= 1 (and 1 with wing_sections = 2)");
+// the elevon in two parts (elevon | elevon_tip, sleeve joint at EL_SM): 4 sections, or elevon_root
+EL_TWO = !two_sec || elevon_root;
+s1   = root_len;
+s2   = two_sec ? root_len : root_len + mid_count*mid_len;
+s3   = two_sec ? S : s2 + flap_len;
+function mid_s(k) = s1 + k*mid_len;                 // inboard end of mid section k (k = mid_count: s2)
+function mid_name(k) = k == 0 ? "mid" : str("mid", k + 1);
+// every wing joint plane, root to tip (s1, the mid joints, s2, s3; 2 sections: s2 = s1)
+WJ = two_sec ? [s2] : concat([for (k = [0:mid_count]) mid_s(k)], [s3]);
+tip_len = S - s3;
+tail_x  = root_chord;                // motor firewall plane = fuselage base = wing root TE (xte(0); the base
+                                     // wing's root LE is X = 0, the fairing moves the root LE forward)
+assert(root_fillet <= root_len - 20, "root_fillet must end inside the root section");
+assert(two_sec ? S - s2 > tip_cap_len + 20 : tip_len > tip_cap_len + 20, "root_len + mid_len + flap_len too long for the half span");
+// winglet = true: the wing does not close at the tip; it ends in a sleeve joint at S, the planform, twist and
+// thickness continue smoothly beyond S into the winglet's straight stub (lib/winglet.scad), and the spar rods
+// run on through the joint into the stub
+TCAP = winglet ? 0 : tip_cap_len;                // closing tip cap (none with winglets)
+TIP_RIB  = winglet ? S + winglet_stub : S - 20.5;   // rib slits and webs end here (closed tip: 2 mm inside the band)
+TIP_BAND = winglet ? S + winglet_stub + 2 : S - 18.5;   // camber-line band end (closed tip: the closing knife edge)
+assert(winglet ? rear_spar_end < S + winglet_stub - 1 : rear_spar_end < s3, "rear_spar_end must lie inside the flap section (winglet: inside the winglet stub)");
+assert(!two_sec || (rear_spar_end > s2 && main_spar_end > s2), "with 2 wing sections both spars must end inside the outer section");
+assert(winglet ? main_spar_end < S + winglet_stub - 1 : main_spar_end < S - tip_cap_len, "main_spar_end must end before the wingtip closing cap (winglet: inside the winglet stub)");
+assert(bridge_h >= 2*line_width - 0.01, "bridge_h must be >= 2*line_width");
+
+// Control surfaces and servos (lib/hingeaxis.scad): flaperon = a second control surface on the elevon's axis
+// from the root face to the flap section; the hinge face (and axis) then start at the root face, as with elevon_root
+assert(!flaperon || (!two_sec && !elevon_root), "flaperon needs wing_sections = 4 and elevon_root = false");
+HF_ROOT = elevon_root || flaperon;               // the hinge face (and axis) start at the root face
+FS = servo_place == "fuselage";                  // fuselage servos (torque rods on the hinge axis)
+// wing servos (a servo in the flap section's bay, horn on the elevon): servo_place = "wing", or the elevons of a
+// flaperon wing (its flaperons are driven from the fuselage)
+WS = !FS || flaperon;
+// flaperon_sections: the wing sections from the root that carry the flaperon (root = 1, + each mid); 0 = the root and
+// every mid section. The sections between the flaperon and the flap section then keep their plain TE (a shorter
+// flaperon twists less under its hinge moment: it is driven at its inboard end only)
+FP_NS = !flaperon ? 0 : flaperon_sections == 0 ? mid_count + 1 : flaperon_sections;
+assert(!flaperon || (FP_NS >= 1 && FP_NS <= mid_count + 1), "flaperon_sections must be 0 .. mid_count + 1");
+FP_ALL = flaperon && FP_NS == mid_count + 1;     // the flaperon runs up to the elevon (s2)
+FP_SE  = !flaperon ? 0 : FP_NS == 1 ? s1 : mid_s(FP_NS - 1);   // outboard end of the flaperon's sections

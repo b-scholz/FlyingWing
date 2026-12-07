@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlyingWing designer</title>
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<header>
+  <div class="brand">FlyingWing <span>designer</span></div>
+  <button id="wizardBtn" class="primary" title="choose the main configuration (size, motor, fin / winglets, control surfaces, printer): starts a new design">New design…</button>
+  <span id="baseInfo" title="the repository design this one starts from (include &lt;base.scad&gt;)"></span>
+  <label>Name <input id="dname" size="14" title="file name of the generated design (designs/&lt;name&gt;.scad)"></label>
+  <label class="grow">Title <input id="dtitle" placeholder="one line describing the design"></label>
+  <button id="loadBtn" title="open a design file that includes one of the repository designs">Open .scad…</button>
+  <input type="file" id="loadFile" accept=".scad" hidden>
+  <button id="saveBtn" class="primary" title="download the generated design file">Download .scad</button>
+  <span id="status"></span>
+</header>
+<main>
+  <aside id="params">
+    <div class="ptools">
+      <input id="pfilter" type="search" placeholder="search all parameters (name, text, group)">
+      <label title="show only the values you changed"><input type="checkbox" id="pchanged"> changed</label>
+      <span id="pcount"></span>
+      <button id="resetBtn" title="discard all changed values">reset all</button>
+    </div>
+    <div id="plist"></div>
+  </aside>
+  <section id="center">
+    <div id="vtools">
+      <select id="view" title="what to show: the aircraft, the exploded view or one printable part in its print orientation"></select>
+      <select id="side" title="left / right part"><option>left</option><option>right</option></select>
+      <span class="sep"></span>
+      <button data-cam="iso">3D</button><button data-cam="top">Top</button><button data-cam="bottom">Bottom</button>
+      <button data-cam="front">Front</button><button data-cam="left">Side</button><button data-cam="rear34">Rear ¾</button>
+      <span class="sep"></span>
+      <label><input type="checkbox" id="ortho"> ortho</label>
+      <label><input type="checkbox" id="wire"> wire</label>
+      <label><input type="checkbox" id="grid" checked> grid</label>
+      <button id="png" title="save the view as PNG">PNG</button>
+      <span id="vstat"></span>
+    </div>
+    <div id="viewer"></div>
+    <div class="vhint">drag: rotate · right-drag / shift: pan · wheel: zoom · preview shows outer shapes (slits, ribs and holes appear in the exported STLs)</div>
+  </section>
+  <aside id="right">
+    <nav id="tabs">
+      <button data-tab="summary">Summary</button><button data-tab="report">Report</button><button data-tab="opt">Optimise</button>
+      <button data-tab="export">Export STL</button><button data-tab="scad">.scad</button><button data-tab="help">Help</button>
+    </nav>
+    <div class="tab" id="t-summary">
+      <div id="checks"></div>
+      <div id="figures"></div>
+    </div>
+    <div class="tab" id="t-report" hidden>
+      <div class="bar"><button id="dlReport">Download report</button></div>
+      <pre id="reportText"></pre>
+    </div>
+    <div class="tab" id="t-opt" hidden>
+      <p class="hint">Coordinate descent on the trimmed glide ratio of the lifting-line estimate (<code>lib/estimate.scad</code>, as
+        <code>tools/optimize_wing.py</code>): each candidate is a complete design evaluated by the engine; infeasible ones (trim,
+        battery, stability, stall, spar / servo / hinge fit) are discarded.</p>
+      <h4>Airfoil candidates (each station of <code>airfoils</code>)</h4>
+      <div id="optAf" class="afgrid"></div>
+      <div class="form">
+        <label>Sweep candidates (°) <input id="optSweeps"></label>
+        <label>Washout candidates (°) <input id="optWash"></label>
+        <label><input type="checkbox" id="optShape"> vary the twist shape (prandtl_twist_k)</label>
+        <label>Static margins tried (%) <input id="optSms"></label>
+        <label>Battery position <select id="optBay"><option value="design">in the design's bay</option><option value="hatch">X −125 … 0 (1.86 m hatch)</option><option value="any">anywhere (ballast)</option></select></label>
+        <label>Yaw in a steady roll ≥ <input id="optYaw" type="number" step="0.005"></label>
+        <label>Hinge slot depth ≥ (mm) <input id="optHinge" type="number" step="0.5"></label>
+        <label>Rounds <input id="optRounds" type="number" min="1" max="10"></label>
+        <label>Workers <input id="optWorkers" type="number" min="1" max="32"></label>
+      </div>
+      <h4>More variables</h4>
+      <div id="optExtra"></div>
+      <select id="optAddParam"></select>
+      <small class="hint">candidates: a list "1, 2, 3" or a range "lo : step : hi"</small>
+      <div class="bar">
+        <button id="optRun" class="primary">Run</button><button id="optStop" disabled>Stop</button>
+        <button id="optApply" disabled title="write the best design's values into the parameters">Apply best</button>
+        <span id="optProg"></span>
+      </div>
+      <div id="optMove" class="hint"></div>
+      <pre id="optLog"></pre>
+    </div>
+    <div class="tab" id="t-export" hidden>
+      <p class="hint">Every part is evaluated to a CSG tree by the engine and rendered by OpenSCAD (WebAssembly, Manifold backend) in
+        this browser - no server, nothing uploaded. The reference mode lets OpenSCAD evaluate the design file itself (slow: minutes per part).</p>
+      <div class="bar">
+        <button id="expRun" class="primary">Export STL</button>
+        <label>OpenSCAD workers <input id="expWorkers" type="number" min="1" max="8" style="width:3.5em"></label>
+        <label title="OpenSCAD evaluates the design file itself instead of the engine's CSG (for verification; slow)"><input type="checkbox" id="expExact"> reference mode</label>
+      </div>
+      <div class="bar"><button id="expZip" disabled>Download ZIP</button><button id="expShow" disabled>Show STLs in the viewer</button><span id="expProg"></span></div>
+      <div id="expList"></div>
+    </div>
+    <div class="tab" id="t-scad" hidden>
+      <div class="bar"><button id="copyScad">Copy</button><button id="dlScad">Download</button></div>
+      <pre id="scadText"></pre>
+    </div>
+    <div class="tab" id="t-help" hidden>
+      <h4>What this is</h4>
+      <p>A design tool for the FlyingWing OpenSCAD library that runs entirely in this HTML file. <b>New design…</b> asks for the main
+        configuration (size, motor or glider, fin or winglets, control surfaces, printer) and starts from the closest repository design;
+        then you change parameters (the essentials first, every parameter in its group below), see the aircraft and the design checks update, optimise, and finally download the design as a
+        <code>.scad</code> file (the repository's own format: <code>include &lt;base.scad&gt;</code> + the changed values) and the STL files.</p>
+      <h4>How it works</h4>
+      <ul>
+        <li><b>Engine</b>: the library's OpenSCAD code (<code>lib/</code>, <code>designs/</code>, <code>airfoils/</code>, embedded) is compiled to
+          JavaScript and run in a worker - the same functions as OpenSCAD, about 20× faster than desktop OpenSCAD's interpreter. Its
+          report matches desktop OpenSCAD line by line for every repository design.</li>
+        <li><b>Preview</b>: the module tree drawn without CSG (the first child of a difference: outer shapes).</li>
+        <li><b>Optimiser</b>: the lifting-line estimate of <code>lib/estimate.scad</code> on complete candidate designs, in parallel workers.</li>
+        <li><b>STL</b>: the engine evaluates each part to CSG (like <code>openscad -o part.csg</code>), OpenSCAD 2025.07 compiled to
+          WebAssembly builds the mesh with Manifold.</li>
+      </ul>
+      <h4>Tips</h4>
+      <ul>
+        <li>Hover a parameter name for its documentation and base value. Values are OpenSCAD expressions: <code>[40, 22]</code>,
+          <code>span/2</code> … all work.</li>
+        <li>Your work is kept in this browser (local storage) between sessions.</li>
+        <li>The VLM analysis, FEM study and print checks of the repository (<code>make report</code>) need Python: run them on the downloaded
+          design in the repository.</li>
+      </ul>
+      <p class="hint" id="buildInfo"></p>
+    </div>
+  </aside>
+</main>
+<script>/*__APP__*/</script>
+</body>
+</html>

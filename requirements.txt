@@ -1,0 +1,7 @@
+numpy>=2.0
+matplotlib>=3.8
+aerosandbox>=4.2
+neuralfoil>=0.3
+shapely>=2.0
+pillow>=10
+PyNiteFEA>=3.2

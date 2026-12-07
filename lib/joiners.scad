@@ -1,0 +1,142 @@
+// =====================================================================
+//  Spar joiner: THREE printed parts (PLA) joining the left and right main and
+//  rear rods inside the fuselage cavity, built in the cavity through the hatch
+// =====================================================================
+//
+//  Two V-shaped sleeves along the straight swept spar axes (main and rear),
+//  each from wall to wall of the cavity, tied by a top plate (joiner_plate
+//  thick) and longitudinal ribs (joiner_rib wide, joiner_rib_h deep under the
+//  plate, on the centre line and at +-joiner_rib_y) into one stiff frame.
+//  Its flat top lies 2 mm above the main rod; outboard, where the cavity gets
+//  low, the sleeves fill it 0.3 mm inside its walls, so the frame is glued to the
+//  floor, the top wall and the side walls. The flight computer and Rx sit on the
+//  plate; the rods slide in through the spar channels from the wing roots.
+//  Locating ridges: where the sleeves meet the cavity wall, the joiner follows the cavity offset by
+//  -0.3 mm (glue gap) plus gr_p(X), the profile of the V-grooves in body_tail's cavity (fuselage.scad,
+//  joiner_groove_*): two 45-deg trapezoid ridges (joiner_groove_h - 0.3 high) seat in the grooves and fix X.
+//
+//  The frame does not go into body_tail in one piece (the joint opening to body_nose is too small), so
+//  it is cut on the centre line into two halves (joiner_left / joiner_right, joiner_gap apart), each
+//  narrow enough on edge to pass through the hatch slot, and joined by a third part:
+//    * joiner_base: a plate on the cavity floor (underside following the floor 0.3 mm inside it, flat top
+//      JB_ZT), hatch_w - 2 wide so it drops in flat. Within its width the halves' sleeves, centre ribs and
+//      two screw bosses per half reach down to its top (feet). Each half is glued onto it and fixed by two
+//      M2 self-tapping screws from above through its bosses into the base (pilot holes in the base). The
+//      halves butt on the centre line (glued): in a positive load the butt takes the compression of the
+//      bending across the centre, the base the tension (the screws in shear), the base is glued to the floor.
+//    * with a drop bay (its slot runs under the joiner, the payload hangs below it) the base cannot reach the floor:
+//      it is a flat plate of the same width hanging under the sleeves (joiner_base_t thick), the halves' feet on
+//      it as above. It stays on the bending's tension side (a strap on top would put the butt in tension).
+//  Assembly: glue the base onto the floor (drop bay: hold it under the halves), lower each half on edge through the hatch,
+//  turn it flat and slide it outboard onto the base until its sleeve end sits against the side wall with
+//  its ridges in the grooves; glue, screw, then push the rods in from the root faces.
+// ---------------------------------------------------------------------
+function joiner_dir(i) = let(pr = spar_pt_ac(i, 0), pe = spar_pt_ac(i, spar_end_s(i))) (pe - pr)/(pe[1] - pr[1]);   // per mm of Y
+function joiner_p0(i) = spar_pt_ac(i, 0) - bw*joiner_dir(i);                         // centre line
+function joiner_a(i) = bw - body_wall;                                               // sleeve to the side wall (trimmed by the cavity)
+function joiner_d(i) = [main_spar_d, rear_spar_d][i];
+function joiner_r(i) = (joiner_d(i) + 4)/2;                                          // sleeve radius
+// front X of the joiner on the centre line (battery bay limit)
+JOINER_X0 = joiner_p0(0)[0] - (main_spar_d + 4)/2;
+JOINER_X1 = joiner_p0(1)[0] + (rear_spar_d + 4)/2;
+// flat top: 2 mm above the main rod
+JOINER_T  = joiner_p0(0)[2] + main_spar_d/2 + 2;
+
+// ---- the third part: base on the floor, or (drop bay, or a floor far below the sleeves: a belly pod) a plate hanging
+// under the sleeves
+JB_W   = hatch_w - 2;                                                                 // width: through the hatch flat
+// X range: the sleeves over its width (they run aft with the sweep)
+JB_X   = [JOINER_X0, joiner_p0(1)[0] + JB_W/2*joiner_dir(1)[0] + joiner_r(1)];
+function jb_floor_pts() = [for (k = [0:12], j = [0:6]) let(X = lerp(JB_X[0], JB_X[1], k/12), y = JB_W/2*j/6) cav_floor(X, y)];
+JB_FMAX = max(jb_floor_pts());
+JB_FAVG = sumv(jb_floor_pts())/len(jb_floor_pts());
+JN_LOW = min(joiner_p0(0)[2] - joiner_r(0), joiner_p0(1)[2] - joiner_r(1));           // the sleeves' lowest point
+JB_FLOOR = !drop_bay && JN_LOW - JB_FMAX <= 20;
+// base top (the halves' feet end joiner_gap above it): over the floor, or (drop bay) at the sleeves' lowest point
+JB_ZT  = JB_FLOOR ? JB_FMAX + joiner_base_t : JN_LOW - joiner_gap;
+// screws: per half two, beside the main sleeve's aft side and the rear sleeve's front side at |Y| JS_Y
+JS_R   = joiner_screw[2]/2;
+JS_Y   = max(joiner_rib + JS_R - 1, JB_W/2 - JS_R - 1.5);   // (overlapping the centre rib on a narrow hatch, never tangent)
+JS_X   = let(xm = joiner_p0(0)[0] + JS_Y*joiner_dir(0)[0] + joiner_r(0), xr = joiner_p0(1)[0] + JS_Y*joiner_dir(1)[0] - joiner_r(1))
+         xr - xm >= 4*JS_R + 2 ? [xm + JS_R - 1, xr - JS_R + 1] : [(xm + xr)/2];
+JS_P   = [for (x = JS_X, sg = [-1, 1]) [x, sg*JS_Y]];
+// the halves' underside (their feet on the base)
+JN_ZB  = JB_ZT + joiner_gap;
+// screw length: through the boss into the base
+JS_GRIP = joiner_base_t - 0.8;
+JS_L    = let(need = JOINER_T - JN_ZB + JS_GRIP, st = [6, 8, 10, 12, 16, 20, 25, 30])
+          max(concat([st[0]], [for (l = st) if (l <= need) l]));
+
+// one half (right: sg = 1; left: mirrored), before the cuts
+module jn_half_raw() {
+  // V sleeve halves (each runs on by a sleeve diameter past the centre line and the side wall and is cut flat at
+  // Y = 0 and Y = joiner_a: the swept axis meets both planes at an angle, so square-cut ends would leave a notch on
+  // the outer side of the V's angle and a short aft side at the wall)
+  for (i = [0, 1]) let(dir = joiner_dir(i), p0 = joiner_p0(i), d = joiner_d(i), e = d + 4, a = joiner_a(i))
+    intersection() {
+      hull() {
+        cyl_between(p0 - e*dir, p0 + (a + e)*dir, d + 4);
+        for (p = [p0 - e*dir, p0 + (a + e)*dir]) translate([p[0] - (d + 4)/2, p[1], JOINER_T - 1]) cube([d + 4, 0.01, 1]);
+      }
+      translate([-500, 0, -500]) cube([1000, a, 1000]);
+    }
+  // half the top plate and the ribs under it (the centre rib whole on each half: they butt on the centre line)
+  let(x0 = joiner_p0(0)[0], x1 = joiner_p0(1)[0], w = joiner_rib_y + joiner_rib, zr = JOINER_T - joiner_plate - joiner_rib_h) {
+    hull() for (y = [0, w]) {
+      translate([x0, y, JOINER_T - joiner_plate]) cube([0.01, 0.01, joiner_plate]);
+      translate([x1, y, JOINER_T - joiner_plate]) cube([0.01, 0.01, joiner_plate]);
+    }
+    for (y = [0, joiner_rib_y - joiner_rib/2]) let(zb = y < JB_W/2 ? JN_ZB : zr)
+      translate([x0, y, zb]) cube([x1 - x0, joiner_rib, JOINER_T - zb + 0.01]);
+  }
+  // feet: over the base's width the sleeves reach down to it
+  for (i = [0, 1]) let(dir = joiner_dir(i), p0 = joiner_p0(i), r = joiner_r(i))
+    hull() {
+      cyl_between(p0 - 2*dir, p0 + JB_W/2*dir, 2*r);
+      for (p = [p0 - 2*dir, p0 + JB_W/2*dir]) translate([p[0] - r, p[1], JN_ZB]) cube([2*r, 0.01, 0.01]);
+    }
+  // screw bosses
+  for (q = JS_P) if (q[1] > 0)
+    translate([q[0], q[1], JN_ZB]) cylinder(d = joiner_screw[2], h = JOINER_T - JN_ZB + 0.01, $fn = 32);
+}
+
+// right half (sg = 1) or left half (sg = -1) in place
+module joiner_half(sg = 1) mirror([0, sg < 0 ? 1 : 0, 0]) difference() {
+  intersection() {
+    jn_half_raw();
+    translate([-500, joiner_gap/2, JN_ZB]) cube([1000, 500, JOINER_T - JN_ZB]);
+    cav_loft(JOINER_X0 - 20, JOINER_X1 + 20, -0.3);
+  }
+  for (i = [0, 1]) let(dir = joiner_dir(i), p0 = joiner_p0(i))
+    cyl_between(p0 - 2*dir, p0 + (bw + 10)*dir, joiner_d(i) + 0.2);
+  for (q = JS_P) if (q[1] > 0) translate([q[0], q[1], JN_ZB - 1]) cylinder(d = joiner_screw[1], h = JOINER_T - JN_ZB + 2, $fn = 16);   // clearance
+}
+
+// the third part in place (pilot holes for the screws, blind)
+JB_Z0 = JB_FLOOR ? JB_FMAX - 200 : JB_ZT - joiner_base_t;
+module joiner_base() difference() {
+  intersection() {
+    translate([JB_X[0], -JB_W/2, JB_Z0]) cube([JB_X[1] - JB_X[0], JB_W, JB_ZT - JB_Z0]);
+    cav_loft(JOINER_X0 - 20, JOINER_X1 + 20, -0.3);
+  }
+  for (q = JS_P) let(dz = (JB_FLOOR ? JB_ZT - cav_floor(q[0], q[1]) : joiner_base_t) - 0.8)
+    translate([q[0], q[1], JB_ZT - dz]) cylinder(d = joiner_screw[0], h = dz + 1, $fn = 16);
+}
+
+// the assembled joiner (assembly, exploded views)
+module joiner() { joiner_half(1); joiner_half(-1); joiner_base(); }
+
+// fit through the hatch: the base flat (its width and length against the slot), a half on edge (its height against
+// the slot's width, its length along the slot)
+JB_FIT = [hatch_w - JB_W, (HT_X1 - HATCH_X0) - (JB_X[1] - JB_X[0])];
+JN_FIT = [hatch_w - 1 - (JOINER_T - JN_ZB), (HT_X1 - HATCH_X0) - (JB_X[1] - JOINER_X0 + 2*joiner_a(0)*abs(joiner_dir(1)[0]))];
+
+// mass (PLA, 4 walls / 30 % infill ~ 60 % of solid): sleeves + plate + ribs, the feet, the base or strap
+JOINER_M = let(sl = sumv([for (i = [0, 1]) let(d = joiner_d(i), h = JOINER_T - joiner_p0(i)[2] + (d + 4)/2)
+                            2*(bw - body_wall)*((d + 4)*h - PI*d*d/4)]),
+               pl = 2*(joiner_rib_y + joiner_rib)*(joiner_p0(1)[0] - joiner_p0(0)[0])*joiner_plate,
+               rb = 4*joiner_rib*joiner_rib_h*(joiner_p0(1)[0] - joiner_p0(0)[0]),
+               ft = sumv([for (i = [0, 1]) let(d = joiner_d(i)) JB_W*(d + 4)*max(0, joiner_p0(i)[2] - (d + 4)/2 - JN_ZB)])
+                    + 4*PI*JS_R*JS_R*(JOINER_T - JN_ZB),
+               bs = JB_W*(JB_X[1] - JB_X[0])*(JB_FLOOR ? JB_ZT - JB_FAVG : joiner_base_t))
+  (sl + pl + rb + ft + bs)*1.24*0.6/1000;

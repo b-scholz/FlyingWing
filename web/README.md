@@ -1,0 +1,103 @@
+# FlyingWing designer (browser)
+
+One self-contained HTML file (`dist/flyingwing.html`, ~15 MB) that designs an aircraft with the FlyingWing
+library without installing anything: open it from disk (double-click), no server, nothing uploaded.
+
+* **New design** (wizard, opens on the first visit): the main configuration in six steps - size (the
+  repository's spans), mission (sport / soaring, FPV, payload drop), motor or glider, fin / winglets / both, control
+  surfaces (wing servos, full-span elevons with wing or fuselage servos, elevons + flaperons), printer and name. Every
+  option is offered at every size. It starts from the closest repository design and overrides the flags that differ,
+  with the values that go with them from a same-size design that has the feature; where no design of that size has it,
+  they are adapted from the nearest one (`src/wizard.js`, `ADAPT`): the FPV camera at the same place on the hatch, the
+  drop bay, its payload and the belly pod scaled with the root chord (the top hatch shortened to end ahead of the
+  slot), flaperons on a 2-section wing by switching it to 4 equal sections. Every combination of the chosen size is
+  checked in the background: each option shows how many combinations pass the design checks, the last step the
+  failing checks of the exact choice. `node test/wizard_combos.mjs` checks all of them from the command line.
+* **Design**: edit the parameters - the essentials first (configuration, aerodynamics, weight & balance), every
+  parameter in its Customizer group (as in `designs/wing1_8_default.scad`, with their documentation) under "All
+  parameters"; the search box searches all of them. Values are OpenSCAD expressions; an airfoil-station editor for
+  `airfoils`. The work is kept in the browser's local storage.
+* **See**: the aircraft, the exploded view or any printable part in its print orientation in 3D (orbit, views
+  from top / bottom / front / side, orthographic, wireframe, PNG). Key figures (geometry, mass, L/D, stability)
+  and the design checks (TOO TALL, DOES NOT FIT, UNSTABLE, ...) update about 1–2 s after each change; the full
+  design report is one tab away.
+* **Optimise**: the lifting-line optimiser of `tools/optimize_wing.py` (airfoil per station, sweep, washout,
+  twist shape, plus any numeric parameter you add) on complete candidate designs, in parallel workers; "Apply
+  best" writes the result into the design.
+* **Export**: the design as a `.scad` file in the repository's own form (`include <base.scad>` + the changed
+  values, the Makefile flags repeated), and every printable part as STL, rendered by OpenSCAD compiled to
+  WebAssembly; a ZIP with the STLs, the `.scad` and the report.
+
+The downloaded `.scad` goes into `designs/` of the repository: `make DESIGN=designs/<name>.scad report` then
+adds what needs Python (VLM, FEM, print checks, renders, the report documents).
+
+## Build
+
+```sh
+make web          # = cd web && npm install && node build.mjs  ->  web/dist/flyingwing.html
+make web-test     # engine vs desktop OpenSCAD (needs `make reports` output to compare with)
+```
+
+Node.js 18+ is needed to build, not to use the page. `npm install` fetches esbuild, three.js and
+`openscad-wasm` (OpenSCAD 2025.07.18 with the Manifold backend; its WebAssembly binary is embedded in its JS).
+
+## How it works
+
+```
+ lib/ designs/ airfoils/  (embedded)
+            │
+   src/scad/parse.js      OpenSCAD lexer + parser -> AST
+   src/scad/compile.js    AST -> JavaScript (one function per OpenSCAD function / module)
+   src/scad/runtime.js    OpenSCAD value semantics: vector arithmetic, ranges, degree trigonometry
+                          (OpenSCAD's exact angles), str() number format, lookup(), the built-ins
+   src/scad/engine.js     compile + run a design; the geometry calls go to a builder:
+       ├─ NullBuilder     report / figures only
+       ├─ capture.js      preview meshes (no CSG: the first child of a difference = the outer shapes)
+       └─ csg.js          the evaluated tree as an OpenSCAD CSG file (like `openscad -o part.csg`)
+            │
+   worker_stl.js          OpenSCAD (WebAssembly, Manifold) renders the CSG file -> binary STL
+```
+
+Why a JavaScript engine: desktop OpenSCAD takes ~18 s to evaluate a design of this library and its
+WebAssembly build ~140 s (an interpreter in an interpreter). Compiled to JavaScript the same code runs in
+~0.8–1.5 s - fast enough for an interactive preview and an optimiser. For the STL the engine does the
+evaluation and OpenSCAD only the geometry: ~2–4 s per part in the browser instead of minutes.
+
+OpenSCAD rules the compiler reproduces: textual `include`, `use` (functions and modules only); an assignment
+repeated in one scope keeps the position of the first and the value of the last (how a design overrides its
+base; `-D` overrides work the same way); in a block all assignments run before the instantiations; function
+lookup innermost scope first (function definitions, then variables holding function literals); dynamic `$`
+variables; `[b : e]` with `b > e` is empty.
+
+Pages: `src/index.html`, `src/style.css`, `src/app.js` (UI), `src/viewer.js` (three.js), `src/model.js`
+(parameters from the design files, the generated `.scad`), `src/optimizer.js`, `src/pool.js` (workers from Blob
+URLs: they work from `file://`), `src/zip.js`. `build.mjs` bundles it all with esbuild into one HTML file.
+
+## Command line
+
+`node web/cli.mjs design.scad -o out.echo [-D name=value ...]` evaluates a design like `openscad -o out.echo`
+(echo, warnings; no geometry) on the same engine, without npm packages. `tools/optimize_wing.py` uses it to
+evaluate its candidates ~20x faster than desktop OpenSCAD.
+
+## Verification (`make web-test`)
+
+* `test/engine_vs_native.mjs`: the report of every design (`part="none"`, all ~70–90 lines) from the engine
+  against `output/<design>/stl/report.txt` from desktop OpenSCAD: identical text, numbers to 2e-4 relative
+  (all 7 designs pass; the numbers are in fact identical at the 6 printed digits).
+* `test/csg_vs_native.mjs`: every part of every design (173 STLs): engine CSG rendered by desktop OpenSCAD
+  vs the STL `make` built from the design file: volume to 1e-4, bounding box to 0.01 mm (all pass; surface
+  areas are listed: Manifold's sliver faces make them scatter by up to ~1 % on the servo boxes, as much as
+  desktop OpenSCAD rendering its own CSG export does).
+* The export tab's **reference mode** lets OpenSCAD (WebAssembly) evaluate the design file itself, for a
+  spot check of the engine inside the browser (slow: 2–3 minutes per part).
+
+## Limits
+
+* The preview leaves out what CSG removes or trims (slits, ribs, holes; intersections are shown clipped to
+  the convex hull of the cutting shapes). The exported STLs are exact.
+* `text()` (labels of the exploded views) is not drawn in the preview; the parts have no text.
+* The VLM (`tools/vlm_wing.py`, AeroSandbox), the FEM study, the vase-mode and geometry checks of the STLs
+  and the report documents stay in the Python tool chain of the repository.
+* The engine implements the OpenSCAD language the library uses. Unknown functions give a warning and `undef`
+  like OpenSCAD; built-in modules it does not know (`import()`, `surface()`, ...) are passed on to OpenSCAD in
+  the CSG export but are not drawn in the preview.

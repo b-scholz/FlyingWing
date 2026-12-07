@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Checks of the exported parts (the STLs as they go to the slicer), with a diagram.
+
+geometry   every STL: not empty, closed and consistently oriented (each edge in exactly two triangles,
+           once in each direction), positive volume, lying on the bed (z min = 0), print height and
+           footprint within the bed (straight or turned 45 deg); plus every fit / print check of the
+           design report (TOO TALL, DOES NOT FIT, TOO THIN, TOO SMALL, UNSTABLE, FAIL; OUTSIDE = warning)
+vase       every vase-mode part: sliced every --step mm over its print height; each layer, shrunk by half
+           the part's extrusion width (as the slicer places its perimeter, like tools/vase_check.py), must
+           be ONE island, otherwise spiral mode cannot print it with one continuous line
+
+usage: python tools/check_parts.py [geometry] [vase] [--stl stl] [--design designs/wing1_8_default.scad]
+                                   [--report stl/report.txt] [--out analysis] [--step 0.5] [--jobs 8]
+Writes <out>/geometry_check.txt, <out>/vase_check.txt, <out>/checks.png and, for failing vase layers,
+<out>/vase_failures.png (the section with its islands); exit code 1 on any failure.
+"""
+import argparse, concurrent.futures as cf, os, re, struct, subprocess, tempfile
+from functools import reduce
+
+import numpy as np
+
+# vase-mode parts (the part list itself comes from the design: its PARTS echo, lib/parts.scad)
+VASE = ["root", "mid", "flap", "outer", "elevon", "elevon_tip", "tip", "body_nose", "body_tail", "body_end",
+        "hatch_nose", "hatch_tail", "drop_door", "fin", "winglet_root", "winglet"]
+VASE_RE = re.compile(r"^(mid|flaperon)\d*$")              # mid2, mid3, ...; flaperon, flaperon2, ...
+BODY_LW = ("body_", "hatch_", "drop_")                       # these use body_lw, every other vase part line_width
+REPORT_FAIL = re.compile(r"TOO TALL|DOES NOT FIT|TOO THIN|TOO SMALL|UNSTABLE|\bFAIL")
+REPORT_WARN = re.compile(r"OUTSIDE")
+
+
+def is_vase(name):
+    return name in VASE or bool(VASE_RE.match(name))
+
+
+def base(name):
+    return re.sub(r"_(left|right)$", "", name)
+
+
+def load_stl(path):
+    d = open(path, "rb").read()
+    if d[:5] == b"solid" and b"facet" in d[:300]:
+        v = np.array(re.findall(rb"vertex\s+(\S+)\s+(\S+)\s+(\S+)", d), dtype=float)
+        return v.reshape(-1, 3, 3)
+    n = struct.unpack("<I", d[80:84])[0]
+    a = np.frombuffer(d, dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]), count=n, offset=84)
+    return a["v"].astype(float)
+
+
+def design_params(design):
+    with tempfile.TemporaryDirectory() as t:
+        scad, echo = os.path.join(t, "p.scad"), os.path.join(t, "p.echo")
+        open(scad, "w").write(f'include <{os.path.abspath(design)}>\npart = "none";\n'
+                              'echo(str("PARAMS ", [bed, line_width, body_lw]));\n')
+        subprocess.run(["openscad", "-o", echo, scad], capture_output=True)
+        txt = open(echo).read()
+    m = re.search(r'PARAMS \[\[([^\]]+)\], ([^,]+), ([^\]]+)\]', txt)
+    pl = re.search(r'PARTS (\[.*\])"', txt)
+    bed = [float(x) for x in m.group(1).split(",")]
+    # every printable part: sided ones as <name>_left / _right
+    parts = [f"{n}_{s}" if sided == "true" else n for n, sided in re.findall(r'\\?"(\w+)\\?", (true|false)', pl.group(1))
+             for s in (("left", "right") if sided == "true" else ("",))]
+    return bed, float(m.group(2)), float(m.group(3)), parts
+
+
+# ---------------------------------------------------------------- geometry
+def geometry(name, path, bed):
+    if not os.path.exists(path):
+        return dict(name=name, ok=False, msg="missing")
+    T = load_stl(path)
+    if len(T) == 0:
+        return dict(name=name, ok=False, msg="empty")
+    # exact vertex identity (the exporter writes shared vertices bit-identical; rounding would merge the
+    # sub-micron edges a mesh legitimately has and report them as open)
+    V, idx = np.unique(T.reshape(-1, 3), axis=0, return_inverse=True)
+    F = idx.reshape(-1, 3)
+    E = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    _, cu = np.unique(np.sort(E, axis=1), axis=0, return_counts=True)
+    _, cd = np.unique(E, axis=0, return_counts=True)
+    open_e, odd = int((cu != 2).sum()), int((cd != 1).sum())
+    vol = np.einsum("ij,ij->i", T[:, 0], np.cross(T[:, 1], T[:, 2])).sum()/6
+    lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0)
+    w, t, h = hi - lo
+    fit = "straight" if (w <= bed[0] and t <= bed[1]) or (t <= bed[0] and w <= bed[1]) else \
+          "turned 45°" if (w + t)/np.sqrt(2) <= min(bed[0], bed[1]) else "NO"
+    errs = []
+    if open_e or odd:
+        errs.append(f"not closed: {open_e} open / non-manifold edges, {odd} flipped")
+    if vol <= 0:
+        errs.append(f"volume {vol:.1f} mm³ (normals inward)")
+    if abs(lo[2]) > 0.01:
+        errs.append(f"not on the bed (z min {lo[2]:.2f})")
+    if h > bed[2]:
+        errs.append(f"too tall ({h:.1f} > {bed[2]:g})")
+    if fit == "NO":
+        errs.append(f"footprint {w:.0f} x {t:.0f} does not fit")
+    return dict(name=name, ok=not errs, msg="; ".join(errs) or "ok", tris=len(T), vol=vol/1000, size=(w, t, h), fit=fit)
+
+
+# ---------------------------------------------------------------- vase slices
+def slice_loops(T, z):
+    """Closed loops of the section of the closed mesh T at height z. Robust against vertices on the plane
+    (they count as above it, so every cut triangle yields exactly one segment), shared edges give
+    bit-identical points (computed from the lower vertex up) and every segment is oriented by its face
+    normal, so the loops are walked edge by edge without ambiguity where outlines touch."""
+    above = T[:, :, 2] >= z
+    S = T[above.any(1) & ~above.all(1)]
+    if len(S) == 0:
+        return []
+    up = S[:, :, 2] >= z
+    n = np.cross(S[:, 1] - S[:, 0], S[:, 2] - S[:, 0])
+    pts = np.zeros((len(S), 2, 2)); cnt = np.zeros(len(S), int)
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        c = up[:, a] != up[:, b]
+        A, B = S[:, a], S[:, b]
+        lo = np.where((A[:, 2] < B[:, 2])[:, None], A, B); hi = np.where((A[:, 2] < B[:, 2])[:, None], B, A)
+        u = (z - lo[:, 2])/np.where(c, hi[:, 2] - lo[:, 2], 1)
+        P = lo[:, :2] + u[:, None]*(hi[:, :2] - lo[:, :2])
+        for k in np.nonzero(c)[0]:
+            pts[k, cnt[k]] = P[k]; cnt[k] += 1
+    d = np.stack([-n[:, 1], n[:, 0]], 1)                 # in-plane direction (z x normal): material on the left
+    flip = np.einsum("ij,ij->i", pts[:, 1] - pts[:, 0], d) < 0
+    pts[flip] = pts[flip][:, ::-1]
+    out = {}
+    for p, q in zip(map(tuple, pts[:, 0]), map(tuple, pts[:, 1])):
+        if p != q:
+            out.setdefault(p, []).append(q)
+    loops = []
+    while out:
+        start = next(iter(out)); loop = [start]; cur = start
+        while True:
+            nx = out.get(cur)
+            if not nx:
+                break
+            q = nx.pop()
+            if not nx:
+                del out[cur]
+            if q == start:
+                break
+            loop.append(q); cur = q
+        if len(loop) >= 3:
+            loops.append(loop)
+    return loops
+
+
+def section(T, z, lw):
+    """The layer at z (even-odd filled) and its islands after shrinking by half the line width."""
+    from shapely.geometry import Polygon
+    polys = [Polygon(l).buffer(0) for l in slice_loops(T, z)]
+    polys = [p for p in polys if p.area > 1e-6]
+    if not polys:
+        return None, []
+    g = reduce(lambda a, b: a.symmetric_difference(b), sorted(polys, key=lambda p: -p.area))   # even-odd fill
+    e = g.buffer(-lw/2, join_style="bevel")            # = OpenSCAD offset(delta, chamfer=true); mitre would stretch slit tips
+    return g, [q for q in getattr(e, "geoms", [e]) if q.area > 1e-2]   # ignore specks far below one line
+
+
+def islands(T, z, lw):
+    g, isl = section(T, z, lw)
+    return len(isl), (g.area if g is not None else 0.0)
+
+
+def vase(name, path, lw, step):
+    T = load_stl(path)
+    z0, z1 = T[:, :, 2].min(), T[:, :, 2].max()
+    zs = np.arange(z0 + 0.3, z1 - 0.3, step) + 0.0137          # off the vertex heights
+    rows = [(z, *islands(T, z, lw)) for z in zs]
+    bad = [(z, n) for z, n, a in rows if n > 1]
+    v = dict(name=name, lw=lw, height=z1 - z0, z0=z0, rows=rows, bad=bad, ok=not bad)
+    if bad:                                             # the worst layer, for the failure diagram
+        zb = max(bad, key=lambda r: r[1])[0]
+        g, isl = section(T, zb, lw)
+        shape = lambda G: [list(q.exterior.coords) for q in getattr(G, "geoms", [G])]
+        holes = lambda G: [list(h.coords) for q in getattr(G, "geoms", [G]) for h in q.interiors]
+        v["worst"] = dict(z=zb - z0, outline=shape(g), holes=holes(g), islands=[list(q.exterior.coords) for q in isl])
+    return v
+
+
+# ---------------------------------------------------------------- output
+def plot(G, Vs, bed, out):
+    import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
+    C1, OK, BAD, INK, INK2, MUTED, GRID, SURF = "#2a78d6", "#1baf7a", "#e34948", "#0b0b0b", "#52514e", "#8c8b86", "#e4e3df", "#fcfcfb"
+    plt.rcParams.update({"figure.facecolor": SURF, "axes.facecolor": SURF, "savefig.facecolor": SURF, "axes.edgecolor": GRID,
+                         "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2, "xtick.labelsize": 8,
+                         "ytick.labelsize": 8, "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.6,
+                         "axes.axisbelow": True, "axes.spines.top": False, "axes.spines.right": False, "font.size": 9,
+                         "axes.titlesize": 11, "axes.titleweight": "bold", "axes.titlelocation": "left",
+                         "axes.titlecolor": INK})
+    panels = [p for p in (G, Vs) if p]
+    fig, ax = plt.subplots(1, len(panels), figsize=(6.2*len(panels), 0.32*max(len(G), len(Vs)) + 1.6), squeeze=False)
+    ax = list(ax[0])
+    if G:
+        a = ax.pop(0)
+        Gs = [g for g in G if "size" in g][::-1]
+        y = np.arange(len(Gs))
+        a.barh(y, [g["size"][2] for g in Gs], color=[C1 if g["ok"] else BAD for g in Gs], height=0.65,
+               edgecolor=SURF, linewidth=2)
+        a.axvline(bed[2], color=INK2, lw=1.2, ls="--")
+        a.annotate(f"bed height {bed[2]:g} mm", (bed[2], 1.0), xycoords=("data", "axes fraction"), xytext=(-4, -2),
+                   textcoords="offset points", ha="right", va="top", color=INK2, fontsize=7.5)
+        a.set_yticks(y, [g["name"] for g in Gs]); a.grid(axis="y", visible=False)
+        for k, g in enumerate(Gs):
+            lab = ("✓ " if g["ok"] else "✗ ") + (f"{g['size'][0]:.0f}×{g['size'][1]:.0f}" + (", 45°" if g["fit"] == "turned 45°" else "")
+                                                 if g["ok"] else g["msg"])
+            a.annotate(lab, (g["size"][2], k), xytext=(3, 0), textcoords="offset points", va="center",
+                       color=INK2 if g["ok"] else BAD, fontsize=7)
+        nb = sum(not g["ok"] for g in G)
+        a.set_xlim(0, bed[2]*1.35)
+        a.set(xlabel="print height (mm); label: footprint mm", title=f"Geometry: {len(G) - nb} ok, {nb} failed"
+              + " (closed, on the bed, fits)")
+    if Vs:
+        a = ax.pop(0)
+        Vr = Vs[::-1]
+        for k, v in enumerate(Vr):
+            z = np.array([r[0] for r in v["rows"]]); n = np.array([r[1] for r in v["rows"]])
+            z = z - z.min() if len(z) else z
+            a.scatter(z[n == 1], np.full((n == 1).sum(), k), s=4, color=OK, marker="|", linewidths=1)
+            a.scatter(z[n == 0], np.full((n == 0).sum(), k), s=4, color=MUTED, marker="|", linewidths=1)
+            a.scatter(z[n > 1], np.full((n > 1).sum(), k), s=40, color=BAD, marker="|", linewidths=2)
+            lab = f"✓ {len(v['rows'])} layers" if v["ok"] else f"✗ {len(v['bad'])} layers with 2+ islands"
+            a.annotate(lab, (v["height"], k), xytext=(4, 0), textcoords="offset points", va="center",
+                       color=INK2 if v["ok"] else BAD, fontsize=7)
+        a.set_yticks(range(len(Vr)), [f"{v['name']} (lw {v['lw']:g})" for v in Vr]); a.grid(axis="y", visible=False)
+        a.set_xlim(0, max(v["height"] for v in Vs)*1.35)
+        nb = sum(not v["ok"] for v in Vs)
+        a.set(xlabel="print height (mm): green one island, red two or more, grey nothing left",
+              title=f"Vase mode: {len(Vs) - nb} ok, {nb} failed (one island per layer)")
+    fig.tight_layout(); fig.savefig(os.path.join(out, "checks.png"), dpi=130, bbox_inches="tight", pad_inches=0.15)
+    plt.close(fig)
+    # failing vase layers: the section and its islands, one panel per part (left/right mirror pairs shown once)
+    F, seen = [], set()
+    for v in Vs:
+        if "worst" in v and base(v["name"]) not in seen:
+            seen.add(base(v["name"])); F.append(v)
+    path = os.path.join(out, "vase_failures.png")
+    if not F:
+        if Vs and os.path.exists(path):           # vase check ran and passed: drop a stale failure diagram
+            os.remove(path)
+        return
+    ISL = [C1, "#eb6834", "#6250d6", "#eda100"]
+    fig, ax = plt.subplots(len(F), 1, figsize=(11, 3.2*len(F)), squeeze=False)
+    for a, v in zip(ax[:, 0], F):
+        w = v["worst"]
+        for o in w["outline"]:
+            a.fill(*zip(*o), color=GRID, lw=0)
+            a.plot(*zip(*o), color=MUTED, lw=0.6)
+        for h in w["holes"]:
+            a.fill(*zip(*h), color=SURF, lw=0); a.plot(*zip(*h), color=MUTED, lw=0.6)
+        for k, isl in enumerate(w["islands"]):
+            a.fill(*zip(*isl), color=ISL[k % len(ISL)], alpha=0.75, lw=0, label=f"island {k + 1}")
+        a.set_aspect("equal"); a.grid(False)
+        a.legend(loc="upper right", fontsize=7, frameon=False)
+        a.set_title(f"{v['name']}: print height {w['z']:.2f} mm, {len(w['islands'])} islands after shrinking by "
+                    f"{v['lw']/2:g} mm (grey: the layer)")
+        a.set(xlabel="mm", ylabel="mm")
+    fig.tight_layout(); fig.savefig(path, dpi=130, bbox_inches="tight", pad_inches=0.15); plt.close(fig)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("what", nargs="*", default=["geometry", "vase"])
+    ap.add_argument("--stl", default="output/wing1_8_default/stl"); ap.add_argument("--design", default="designs/wing1_8_default.scad")
+    ap.add_argument("--report", default=None); ap.add_argument("--out", default="output/wing1_8_default/report")
+    ap.add_argument("--step", type=float, default=0.5); ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    bed, lw, blw, PARTS = design_params(a.design)
+    report = a.report or os.path.join(a.stl, "report.txt")
+    G, Vs, fail = [], [], False
+
+    if "geometry" in a.what:
+        with cf.ProcessPoolExecutor(a.jobs) as ex:
+            G = list(ex.map(geometry, PARTS, [os.path.join(a.stl, p + ".stl") for p in PARTS], [bed]*len(PARTS)))
+        lines = [f"geometry check of {a.stl}/ (bed {bed[0]:g} x {bed[1]:g} x {bed[2]:g} mm)", ""]
+        lines += [f"{'part':20}{'result':8}{'triangles':>10}{'cm³':>9}{'W x T x H (mm)':>24}  fit / problem"]
+        for g in G:
+            if "size" in g:
+                s = g["size"]
+                lines.append(f"{g['name']:20}{'ok' if g['ok'] else 'FAIL':8}{g['tris']:>10}{g['vol']:>9.1f}"
+                             f"{s[0]:>9.1f} x {s[1]:5.1f} x {s[2]:5.1f}  {g['fit'] if g['ok'] else g['msg']}")
+            else:
+                lines.append(f"{g['name']:20}FAIL    {g['msg']}")
+        rf, rw = [], []
+        if os.path.exists(report):
+            for l in open(report):
+                (rf if REPORT_FAIL.search(l) else rw if REPORT_WARN.search(l) else []).append(l.strip())
+            lines += ["", f"design report {report}: {len(rf)} failed, {len(rw)} warnings"]
+            lines += [f"  FAIL: {l}" for l in rf] + [f"  warning: {l}" for l in rw]
+        else:
+            lines += ["", f"design report {report} not found"]; rf = ["missing"]
+        nb = sum(not g["ok"] for g in G) + len(rf)
+        lines += ["", f"geometry: {'OK' if nb == 0 else f'{nb} FAILED'}"]
+        fail |= nb > 0
+        open(os.path.join(a.out, "geometry_check.txt"), "w").write("\n".join(lines) + "\n")
+        print("\n".join(lines))
+
+    if "vase" in a.what:
+        names = [p for p in PARTS if is_vase(base(p))]
+        lws = [blw if p.startswith(BODY_LW) else lw for p in names]
+        with cf.ProcessPoolExecutor(a.jobs) as ex:
+            Vs = list(ex.map(vase, names, [os.path.join(a.stl, p + ".stl") for p in names], lws, [a.step]*len(names)))
+        lines = [f"vase-mode check of {a.stl}/: one island per layer, every {a.step:g} mm, section shrunk by half the line width", ""]
+        for v in Vs:
+            empty = sum(1 for r in v["rows"] if r[1] == 0)
+            lines.append(f"{v['name']:20}{'ok' if v['ok'] else 'FAIL':6}{len(v['rows']):5} layers  lw {v['lw']:g}"
+                         + (f"  ({empty} layers vanish at the line width: thin tip / edge)" if empty else ""))
+            for z, n in v["bad"][:12]:
+                lines.append(f"{'':26}z {z - v['z0']:7.2f} mm: {n} islands")
+            if len(v["bad"]) > 12:
+                lines.append(f"{'':26}... {len(v['bad']) - 12} more")
+        nb = sum(not v["ok"] for v in Vs)
+        lines += ["", f"vase: {'OK' if nb == 0 else f'{nb} parts FAILED'}"]
+        fail |= nb > 0
+        open(os.path.join(a.out, "vase_check.txt"), "w").write("\n".join(lines) + "\n")
+        print("\n".join(lines))
+
+    plot(G, Vs, bed, a.out)
+    print(f"diagram -> {a.out}/checks.png")
+    raise SystemExit(1 if fail else 0)
+
+
+if __name__ == "__main__":
+    main()

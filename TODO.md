@@ -1,0 +1,5 @@
+- Cut holes for wing spars in the body tail are not clean. There is printing in the air and the cut does not cut both walls
+- Check the FPV camera mounting; at the moment it is outside mounted; investigate a more streamlined arrangement
+- Build a server that runs optimisation (using an account)
+- Print cradle for rod connectors/ball joint of the elevons
+- Check whether further analyses can be done with VLM / FEM code

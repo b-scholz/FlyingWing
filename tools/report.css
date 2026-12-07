@@ -1,0 +1,70 @@
+/* Design reports (tools/export_report.py): screen and print (A4 PDF via headless Chrome) */
+:root {
+  --ink: #1b1b1a; --ink2: #52514e; --muted: #8c8b86; --rule: #dcdbd6; --band: #f4f3ef;
+  --accent: #2a78d6; --note: #fff7e0; --note-rule: #e0b84a;
+}
+html { -webkit-text-size-adjust: 100%; }
+body {
+  font-family: -apple-system, "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 15px; line-height: 1.5; color: var(--ink);
+  max-width: 1080px; margin: 0 auto; padding: 28px 32px 64px;
+}
+h1 { font-size: 1.9em; margin: 0 0 0.3em; line-height: 1.2; }
+h2 { font-size: 1.4em; margin: 1.8em 0 0.6em; padding-bottom: 0.25em; border-bottom: 2px solid var(--rule); }
+h3 { font-size: 1.15em; margin: 1.4em 0 0.5em; }
+h4 { font-size: 1.0em; margin: 1.2em 0 0.4em; color: var(--ink2); }
+p, li { orphans: 3; widows: 3; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.88em; background: var(--band);
+       padding: 0.05em 0.3em; border-radius: 3px; }
+pre { background: var(--band); padding: 10px 12px; border-radius: 4px; overflow-x: auto; font-size: 0.82em;
+      line-height: 1.35; }
+pre code { background: none; padding: 0; font-size: 1em; }
+em { color: var(--ink2); }
+p > em:only-child { display: block; }          /* the italic explanation paragraphs */
+blockquote { margin: 1em 0; padding: 0.6em 1em; background: var(--note); border-left: 4px solid var(--note-rule);
+             border-radius: 0 4px 4px 0; }
+blockquote p { margin: 0.3em 0; }
+blockquote ul { margin: 0.3em 0; padding-left: 1.3em; }
+
+/* figures */
+figure { margin: 1em 0; text-align: center; }
+img { max-width: 100%; height: auto; }
+figcaption { display: none; }
+
+/* tables: compact, zebra, numbers right-aligned by pandoc's align attributes */
+table { border-collapse: collapse; margin: 0.8em 0 1.2em; font-size: 0.86em; line-height: 1.35;
+        display: block; overflow-x: auto; max-width: 100%; }
+th, td { padding: 4px 9px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { background: var(--band); font-weight: 600; text-align: left; border-bottom: 2px solid var(--rule); }
+tbody tr:nth-child(even) td { background: #fafaf8; }
+td code { word-break: break-word; }
+td[style*="right"] { white-space: nowrap; }        /* numbers do not wrap */
+/* two-column key / value tables: the value next to its label */
+table:has(tr > :nth-child(2):last-child) td:last-child, table:has(tr > :nth-child(2):last-child) th:last-child { text-align: left !important; }
+table:has(tr > :nth-child(2):last-child) td:first-child { color: var(--ink2); }
+
+/* print: A4, page numbers, no broken rows or figures */
+@page {
+  size: A4; margin: 14mm 12mm 16mm;
+  @bottom-right { content: counter(page) " / " counter(pages); font-size: 8pt; color: #8c8b86;
+                  font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; }
+}
+@media print {
+  body { font-size: 9.5pt; max-width: none; padding: 0; margin: 0; }
+  h1 { font-size: 18pt; }
+  h1:not(:first-of-type) { break-before: page; }      /* the FEM report starts on a new page */
+  h2 { font-size: 13pt; margin-top: 1.4em; }
+  h2, h3, h4 { break-after: avoid; }
+  h3 { font-size: 11pt; }
+  a { color: var(--ink); }
+  figure, img, blockquote, pre { break-inside: avoid; }
+  figure { margin: 0.6em 0; }
+  figure img { max-height: 105mm; }
+  table { display: table; width: auto; max-width: 100%; font-size: 7.6pt; overflow: visible; }
+  th, td { padding: 2.5px 5px; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  p > em:only-child { font-size: 0.95em; }
+}
