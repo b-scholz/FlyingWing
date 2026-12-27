@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Service loads and conditions: vibration (propeller vs the structure's modes), belly landing, hand launch, the motor
 mount, heat.
 

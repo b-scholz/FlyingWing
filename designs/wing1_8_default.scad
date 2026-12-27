@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Design "wing1_8_default": 1.86 m vase-mode Prandtl flying wing with lifting body
 //  (also the parameter base: every other design includes it and overrides values)
@@ -63,6 +65,16 @@ prandtl_twist_k = [0.468, 0.320, 0.212];
 chord_stations = [];    // chord multiplier on the ellipse, e.g. [[0.5, 1.05], [1, 0.9]]
 sweep_stations = [];    // quarter-chord line moved aft (mm) off the straight swept line (root fixed): a crescent planform
 twist_stations = [];    // twist added to the Prandtl polynomial (deg, nose-down +)
+// Load design instead of the Prandtl polynomial (tools/optimize_wing.py --moves load): the spanwise lift at cl_design as
+// [A3/A1, A5/A1, ...] of the sine series (Gamma ~ sin(theta) + A3/A1 sin(3 theta) + ...): [-1/3] = the Prandtl bell,
+// [0] = elliptic; the twist follows (lifting line; washout and prandtl_twist_k are then unused). [] = the polynomial.
+load_shape = [];
+// Sweep load correction: [[eta, deg], ...] the incidence the VLM's load needs on top of the lifting line's (centre and
+// tip effects of the sweep; tools/sweep_correct.py --apply); [] = none.
+sweep_corr = [];
+// Loaded shape: the elastic twist (deg, nose-down +) at [[eta, deg], ...] in 1 g flight at cl_design (tools/loaded_shape.py
+// --apply): the twist above is the flying shape, the wing is built with twist - elastic_twist. [] = rigid.
+elastic_twist = [];
 root_thickness_scale = 1.0;  // airfoil thickness multipliers (1 = as defined)
 tip_thickness_scale  = 1.0;
 te_thickness  = 0.4;    // trailing-edge thickness (mm), at least the nozzle width; the
@@ -126,13 +138,31 @@ tube_rib_gap  = line_width + 0.3;   // the ribs stop this far from a spar tube a
                         // the tube's outer line then overlap by 0.15 mm (2 x line_width, the old value, only lets them touch).
                         // Below ~line_width + 0.25 a layer splits into islands (make check-vase)
 bridge_h      = 0.9;    // camber-line bridge that keeps the perimeter one loop (>= 2*line_width)
+rib_stagger   = 0.3;    // staggered rib joints: a rib's web from the upper skin and its web from the lower skin meet at the
+                        // camber-line bridge; the bridge moves +-rib_stagger x half the local profile thickness on alternate
+                        // layers, so the web ends of one layer lie on the other web of the layer below (overlapping, like
+                        // brickwork, instead of a butt joint stacked through every layer). Webs keep >= 2 lines; it fades
+                        // out at spar tubes. Same in the fuselage (half its local thickness, inside the cavity). 0: off
+keel_stagger  = 1.0;    // staggered keel cut (the fuselage's top centre-line butt joint): the slit moves +-keel_stagger in Y on
+                        // alternate layers, so every layer's joint is bridged by the layers above and below. 0: straight
+ribs_hinge    = true;   // the ribs run up to the hinge: in the sections ending in the hinge face to a bridge ahead of the
+                        // local face (not only to the false-spar web ahead of its largest extent), in the elevon on into its
+                        // nose to bridge_h + 2 lines behind its front (the LE web behind the axis stays). false: rib-free
+                        // strips along the axis
+layer_height  = 0.2;    // slicer layer height (the stagger steps between the layers' slice planes; make check-vase step)
+first_layer_height = 0.2;   // slicer first layer height
 rib_taper_angle = 40;   // overhang angle for hat taper where ribs/spars start (deg from vertical, <= 45)
 
 /* [Lightening holes in the ribs] */
 holes         = true;
-hole_len      = 0.75;   // hole length / rib segment length (between grid nodes)
-hole_height   = 0.6;    // hole height / local airfoil thickness
+hole_len      = 0.7;    // hole length / rib segment length (between grid nodes)
+hole_height   = 0.8;    // hole height / local airfoil thickness (capped by hole_rim)
 hole_min_t    = 8;      // no holes where the airfoil is thinner (mm)
+hole_rim      = 3*line_width; // web left between a hole and each skin (mm): caps hole_height where the wing is thin
+hole_shrink   = 0.5;    // where a full-length hole does not fit (spar tube, hinge zone, nose box, a part's end), a shorter
+                        // one down to this fraction of hole_len; 1: full-length holes only
+                        // (hole_len 0.7 / hole_height 0.8 / hole_shrink 0.5 / hole_rim 3 lines: tools/fem_holes.py, `make holes`:
+                        // the lightest layout that keeps every load <= 0.8 of its allowable in all the example designs)
 servo_cable   = true;   // cable corridor: holes in every rib within ribgrid/2 of the
                         // servo chord line (root + mid + flap) and inboard bay walls
 
@@ -161,8 +191,11 @@ rear_spar_end = 585;    // must end inside the flap section, its tube wall >= 1 
                         // reaches up to 6.3 mm ahead of the axis); the tip has no rear channel
 
 /* [Nose box (crash-resistant leading edge)] */
-nose_box      = true;   // small leading-edge box with a star of crushable spokes; the
-                        // diagonal ribs stop at its aft wall
+nose_box      = true;   // small leading-edge box with a star of crushable spokes
+ribs_nose     = true;   // the diagonal ribs run on through the nose box to the leading edge (each stops a bridge short
+                        // of the aft wall and of the forward spoke; needs nose_spokes = 3): the box's skin panels are held
+                        // on diamonds, which raises their buckling stress and the crash energy (tools/fem_wing.py, Crash).
+                        // false: the ribs stop at the aft wall
 nose_box_pos  = 12;     // % chord of the aft wall (the star hub sits on the camber line there);
                         // 12 % keeps the LE spoke short enough to crush progressively (L/t <= ~28)
 nose_spokes   = 3;      // spokes fanned evenly from straight up over the nose to straight
@@ -183,12 +216,22 @@ fservo_y      = 18;       // (fuselage) |Y| of the servo case's outboard face (o
 fservo_case_aft = true;   // (fuselage) the case lies aft of the shaft (the shaft is servo_shaft[0] off its centre),
                           // clear of the spar joiner; false: ahead of it
 fservo_arm_fwd = true;    // (fuselage) the servo arm points forward at neutral (the cavity is taller there), else aft
-fservo_drive  = "direct";  // [direct, pushrod] (fuselage) direct: the servo shaft on the hinge axis (small servos); pushrod:
-                          // a crank on the torque rod at |Y| fservo_y and a pushrod to an upright servo further forward
+fservo_drive  = "direct";  // [direct, coaxial, pushrod, horn] (fuselage) direct: the servo shaft on the hinge axis, the rod Z-bent
+                          // into the arm (small servos); coaxial: the servo shaft on the hinge axis, the arm cut to a stub and
+                          // glued into a printed servo_coupler that holds the straight rod on the axis (no arm swing, no
+                          // crank: the servo turns the elevon directly about its own axis); pushrod: a crank on the torque
+                          // rod at |Y| fservo_y and a pushrod to an upright servo further forward
+servo_dome    = [11.8, 4];  // (horn) the servo's gear dome round the shaft: diameter, height above the case top
+fservo_pod_fair = [2.5, 2]; // (horn) servo pod fairings ahead (and inboard) / behind, x the pod's half height (behind >= 1:
+                         // 45 deg in the nose-up print)
+coupler_d     = 9;        // (coaxial) servo_coupler outer diameter (it turns about the hinge axis: its radius is the swing)
+coupler_rod   = 8;        // (coaxial) rod length glued into the coupler's blind bore
 fservo_x      = 0;        // (pushrod) shaft X of the (upright) servos
 fservo_yc     = 10;       // (pushrod) |Y| of the servo case centre
 fservo_arm_in = true;     // (pushrod) the arm points inboard at neutral (the cavity is taller near the centre line)
 pushrod_d     = 1.2;      // (pushrod) steel pushrod wire, Z-bent / eyes at both ends
+servo_tray_screw = [1.6, 2.3, 2.5];   // (fuselage servos: direct, coaxial, horn) servo_tray (lib/fservo_mount.scad), screwed to the cavity
+                          // floor with M2 self-tapping screws: pilot d of the floor sockets, clearance d in the ears, ear thickness
 servo_tabs    = [0, 0, 0, 0]; // (fuselage) servo mounting tabs: span over both tabs, tab thickness, tab's outboard face below
                           // the shaft face, screw pilot diameter (span 0: no tabs, the servo is glued / taped on its mount)
 servo_slot    = 0;        // (pushrod, tabs) depth of a locating slot for the servo mounts in the cavity floor (0: none): a pocket
@@ -293,6 +336,9 @@ cam_floor     = 1.2;    // base over the skin's highest point
 cam_mass      = 6;      // camera with lead
 fc_size       = [0, 0, 0];  // flight controller footprint (length, width, height) for the report's fit check at fc_x (0: none)
 ledge_len     = 10;     // joint ledge: body_tail's tub wall continued into body_nose's cavity
+align_rod     = [1.0, 15];   // alignment rods across both fuselage joints (lib/alignrods.scad): rod diameter, length into each
+                        // part (shorter where the wall gets too thin); two per joint, left and right, in the side walls. [0, 0]: none
+align_clear   = 0.15;   // the rods' channel: rod + align_clear
 ledge_clear   = 0.15;
 ledge_hat_h   = 4;      // body_end's ledge (into body_tail's cavity) is hat-shaped: vertical side walls where the cavity is
                         // this high, instead of following the cavity into its sharp V-tips (a printed ledge would bind there);
@@ -316,10 +362,15 @@ joiner_screw  = [1.6, 2.3, 7];   // M2 self-tapping screws, 2 per half through a
                         // clearance hole, boss diameter
 joiner_gap    = 0.2;    // glue gap between the joiner parts (halves at the centre line, halves on the base)
 root_cap      = true;   // spar and servo-lead channels are modelled as bores through the side wall, closed at the root
-                        // face by a cap of root_cap_t (2 lines) that protrudes root_cap_h beyond the flat face: the
+                        // face by a cap of root_cap_t (2 fused lines) that protrudes root_cap_h beyond the flat face: the
                         // vase topology allows no open holes. Cut every cap off flush with a knife before gluing the wing
 root_cap_h    = 3;      // protrusion of the caps beyond the root face
-root_cap_t    = 1.2;    // cap wall (2 lines of body_lw)
+root_cap_t    = 1.0;    // cap wall and fused plate: 2 lines of body_lw that overlap by 0.2 mm (at exactly 2 x body_lw = 1.2
+                        // the two perimeters only touch and part when the cap is cut off)
+root_flange   = 2.5;    // fused flange round the spar and torque rod holes: behind the root face a pocket round the bore
+                        // (open to it) leaves root_cap_t of wall, so the face line and the inner line fuse into one 2-line
+                        // plate this far beyond the bore (less where the skins are closer) - the caps cut off cleanly
+root_flange_len = 3;    // the pocket's length behind that plate (along |Y|)
 
 /* [Tail cone (body_end) and motor] */
 motor          = true;  // false: glider - no motor, mount or prop; the tail cone closes in a pointed tail tip
@@ -403,11 +454,22 @@ battery_pos   = "auto";  // [auto, target, front, aft] or an X (mm): battery cen
                         // position as the bay allows; "target": as near the target_sm position)
 np_shift      = 0;      // (mm) the target CG (target_sm, CG mark, battery) is placed from the lifting-line neutral point
                         // moved this far aft: set it to the VLM neutral point minus the lifting line's (tools/vlm_wing.py)
+np_flex       = 0;      // (mm) and further by the flexible wing's NP shift at the cruise speed (tools/loaded_shape.py
+                        // --apply): the static margin is then that of the loaded wing
 target_sm     = 10;     // static margin (% MAC) to fly at: the report gives the CG, battery position and
                         // elevon trim for it (the zero-trim CG follows from the bell and cm_ac)
 cg_mark       = 0.5;    // CG marker: V-groove this deep (45 deg flanks) in the fuselage skin at the target_sm CG, across the
                         // underside and over the top beside the hatch seat (0 = none)
 bed           = [256, 256, 250];   // Bambu Lab X1C: 256 x 256 bed, 250 mm printable height
+
+/* [Build and analysis] */
+// Everything of a design lives in its file: the tools read these options from it, so make, the local server
+// (tools/server.py) and the browser designer run the same analyses. Options given on the command line (or by the
+// server) are added after them (the last value of an option wins).
+optimize_args     = "";  // tools/optimize_wing.py options (make optimize), e.g. "--moves afgen,load --sms 10 --bay design"
+optimize_vlm_args = "";  // tools/optimize_vlm.py options (make optimize-vlm)
+propulsion_args   = "";  // tools/propulsion.py options (make propulsion), e.g. "--cells 3 --tw 0.6"
+build_notes       = [];  // extra steps for the build instructions (build.md), e.g. ["Paint the hatch before gluing the magnets."]
 
 /* [Resolution] */
 N  = 70;   // points per airfoil surface

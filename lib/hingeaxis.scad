@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Hinge axis, hinge face and control-surface nose, the control surfaces (elevon, flaperon)
 // =====================================================================

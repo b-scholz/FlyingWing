@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
+"""tools/check_parts.py: mesh slicing and the vase-print support model on hand-built meshes (no OpenSCAD)."""
+import numpy as np
+import pytest
+from shapely.geometry import Polygon, box
+
+import check_parts as CP
+
+
+def box_mesh(x0, y0, z0, x1, y1, z1):
+    """closed, outward-oriented triangle mesh (12 x 3 x 3) of an axis-aligned box"""
+    v = np.array([[x, y, z] for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)], float)
+    # vertex index: x + 2 y + 4 z (0/1 each)
+    quads = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+    tris = [t for a, b, c, d in quads for t in ((a, b, c), (a, c, d))]
+    return v[np.array(tris)]
+
+
+def tube_mesh(outer, inner, z0, z1):
+    """a square tube: the outer box with the inner one (reversed faces) inside"""
+    o = box_mesh(-outer, -outer, z0, outer, outer, z1)
+    i = box_mesh(-inner, -inner, z0 - 1, inner, inner, z1 + 1)[:, ::-1]
+    return np.concatenate([o, i])
+
+
+def test_box_mesh_is_closed_and_outward():
+    T = box_mesh(0, 0, 0, 1, 2, 3)
+    n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    c = T.mean(1) - np.array([0.5, 1, 1.5])
+    assert (np.einsum("ij,ij->i", n, c) > 0).all()          # every normal points away from the centre
+    vol = np.einsum("ij,ij->i", T[:, 0], np.cross(T[:, 1], T[:, 2])).sum()/6
+    assert vol == pytest.approx(6.0)
+
+
+def test_slice_loops_of_a_box_is_its_rectangle():
+    loops = CP.slice_loops(box_mesh(0, 0, 0, 4, 2, 5), 2.5)
+    assert len(loops) == 1
+    p = Polygon(loops[0])
+    assert p.area == pytest.approx(8.0) and p.length == pytest.approx(12.0)
+
+
+@pytest.mark.parametrize("z", [0.0, 5.0])
+def test_slice_on_a_vertex_plane(z):
+    """vertices exactly on the plane count as above it: at the bottom face every vertex is "above" (no cut), at the
+    top face the walls still cross the plane (one loop, the full rectangle) - no double or broken loops either way"""
+    loops = CP.slice_loops(box_mesh(0, 0, 0, 4, 2, 5), z)
+    assert len(loops) == (0 if z == 0 else 1)
+    if loops:
+        assert Polygon(loops[0]).area == pytest.approx(8.0)
+
+
+def test_slice_outside_the_mesh_is_empty():
+    assert CP.slice_loops(box_mesh(0, 0, 0, 1, 1, 1), 3) == []
+
+
+def test_section_fills_even_odd_and_shrinks_by_half_a_line():
+    T = tube_mesh(10, 8, 0, 20)
+    g, isl = CP.section(T, 10, 0.4)
+    assert g.area == pytest.approx(20*20 - 16*16)            # the hole stays a hole
+    assert len(isl) == 1
+    assert isl[0].area == pytest.approx((19.6**2 - 16.4**2), rel=1e-3)   # bevelled shrink by lw / 2 on both walls
+
+
+def test_islands_counts_separate_parts():
+    T = np.concatenate([box_mesh(0, 0, 0, 2, 2, 4), box_mesh(5, 0, 0, 7, 2, 4)])
+    n, area = CP.islands(T, 2, 0.4)
+    assert n == 2 and area == pytest.approx(8.0)
+
+
+def test_band_is_one_line_wide():
+    g = box(0, 0, 10, 10)
+    b = CP.band(g, 0.5)
+    assert b.area == pytest.approx(100 - 9*9)
+    assert CP.band(None, 0.5) is None
+
+
+LW, STEP = 0.45, 0.2
+
+
+def ring(outer, inner=None):
+    """a vase layer: a square outline (centred), optionally with a hole"""
+    g = box(-outer, -outer, outer, outer)
+    return g.difference(box(-inner, -inner, inner, inner)) if inner else g
+
+
+def test_support_straight_wall_has_no_overhang():
+    area, lone, bridges, show = CP.support(ring(10), ring(10), LW, STEP)
+    assert (area, lone, bridges, show) == (0.0, 0, [], None)
+
+
+def test_support_within_the_overhang_allowance_is_held():
+    """a wall stepping out by less than step tan45 + lw/2 still rests on the line below"""
+    allow = STEP*np.tan(np.radians(CP.OVERHANG_DEG)) + LW/2
+    area, *_ = CP.support(ring(10 + 0.9*allow), ring(10), LW, STEP)
+    assert area == 0.0
+
+
+def test_support_large_step_out_overhangs():
+    area, lone, bridges, show = CP.support(ring(12), ring(10), LW, STEP)
+    assert area > 0 and show is not None
+    assert area == pytest.approx(ring(12).difference(ring(12).buffer(-LW, join_style="bevel")).area, rel=0.05)
+
+
+def test_support_unsupported_island_is_counted():
+    g = ring(10).union(box(30, 30, 33, 33))                  # a new island far from the layer below
+    area, lone, bridges, show = CP.support(g, ring(10), LW, STEP)
+    assert lone == 1
+
+
+def test_support_short_bridge_between_two_walls():
+    """a line spanning a gap of a few mm, anchored on both sides, is a bridge and no overhang"""
+    below = box(0, 0, 2, 10).union(box(6, 0, 8, 10))          # two pillars 4 mm apart
+    above = box(0, 0, 8, 10)                                  # the layer closes over the gap
+    area, lone, bridges, show = CP.support(above, below, LW, STEP)
+    assert area == 0.0
+    assert bridges and max(bridges) <= CP.BRIDGE_MAX
+
+
+def test_support_without_layers():
+    assert CP.support(None, ring(5), LW, STEP) == (0.0, 0, [], None)
+    assert CP.support(ring(5), None, LW, STEP) == (0.0, 0, [], None)

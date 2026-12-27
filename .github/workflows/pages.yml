@@ -1,0 +1,51 @@
+# Publish the browser designer and the print-test page on a release: build web/dist/flyingwing.html and
+# web/dist/printtest.html at the release tag, check the golden values, push them to the gh-pages branch
+# (index.html = flyingwing.html) and attach both to the release.
+# Also runnable by hand (Actions -> pages -> Run workflow) for the current state of the chosen branch / tag.
+name: pages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write          # push gh-pages, upload the release asset
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: publish the designer (gh-pages)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - name: Key figures of every design against tests/golden/*.json
+        run: node tests/golden.mjs
+      - name: Build web/dist/flyingwing.html
+        run: cd web && node build.mjs
+      - name: Build web/dist/printtest.html (test pieces, instructions, bending-shear calculator)
+        run: cd web && node printtest.mjs
+      - name: index.html
+        run: cp web/dist/flyingwing.html web/dist/index.html && touch web/dist/.nojekyll
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./web/dist
+          publish_branch: gh-pages
+          full_commit_message: "designer ${{ github.event.release.tag_name || github.sha }}"
+      - name: Attach both pages to the release
+        if: github.event_name == 'release'
+        run: gh release upload "${{ github.event.release.tag_name }}" web/dist/flyingwing.html web/dist/printtest.html --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

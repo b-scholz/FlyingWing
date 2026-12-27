@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Vortex-lattice analysis of a design (AeroSandbox VortexLatticeMethod, open source, MIT:
 https://github.com/peterdsharpe/AeroSandbox), next to the lifting-line estimate of lib/estimate.scad.
 
@@ -32,6 +34,7 @@ usage: .venv/bin/python tools/vlm_wing.py [designs/wing1_8_default.scad designs/
        [--nc 12] chordwise panels  [--ns 48] span stations  [--plot out.png] spanwise cl / loading
 """
 import argparse, hashlib, json, os, re, shutil, subprocess, sys
+from fwrun import run          # subprocess.run that reports failed commands
 import numpy as np
 import aerosandbox as asb
 import aerosandbox.numpy as anp
@@ -47,7 +50,7 @@ include <{design}>
 part = "none";
 XC = [for (i = [0:{n}]) 50*(1 - cos(180*i/{n}))];
 function stn_w(s, sp) = let(c = chord(s), hx = (hinge_x_mm(s) - xle(s))/c, q = af_seg(s))
-  [bw + s, xle(s), c, twist(s), [for (x = XC) fc(x, s)/100], hx, on_el(bw + s) ? 1 : on_fp(bw + s) ? 2 : 0, q[0], q[1],
+  [bw + s, xle(s), c, {tw}(s), [for (x = XC) fc(x, s)/100], hx, on_el(bw + s) ? 1 : on_fp(bw + s) ? 2 : 0, q[0], q[1],
    af_blend(s, function(i) airfoils[i][3]), wing_tf(min(s, S)), sp, [for (x = XC) yu(x, s)/100], [for (x = XC) yl(x, s)/100]];
 // fuselage strip: the section cut at the base, camber relative to the X axis in units of the cut chord
 function stn_b(y) = let(c = b_c(y), t0 = polar_root[0]/100, cv = b_xtv(y) - b_xle(y), ft = 100*c/cv, q = bt_q(y),
@@ -93,18 +96,23 @@ SC = ["AREA", "MAC", "span", "bw", "AUW", "cl_design", "NP", "CG_TGT", "CG_BUILT
       "flaperon", "FP_S0", "FP_S1", "WL_ON", "FIN_S1", "FIN_XAC1", "FIN_ZAC1", "FIN_A1"]
 
 
-def export(design, ns=48):
-    scad = os.path.join(TMP, re.sub(r"\W", "_", design) + ".scad"); echo = scad[:-5] + ".echo"
-    open(scad, "w").write(EXPORT.format(design=os.path.join(ROOT, design), n=NXC - 1, ns=ns, nb=max(4, ns//6)))
+def export(design, ns=48, loaded=True):
+    """loaded: the wing in 1 g flight (twist_fl: the built twist + the design's elastic_twist); False: as built (jig;
+    the static-aeroelastic tools add their own elastic deformation)"""
+    scad = os.path.join(TMP, re.sub(r"\W", "_", design) + ("" if loaded else "_jig") + f"_{os.getpid()}.scad"); echo = scad[:-5] + ".echo"
+    open(scad, "w").write(EXPORT.format(design=os.path.join(ROOT, design), n=NXC - 1, ns=ns, nb=max(4, ns//6),
+                                        tw="twist_fl" if loaded else "twist"))
     # the JS engine of the browser designer (web/cli.mjs: the same echo, ~20x faster) when Node.js is installed;
     # FW_ENGINE=openscad forces desktop OpenSCAD
     js = os.environ.get("FW_ENGINE", "js") == "js" and shutil.which("node")
     cmd = ["node", os.path.join(ROOT, "web", "cli.mjs"), scad, "-o", echo] if js else ["openscad", "-o", echo, scad]
-    subprocess.run(cmd, capture_output=True, cwd=ROOT)
+    run(cmd, capture_output=True, cwd=ROOT)
     m = re.search(r"VLMJSON (\[.*\])\"", open(echo).read())
     if not m:
         sys.exit(f"export of {design} failed, see {echo}")
     st, pol, sc, mp, wl = json.loads(m.group(1))
+    for f in (scad, echo):
+        if os.path.exists(f): os.remove(f)
     sc = dict(zip(SC, sc))
     # winglets as VLM surfaces: the equivalent vertical surface of the yaw terms is then the fin alone
     sc["WL"] = wl if sc.get("WL_ON") and wl else None
@@ -331,9 +339,9 @@ def winglet_xsecs(sc, xcg):
 
 
 class Model:
-    def __init__(self, design, nc, ns=48, flap=True):
+    def __init__(self, design, nc, ns=48, flap=True, loaded=True):
         self.design = design
-        self.st, self.pol, self.sc, self.mp = export(design, ns)
+        self.st, self.pol, self.sc, self.mp = export(design, ns, loaded)
         self.nc = nc
         self.cache, self.lins = {}, {}
         sc = self.sc
@@ -510,6 +518,12 @@ def derivs(m, CL, xcg):
              CNDA_P=(ds[1] - ds[0])/np.radians(4.0),
              CYB=(Rb["CY"] - R0["CY"])/np.radians(hb), CYP=(Rp["CY"] - R0["CY"])/h, CYR=(Rr["CY"] - R0["CY"])/h,
              alpha=al, de=dr)
+    return complete(m, D, xcg, s)
+
+
+def complete(m, D, xcg, s):
+    """add the fuselage, the vertical surfaces and the profile-drag yaw terms to the wing's inviscid derivatives D
+    (stability axes; also used with AVL's wing derivatives by tools/avl_check.py)"""
     # fuselage side force: low-aspect-ratio plate of the side area
     sc = m.sc; Lb = sc["body_len"]
     D["CYB_B"] = -np.pi/2*(sc["SIDE"]/Lb**2)*sc["SIDE"]/sc["AREA"]

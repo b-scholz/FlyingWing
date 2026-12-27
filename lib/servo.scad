@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Servo box, contoured cover with arm fairing, elevon horn
 // =====================================================================
@@ -11,13 +13,17 @@ function servo_cell() =
       xc = xle(sc) + chord(sc)*servo_chord_pos/100)
   [xc, sc];
 function servo_hd() = ribgrid/2 - (servo_inset + slit_w/2)*sqrt(2);
+// the pocket's first corner in the print (inboard, low s) reaches on toward the ribs' crossing, to line_width + 0.1 from
+// the rib slits: there the pocket starts in the print, and its first walls must stand on the rib lines (at servo_inset they
+// would stand beside them over nothing at the pocket's full depth); the wall thins from 2 lines to one over the corner
+SV_TIP = max(0, (servo_inset + slit_w/2)*sqrt(2) - (line_width + 0.1));
 
 module servo_pocket(cell, s0, s1_) {
   hd = servo_hd();
   ss = [for (i = [0:12]) lerp(s0 - 1, s1_ + 1, i/12)];
   intersection() {
     rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
-      polygon([[cell[0] - hd, cell[1]], [cell[0], cell[1] - hd],
+      polygon([[cell[0] - hd, cell[1]], [cell[0], cell[1] - hd - SV_TIP],
                [cell[0] + hd, cell[1]], [cell[0], cell[1] + hd]]);
     loft([for (s = ss) ring3d(pocket_ring(s), s)]);
   }
@@ -198,7 +204,7 @@ module servo_tray_box() {
       difference() {                                                                // locating rim
         intersection() {
           translate([x0, y0, 0]) cube([x1 - x0, y1 - y0, SV_TRAY + 0.01]);
-          sv_vprism(SV_HDI);
+          sv_vprism(SV_HDI + 0.05);                                                 // into the sleeve wall: overlap, not touch
         }
         translate([-SV_L/2, SV_BY - SV_W/2, -1]) cube([SV_L, SV_W, SV_TRAY + 1]);
         translate([SV_XS - 4.5, y0 - 1, -1]) cube([9, w + 2, SV_TRAY + 1]);       // shaft + arm hub slot

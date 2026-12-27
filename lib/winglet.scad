@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Winglets (winglet = true): stub, C1 bend, winglet; two vase parts per side
 // =====================================================================
@@ -121,7 +123,9 @@ module wl_eroded_loft(ls, off) loft([for (l = ls) wl_ring3(wl_eroded(l, max(0.02
 WL_SSR = concat([WL_L1 - 0.3], WL_SS);
 module wl_sleeve() {
   intersection() {                                       // C sleeve, 0.5 mm into the full section behind it
-    wl_box(WL_L1 - 0.3, WL_L1 + SL_H - (SL_D - joint_gap - line_width) - joint_gap, 2*joint_gap + 0.5);
+    // (it ends where the flare starts, its wall still 2 lines: the tilted print layers cut its top edge at a grazing
+    //  angle, and a wall thinned to one line by the flare broke up into islands there; the flare's groove is glued)
+    wl_box(WL_L1 - 0.3, WL_L1 + joint_len, 2*joint_gap + 0.5);
     difference() {
       loft([for (l = WL_SSR) wl_ring3(wl_ring_n(l), l)]);
       wl_eroded_loft(concat([WL_L1 - 0.5], WL_SS, [WL_L1 + SL_H + 0.5]), joint_gap);
@@ -235,7 +239,24 @@ module wl_cuts(a, b, root) intersection() {
 WL_CH = [spar_channel(0, S, WL_SE, main_spar_end), spar_channel(1, S, WL_SE, rear_spar_end)];
 module winglet_root() if (winglet) union() {
   ribbed(FOIL, S, WL_SE, WL_CH, neck = true, steps = 8);
-  difference() { union() { wl_loft(WL_L0 - 0.5, WL_L1); wl_sleeve(); } wl_cuts(WL_L0 - 0.6, WL_L1 + joint_len, true); }
+  difference() {
+    union() { wl_loft(WL_L0 - 0.5, WL_L1); wl_sleeve(); }
+    difference() {                                     // (no slits through the cavity's wall: they would cut its ring)
+      wl_cuts(WL_L0 - 0.6, WL_L1 + joint_len, true);
+      intersection() { translate([-1000, -1000, WL_ZF - 0.01]) cube([2000, 2000, 1000]); wl_box(WL_L0, WL_L1 + joint_len, 2*joint_gap + 0.5); }
+    }
+    wl_cav_ext();
+  }
+}
+// The sleeve's cavity starts at the joint plane, tilted by WL_AL in the print (root face down): there it would begin as a
+// sliver along one skin whose floor line runs through the hollow section. Below the joint it runs on (the same 2-line
+// wall) down to a level floor through the plane's lowest point instead, where it starts all at once beside the skins'
+// lines (air over the hollow section, no floor line); the ribs of the first arc end under it.
+WL_ZF = min([for (p = wl_ring3(wl_eroded(WL_L1, SL_W), WL_L1)) p[2]]);
+module wl_cav_ext() intersection() {
+  loft([for (l = wl_uniq(concat(wl_stations(WL_L0, WL_L1 - 0.1), [WL_L1 - 0.1, WL_L1 + 0.2]))) wl_ring3(wl_eroded(l, SL_W), l)]);
+  translate([-1000, -1000, WL_ZF]) cube([2000, 2000, 1000]);
+  wl_box(WL_L0, WL_L1 + 0.2, 2*joint_gap + 0.5);
 }
 // winglet: the straight winglet's diagonal grid from the tip (its print base) through the second arc to the joint
 module winglet_part() if (winglet) difference() {

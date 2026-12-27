@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Tumbling and the discrete-gust response (called by tools/flight_checks.py, sections of flight.md).
 
 Tumbling (pitch autorotation, the classic tailless-aircraft hazard after a whip stall or a tail slide): the aircraft

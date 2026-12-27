@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  VASE-MODE PRANDTL ELLIPTIC FLYING WING LIBRARY
 // =====================================================================
@@ -23,7 +25,7 @@
 //    root, mid (mid2, ...), flap, tip   wing sections (vase); 2 sections: root, outer
 //    elevon, elevon_tip, flaperon (flaperon2, ...)   control surfaces (vase), slotted flat hinges, hinges (TPU)
 //    winglet_root, winglet         winglets (vase)
-//    servo_box, servo_cover, servo_horn (wing servos), servo_mount (fuselage servos)
+//    servo_box, servo_cover, servo_horn (wing servos), servo_tray (fuselage servos; pushrod: servo_mount)
 //    body_nose, body_tail, body_end, hatch_nose, hatch_tail, drop_door (drop_bay), cam_mount (cam_mount), fin, motor_mount, joiner (left/right), joiner_base
 //    assembly, exploded, exploded_flap (servo installation in the flap), report
 //
@@ -55,6 +57,7 @@
 //                 hatch         access hatch, flush hatches, magnets
 //                 body          wall rib grid, side-wall bores and caps, bushing seat, servo slot, body_nose / body_tail
 //                 tailcone      tail cone (body_end), motor mount, fin
+//                 alignrods     alignment rod channels across the fuselage joints
 //                 joiners       spar joiner
 //                 fservo_mount  fuselage servos in the cavity: heights, fits, servo mounts, bushing
 //                 winglet       winglets (stub, bend, winglet)
@@ -103,6 +106,7 @@ include <dropbay.scad>
 include <cammount.scad>
 include <body.scad>
 include <tailcone.scad>
+include <alignrods.scad>
 include <joiners.scad>
 include <payload.scad>
 include <fservo_mount.scad>

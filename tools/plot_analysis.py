@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Diagrams of the lifting-line analysis of lib/estimate.scad (the numbers of the design report).
 
 One OpenSCAD pass exports the geometry, the spanwise lifting-line solution, a CL sweep (drag
@@ -12,6 +14,7 @@ contributions; matplotlib draws them as PNG sheets:
 usage: python tools/plot_analysis.py [designs/wing1_8_default.scad] [--out analysis]
 """
 import argparse, json, os, re, subprocess, tempfile
+from fwrun import run          # subprocess.run that reports failed commands
 
 import matplotlib
 matplotlib.use("Agg")
@@ -37,7 +40,7 @@ POLAR = [for (c = CLS) let(t = ll_trim(c, CG_BUILT), tt = ll_trim(c, CG_TGT))
 echo(str("PLOTJSON ", [WING, BODY, CONE, SPAN, POLAR, [for (i = ITEMS) [i[0], i[1]]],
   [span, bw, S, AREA, AR, MAC, NP, CG, CG_TGT, CG_BUILT, X_BATT_BUILT, BAY[0], BAY[1], battery_mass, AUW,
    cl_design, V_CRUISE, LL_E, target_sm, SM_BUILT, LD_BUILT, LD_TGT, CL_STALL, ETA_STALL, tail_x, CONE_X1,
-   fin ? FIN_XLE : 0, fin ? FIN_XTE : 0, CD_FIN, CD_CONE, CD_BASE - CD_FIN - CD_CONE, sweep, washout, MAC_X(),
+   fin ? FIN_XLE : 0, fin ? FIN_XTE : 0, CD_FIN, CD_CONE, CD_BASE - CD_FIN - CD_CONE, sweep, twist(S) - twist(0), MAC_X(),
    ST_CLB_SW, ST_CLB_DH, ST_CLB_F, ST_CNB_W, ST_CNB_B, ST_CNB_F, ST_CLP, ST_CLR, ST_CNR, ST_CNP, ST_CLDA, ST_CNDA,
    ST_CN_ROLL, ST_SPIRAL, ST_CMQ, LL_CLA, X_NOSE,
    motor_mass, motor_kv, prop_pitch, battery_cells, static_thrust, prop_d, v_at(CL_STALL), M_EMPTY, cd_rough,
@@ -103,7 +106,7 @@ def export(design):
     with tempfile.TemporaryDirectory() as t:
         scad, echo = os.path.join(t, "x.scad"), os.path.join(t, "x.echo")
         open(scad, "w").write(EXPORT.format(design=d) + MAC_FN)
-        r = subprocess.run(["openscad", "-o", echo, scad], capture_output=True, text=True)
+        r = run(["openscad", "-o", echo, scad], capture_output=True, text=True)
         txt = open(echo).read() if os.path.exists(echo) else ""
     m = re.search(r"PLOTJSON (\[.*\])\"", txt)
     if not m:

@@ -8,8 +8,11 @@
 //    * dihedral (estimate only): the smallest with a neutral spiral and Cl_beta <= -0.02, <= 5 deg
 //    * stall: root first (eta <= 0.5) at CL >= 0.85
 //    * structure: main and rear spar ends, servo installation, hinge slots >= hingeMin
-//  Variables: the airfoil at every station of the design's `airfoils`, sweep, washout, the Prandtl
-//  twist shape [k1, k2, 1 - k1 - k2], and any numeric design parameter with a candidate list.
+//  Variables: the airfoil at every station of the design's `airfoils`, sweep, the spanwise load (twist "load", default:
+//  the design's load_shape [A3/A1, A5/A1, A7/A1] at cl_design, stepped round the current values - the twist follows from
+//  the lifting line, lib/planform.scad; it starts from the load the design's own twist gives) or (twist "prandtl") the
+//  washout and the Prandtl twist shape [k1, k2, 1 - k1 - k2], and any numeric design parameter with a candidate list.
+//  With the load free, the stability constraints decide how far it goes from the bell toward the elliptic load.
 //  Search: coordinate descent - all candidates of one variable evaluated in parallel (worker pool),
 //  the best feasible one kept - until a full round brings no improvement.
 //  Every candidate is the generated design text + an OpenSCAD snippet that computes the figures, run
@@ -31,27 +34,31 @@ export const DEFAULTS = {
                           // default's hatch), "any" = anywhere (ballast / a bay that moves with the result)
   rounds: 4,
   fixDihedral: null,
+  twist: "load",          // "load": the spanwise load (load_shape) is the variable; "prandtl": washout + prandtl_twist_k
+  loadSteps: [-0.16, -0.08, -0.04, -0.02, 0.02, 0.04, 0.08, 0.16],   // tried round the current A3/A1 (A5/A1, A7/A1: half)
+  loadTerms: 3,
 };
 
 const OUT = ["ld", "sm", "cl", "de", "e", "clb0", "kdh", "cnb", "cnr", "clr", "cnroll", "clst", "etast",
-             "main", "rear", "servo", "hinge", "xbatt", "np", "cg", "mac", "auw", "phat"];
+             "main", "rear", "servo", "hinge", "xbatt", "np", "cg", "mac", "auw", "phat", "a3", "a5", "a7"];
 
 export function snippet(o) {
   const xb = o.bay === "hatch" ? ["-125", "0"] : o.bay === "any" ? ["-1e9", "1e9"] : ["BAY[0]", "BAY[1]"];
   return `
-__cases = [for (sm = [${o.sms.join(", ")}], c = [${o.cls.join(", ")}]) let(cg = NP - sm/100*MAC, t = ll_trim(c, cg)) [ld_trim(c, cg), sm, c, t[1]*180/PI, ll_e_trim(c, cg), cg]];
+__cases = [for (sm = [${o.sms.join(", ")}], c = [${o.cls.join(", ")}]) let(cg = NP_EFF - sm/100*MAC, t = ll_trim(c, cg)) [ld_trim(c, cg), sm, c, t[1]*180/PI, ll_e_trim(c, cg), cg]];
 __ok = [for (q = __cases) let(xb = (q[5]*AUW - MX)/battery_mass) if (abs(q[3]) <= 4 && xb >= ${xb[0]} && xb <= ${xb[1]}) q];
-__best = len(__ok) == 0 ? [0, 0, 0, 0, 0, NP] : let(m = max([for (q = __ok) q[0]])) [for (q = __ok) if (q[0] == m) q][0];
+__best = len(__ok) == 0 ? [0, 0, 0, 0, 0, NP_EFF] : let(m = max([for (q = __ok) q[0]])) [for (q = __ok) if (q[0] == m) q][0];
 __kdh = -(2*LL_A2*PI/180/(ST_S*ST_B))*ll_int(function(q) q[0] >= bw ? q[2]*q[0] : 0);
 __sp = function(i) let(se = spar_end_s(i), od = 2*(tube_r([main_spar_d, rear_spar_d][i]) + slit_w/2 + line_width))
        thick(spar_chord_f(i, se), se) - (od + 2*line_width + 0.5);
 __servo = FS_PR ? min(min(fp_case_fit(), fp_arm_fit(), fp_crank_fit(), fp_rod_fit(), fp_push_fit()) - 0.2, fp_servo_gap() - 1, fp_joiner_gap() - 1)
-        : FS ? min(min(fs_case_fit(), fs_arm_fit(), fs_rod_fit()) - 0.2, fs_mid_gap() - 1, fs_joiner_gap() - 0.5)
+        : FS_HO ? min(fs_mid_gap() - 1, fs_joiner_gap() - 0.5, FS_IN_FIT)            // (horn drive: the report's checks)
+      : FS ? min(min(fs_case_fit(), fs_arm_fit(), fs_rod_fit()) - 0.2, fs_mid_gap() - 1, fs_joiner_gap() - 0.5)
         : min(min(sv_box_fit(), sv_arm_fit()) - 0.2, sv_scr_fit() - 0.5, SV_HMIN - (SV_TRAY + servo_tray_t + 0.3));
 __hinge = min(concat([for (i = [0:HS_N-1]) hs_depth("elevon", i)], [for (i = [0:HS_N-1]) hs_depth("wing", i)])) - ${o.hingeMin};
 __xb = (__best[5]*AUW - MX)/battery_mass;
 __opt = [__best[0], __best[1], __best[2], __best[3], __best[4], ST_CLB_SW, __kdh, ST_CNB, ST_CNR, ST_CLR, ST_CN_ROLL, CL_STALL,
-         ETA_STALL, __sp(0), __sp(1), __servo, __hinge, __xb, NP, __best[5], MAC, AUW, ST_PHAT];
+         ETA_STALL, __sp(0), __sp(1), __servo, __hinge, __xb, NP, __best[5], MAC, AUW, ST_PHAT, LL_A[1]/LL_A[0], LL_A[2]/LL_A[0], LL_A[3]/LL_A[0]];
 `;
 }
 
@@ -86,6 +93,7 @@ export function stateOverrides(s) {
   if (s.sweep !== undefined) ov.sweep = String(s.sweep);
   if (s.washout !== undefined) ov.washout = String(s.washout);
   if (s.k1 !== undefined) ov.prandtl_twist_k = `[${s.k1}, ${s.k2}, ${+(1 - s.k1 - s.k2).toFixed(4)}]`;
+  if (s.ls) ov.load_shape = `[${s.ls.map((x) => +x.toFixed(4)).join(", ")}]`;
   for (const [k, v] of Object.entries(s.extra || {})) ov[k] = String(v);
   return ov;
 }
@@ -103,33 +111,43 @@ export async function optimize({ start, cand, o, evalState, log, progress, stopp
     const r = res.r;
     if (!r) return `${tag}: evaluation failed (${res.why})`;
     return `${tag}: L/D ${r.ld.toFixed(2)} (SM ${r.sm.toFixed(0)} %, CL ${r.cl.toFixed(2)}, trim ${r.de >= 0 ? "+" : ""}${r.de.toFixed(1)} deg, e ${r.e.toFixed(3)}) ` +
-      `af ${s.af ? s.af.join("/") : "-"} sweep ${s.sweep} washout ${s.washout} k [${s.k1}, ${s.k2}]` +
+      `af ${s.af ? s.af.join("/") : "-"} sweep ${s.sweep} ` +
+      (s.ls ? `load_shape [${s.ls.join(", ")}] (realised A3/A1 ${r.a3.toFixed(3)}, A5/A1 ${r.a5.toFixed(3)})` : `washout ${s.washout} k [${s.k1}, ${s.k2}] (load A3/A1 ${r.a3.toFixed(3)})`) +
       Object.entries(s.extra || {}).map(([k, v]) => ` ${k} ${v}`).join("") +
       `; dihedral ${r.dihedral.toFixed(1)}, Cn_beta ${r.cnb.toFixed(4)}, stall CL ${r.clst.toFixed(2)} at eta ${r.etast.toFixed(2)}, AUW ${r.auw.toFixed(0)} g` +
       (res.s > 0 ? "" : ` [INFEASIBLE: ${res.why}]`);
   };
   let cur = start;
+  if (o.twist === "load" && !cur.ls) {    // the load the design's own twist gives, corrected once for the fuselage's share
+    const r0 = interpret(await evalState(cur), o);
+    let ls = r0 ? [r0.a3, r0.a5, r0.a7].slice(0, o.loadTerms) : [-1 / 3, 0, 0].slice(0, o.loadTerms);
+    const r1 = r0 ? interpret(await evalState({ ...cur, ls }), o) : null;
+    if (r1) ls = ls.map((x, j) => x + ([r0.a3, r0.a5, r0.a7][j] - [r1.a3, r1.a5, r1.a7][j]));
+    cur = { ...cur, ls: ls.map((x) => +x.toFixed(4)) };
+  }
   let res0 = await score(cur);
   log(describe("start", cur, res0));
   let best = res0.s;
   const history = [{ tag: "start", s: cur, res: res0 }];
   for (let rnd = 0; rnd < o.rounds; rnd++) {
     let improved = false;
-    const moves = [...(cur.af || []).map((_, i) => ["af", i]), ["sweep"], ["washout"], ["shape"], ...Object.keys(cand.extra || {}).map((k) => ["extra", k])];
+    const twl = cur.ls ? cur.ls.map((_, j) => ["ls", j]) : [["washout"], ["shape"]];
+    const moves = [...(cur.af || []).map((_, i) => ["af", i]), ["sweep"], ...twl, ...Object.keys(cand.extra || {}).map((k) => ["extra", k])];
     for (const [v, i] of moves) {
       if (stopped()) { log("stopped"); return { best: cur, res: await score(cur), history }; }
       const trials = [];
       if (v === "af") { if (!cand.af?.length) continue; for (const n of cand.af) { const d = structuredClone(cur); d.af[i] = n; trials.push(d); } }
       else if (v === "shape") { if (!cand.shapes?.length || cur.k1 === undefined) continue; for (const [k1, k2] of cand.shapes) trials.push({ ...structuredClone(cur), k1, k2 }); }
+      else if (v === "ls") { for (const st of o.loadSteps) { const d = structuredClone(cur); d.ls[i] = +(d.ls[i] + st * (i === 0 ? 1 : 0.5)).toFixed(4); trials.push(d); } }
       else if (v === "extra") { for (const x of cand.extra[i]) { const d = structuredClone(cur); d.extra[i] = x; trials.push(d); } }
       else { const list = v === "sweep" ? cand.sweeps : cand.washouts; if (!list?.length) continue; for (const x of list) trials.push({ ...structuredClone(cur), [v]: x }); }
-      progress({ round: rnd + 1, move: v === "af" ? `airfoil u=${cur.u[i].toFixed(2)}` : v === "extra" ? i : v, n: trials.length });
+      progress({ round: rnd + 1, move: v === "af" ? `airfoil u=${cur.u[i].toFixed(2)}` : v === "extra" ? i : v === "ls" ? `load A${2 * i + 3}/A1` : v, n: trials.length });
       const res = await Promise.all(trials.map(score));
       let j = 0;
       for (let k = 1; k < trials.length; k++) if (res[k].s > res[j].s) j = k;
       if (res[j].s > best + 1e-3) {
         best = res[j].s; cur = trials[j]; improved = true;
-        const tag = `round ${rnd + 1} ${v === "af" ? `airfoil u=${cur.u[i].toFixed(2)}` : v === "extra" ? i : v}`;
+        const tag = `round ${rnd + 1} ${v === "af" ? `airfoil u=${cur.u[i].toFixed(2)}` : v === "extra" ? i : v === "ls" ? `load A${2 * i + 3}/A1` : v}`;
         log(describe(tag, cur, res[j]));
         history.push({ tag, s: cur, res: res[j] });
       }

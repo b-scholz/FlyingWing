@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Fuselage access hatch: the stepped slot through the top wall, the two flush vase hatches,
 //  their magnets and the hook plate
@@ -65,7 +67,12 @@ function ht_wo(X) = X < HT_XO || X > HT_X1 + HT_E ? 0 :
   max(min(HT_W + HT_E, hatch_ho(max(X, HATCH_X0)) + HT_E, X - HT_XO, ht_round(X, HT_E)),
       max([for (m = HT_EARS) HM_Y + HM_A - abs(X - m)]));
 // seat surface (normal depth HT_F) and cavity ceiling at X, y
-function ht_seat(X, y) = sec_up_in(X, y, HT_F, b_ye(X));
+// (aft end: the depth ramps in from 0 at the outer outline's end at 1:2 - body_tail prints nose up, so there the seat
+// begins: at full depth at once its floor line would span the flat aft end over the hollow wall. hatch_tail's flange,
+// which follows the seat, ends at HT_XHE where it is still 1.5 lines thick: the seat's last mm or two stay open)
+function ht_fd(X) = min(HT_F, max(0.05, (HT_X1 + HT_E - X)/2));
+HT_XHE = max(HT_X1 + 0.1, HT_X1 + HT_E - 3*body_lw);
+function ht_seat(X, y) = sec_up_in(X, y, ht_fd(X), b_ye(X));
 function ht_ceil(X, y) = sec_up_in(X, y, body_wall, b_ye(X));
 // hook plate (hatch_nose): slid HK_SLIDE aft it passes the slot, slid forward it reaches under the top wall
 // beside the narrowing slot front; half width also limited to where the cavity is tall enough
@@ -80,7 +87,7 @@ function hk_w(X) = max(0.3, min(hatch_hook[2]/2, ht_wi(X + HK_SLIDE) - hatch_cle
 HT_BP = concat([HT_XO, HATCH_X0, HT_X1, HK_X1, HK_X0, HK_X0 - hatch_hook[1]],
                [for (k = [1:12]) HATCH_X0 + k],
                [for (k = [1:8]) HATCH_X0 + k*k*0.3], [for (k = [1:12], e = [0, HT_E]) HT_X1 - hatch_r + (hatch_r + e)*sin(90*k/12)],
-               [HT_X1 - 0.05, HT_X1 + HT_E - 0.05],
+               [HT_X1 - 0.05, HT_X1 + HT_E - 0.05], [for (k = [1:4]) HT_X1 + HT_E - k*HT_F/2], [HT_XHE],
                [for (m = HT_EARS, o = [-HM_A - HM_EXT, -HM_A, 0, HM_A, HM_A + HM_EXT]) m + o]);
 
 // ---- slot in the fuselage: seat (outer outline, HT_F deep) + slot through the wall (inner outline)
@@ -128,9 +135,18 @@ module hatch_sockets() for (m = HT_SCR) {
 function hsc_wall(m) = min([for (dx = [-1, 0, 1], dy = [-1, 0, 1]) let(X = m + dx*HSC_RB, y = HM_Y + dy*HSC_RB)
                             ht_seat(X, y) - ht_ceil(X, y)]);
 HSC_BOSS = [for (m = HT_SCR) max(0, HSC_D + 0.3 + 2*body_lw + 0.3 - hsc_wall(m))];
-// bosses: kept out of the cavity under the sockets where the wall is thinner than the grip
-module hatch_socket_bosses() for (k = [0:len(HT_SCR) - 1]) if (HSC_BOSS[k] > 0) let(m = HT_SCR[k])
+// bosses: kept out of the cavity under the sockets where the wall is thinner than the grip. Both fuselage parts print nose
+// up (print Z = -X): the footprint grows at 45 deg from its aft point, but its first layers would already hang the boss's
+// whole depth from the ceiling (a long unsupported double line). A thin ramp (HSC_RW wide, 2 lines) aft of the footprint
+// grows from the ceiling at 45 deg to the boss's depth at its aft point, so every layer of the boss stands on the one below.
+HSC_RW = 2*body_lw + 0.2;
+module hatch_socket_bosses() for (k = [0:len(HT_SCR) - 1]) if (HSC_BOSS[k] > 0) let(m = HT_SCR[k]) {
   hsc_cut(m, HSC_RB, function(X, y) ht_ceil(X, y) - HSC_BOSS[k], function(X, y) ht_ceil(X, y) + 0.5);
+  hsc_ramp(m, HSC_BOSS[k]);
+}
+module hsc_ramp(m, d) let(xt = m + HSC_RB*sqrt(2), x0 = xt - 1, x1 = xt + d) for (sg = [-1, 1])
+  ring_loft(x_seq(x0, x1, 0, [xt]), function(X) let(dp = max(0.02, min(d, x1 - X)), ys = [sg*HM_Y - HSC_RW/2, sg*HM_Y + HSC_RW/2])
+    [[ys[0], ht_ceil(X, ys[0]) - dp], [ys[1], ht_ceil(X, ys[1]) - dp], [ys[1], ht_ceil(X, ys[1]) + 0.5], [ys[0], ht_ceil(X, ys[0]) + 0.5]]);
 // hole markers in hatch_tail's flange: countersink from the skin + blind clearance hole along the skin normal at the
 // ear (the flange slopes where the fuselage curves), a floor of a line + 0.3 left over the underside (thinner, the ear
 // would part from the hatch in those layers): drilled through at assembly
@@ -152,7 +168,9 @@ module hatch_markers() for (m = HT_SCR, sg = [-1, 1])
 // cavity ceiling + hatch_clear), hatch_clear inside the slot; one vase loop per (Y, Z) layer
 function ht_ring(X) =
   let(yo = max(0.1, ht_wo(X) - hatch_clear), wi = ht_wi(X) - hatch_clear, plug = wi > 0.1, yi = plug ? min(wi, yo - 0.05) : 0.6*yo,
-      zb = function(y) plug ? ht_ceil(X, y) - hatch_clear : ht_seat(X, y) - 0.05)
+      // (plug bottom: rises to the seat at 45 deg over the last mm before HT_X1, so hatch_tail - printed tail up -
+      // ends its plug without a flat ceiling)
+      zb = function(y) plug ? max(ht_ceil(X, y) - hatch_clear, ht_seat(X, y) - 0.05 - max(0, HT_X1 - X)) : ht_seat(X, y) - 0.05)
   concat([for (j = [0:HM]) let(y = yo - 2*yo*j/HM) [y, b_up(X, y)]],
          [[-yo, ht_seat(X, -yo)], [-yi, ht_seat(X, -yi)]],
          [for (j = [0:HM]) let(y = -yi + 2*yi*j/HM) [y, zb(y)]],
@@ -162,19 +180,23 @@ function ht_ring(X) =
 module hook_plate() let(t = hatch_hook[1])
   ring_loft(x_seq(HK_X1, HK_X0, 0, [HK_X0 - t]), function(X) let(w = hk_w(X), tt = max(0.02, min(t, HK_X0 - X)),
       ys = [for (j = [0:HM]) -w + 2*w*j/HM])
-    concat([for (y = ys) [y, ht_ceil(X, y) - hatch_clear - tt]], [for (j = [HM:-1:0]) [ys[j], ht_ceil(X, ys[j]) - hatch_clear + 0.01]]));
+    concat([for (y = ys) [y, ht_ceil(X, y) - hatch_clear - tt]],
+           [for (j = [HM:-1:0]) [ys[j], ht_ceil(X, ys[j]) - hatch_clear + (abs(ys[j]) < ht_yi(X) - 0.1 ? 0.3 : 0.01)]]));
+// (its top 0.3 mm into the plug where under it: the plug's bottom follows the same ceiling sampled at other y, two
+// coplanar faces would leave hairline gaps between them - loose slivers of loop in the print)
+function ht_yi(X) = let(yo = max(0.1, ht_wo(X) - hatch_clear), wi = ht_wi(X) - hatch_clear) wi > 0.1 ? min(wi, yo - 0.05) : 0;
 // rib grid: the fuselage's diagonal slits from the top and from the bottom (plug / flange underside) to a band
 // in the middle of the flange; none around the pockets nor over the hook plate
 module ht_slits(xa, xb) difference() {
   br_grid(xa, xb);
   ring_loft(x_seq(xa - 1, xb + 1, 0, HT_BP), function(X) let(Xc = min(max(X, HT_XO + 0.1), HT_X1 + HT_E - 0.1),
-      w = max(0.5, ht_wo(Xc) + 1), ys = [for (j = [0:HM]) -w + 2*w*j/HM], m = [for (y = ys) sec_up_in(Xc, y, HT_F/2, b_ye(Xc))])
+      w = max(0.5, ht_wo(Xc) + 1), ys = [for (j = [0:HM]) -w + 2*w*j/HM], m = [for (y = ys) sec_up_in(Xc, y, ht_fd(Xc)/2, b_ye(Xc))])
     concat([for (j = [0:HM]) [ys[j], m[j] - BR_B/2]], [for (j = [HM:-1:0]) [ys[j], m[j] + BR_B/2]]));
   hatch_pocket_zones();
   translate([HK_X1 - 5, -100, -200]) cube([HK_X0 - HK_X1 + 7, 200, 400]);
 }
 HT_XA = min(HT_XO, HK_X1);
-HATCH_XS = [HT_XA, HT_X1 + HT_E];
+HATCH_XS = [HT_XA, HT_XHE];
 module hatch_nose_ac() difference() {
   union() {
     ring_loft(x_seq(HT_XO + 0.05, hatch_split - 0.1, 0, HT_BP), function(X) ht_ring(X));
@@ -184,7 +206,7 @@ module hatch_nose_ac() difference() {
   hatch_pockets(false);
 }
 module hatch_tail_ac() difference() {
-  ring_loft(x_seq(hatch_split + 0.1, HT_X1 + HT_E - 0.05, 0, HT_BP), function(X) ht_ring(X));
+  ring_loft(x_seq(hatch_split + 0.1, HT_XHE, 0, HT_BP), function(X) ht_ring(X));
   ht_slits(hatch_split, HT_X1 + HT_E + 1);
   hatch_markers();
 }

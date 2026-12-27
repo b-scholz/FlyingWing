@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Spar joiner: THREE printed parts (PLA) joining the left and right main and
 //  rear rods inside the fuselage cavity, built in the cavity through the hatch
@@ -33,7 +35,8 @@
 // ---------------------------------------------------------------------
 function joiner_dir(i) = let(pr = spar_pt_ac(i, 0), pe = spar_pt_ac(i, spar_end_s(i))) (pe - pr)/(pe[1] - pr[1]);   // per mm of Y
 function joiner_p0(i) = spar_pt_ac(i, 0) - bw*joiner_dir(i);                         // centre line
-function joiner_a(i) = bw - body_wall;                                               // sleeve to the side wall (trimmed by the cavity)
+function joiner_a(i) = jt_on(i) ? jt_y0(i) - 0.2 : bw - body_wall;                 // sleeve to the side wall (trimmed by the cavity), or to
+                                                                                    // its joiner_collar in the wall's tunnel (lib/body.scad)
 function joiner_d(i) = [main_spar_d, rear_spar_d][i];
 function joiner_r(i) = (joiner_d(i) + 4)/2;                                          // sleeve radius
 // front X of the joiner on the centre line (battery bay limit)
@@ -112,19 +115,62 @@ module joiner_half(sg = 1) mirror([0, sg < 0 ? 1 : 0, 0]) difference() {
   for (q = JS_P) if (q[1] > 0) translate([q[0], q[1], JN_ZB - 1]) cylinder(d = joiner_screw[1], h = JOINER_T - JN_ZB + 2, $fn = 16);   // clearance
 }
 
+// Longitudinal locating groove (fixes Y; the ring grooves at GR_X fix X): a trapezoid V-groove along the cavity floor's centre
+// line under the base (joiner_groove_h deep, joiner_groove_tip flat, 45 deg flanks; in body_tail's nose-up print it runs
+// vertically - a notch in every layer's floor line, no overhang - and its ends rise at 45 deg in X), the base's underside a
+// matching ridge (the groove's profile raised dz: 0.3 mm glue gap normal to the flanks). Only on a base that sits on the floor.
+JB_GR = joiner_groove_h > 0 && JB_FLOOR;
+JB_GX = [max(JB_X[0], body_split + 1) + 2, JB_X[1] - 2];
+function jb_gh(X) = max(0.01, min(joiner_groove_h, X - JB_GX[0], JB_GX[1] - X));
+module jb_groove(dz = 0) if (JB_GR && JB_GX[1] - JB_GX[0] > 2*joiner_groove_h + 2)
+  let(c = joiner_groove_tip/2, H = joiner_groove_h + 1)
+  ring_loft(x_seq(JB_GX[0], JB_GX[1], 3, [JB_GX[0] + joiner_groove_h, JB_GX[1] - joiner_groove_h]), function(X)
+    let(h = jb_gh(X), f = cav_floor(X, 0) + dz, w = c + h + 1)
+      [[-w, f + 1], [-c, f - h], [c, f - h], [w, f + 1], [w, f + H + 1], [-w, f + H + 1]]);
+module jb_ridge() intersection() {
+  jb_groove(0.3*sqrt(2));
+  translate([JB_X[0], -JB_W/2, JB_Z0]) cube([JB_X[1] - JB_X[0], JB_W, JB_ZT - JB_Z0]);
+}
+
 // the third part in place (pilot holes for the screws, blind)
 JB_Z0 = JB_FLOOR ? JB_FMAX - 200 : JB_ZT - joiner_base_t;
 module joiner_base() difference() {
-  intersection() {
-    translate([JB_X[0], -JB_W/2, JB_Z0]) cube([JB_X[1] - JB_X[0], JB_W, JB_ZT - JB_Z0]);
-    cav_loft(JOINER_X0 - 20, JOINER_X1 + 20, -0.3);
+  union() {
+    intersection() {
+      translate([JB_X[0], -JB_W/2, JB_Z0]) cube([JB_X[1] - JB_X[0], JB_W, JB_ZT - JB_Z0]);
+      cav_loft(JOINER_X0 - 20, JOINER_X1 + 20, -0.3);
+    }
+    jb_ridge();
   }
   for (q = JS_P) let(dz = (JB_FLOOR ? JB_ZT - cav_floor(q[0], q[1]) : joiner_base_t) - 0.8)
     translate([q[0], q[1], JB_ZT - dz]) cylinder(d = joiner_screw[0], h = dz + 1, $fn = 16);
 }
 
+// ---- joiner collars: where the cavity no longer holds the sleeve, the spar's tunnel (lib/body.scad: jt_*) runs on through the
+// side wall to the fused plate behind the root face. The collar fills it (0.3 mm glue gap): V-shaped like the tunnel, the rod
+// bore through it, from the tunnel's mouth (a Y plane, where the sleeve ends 0.2 mm short) to 0.3 mm short of the plate. Pushed
+// along the rod into the tunnel from the cavity and glued to the walls and against the plate before the joiner halves go in;
+// the sleeve butts against it (glued). One part per side holds both collars (main, rear), printed standing on their mouth face.
+JC_K = [for (k = [0, 1]) if (jt_on(k)) k];
+function jc_len(k) = rf_y1(k) - 0.3 - jt_y0(k);
+module joiner_collar_ac(k) difference() {
+  intersection() {
+    rc_bore(k, rc_pt(k, jt_y0(k) - 2), rc_pt(k, rf_y1(k) + 2), jt_r(k) - 0.3, true);
+    translate([-500, jt_y0(k), -500]) cube([1000, jc_len(k), 1000]);
+    rc_xcut(k, 0.3);                                         // the tunnel's aft flat (lib/body.scad rc_xa), 0.3 mm glue gap
+    rf_floor(k, jt_y0(k) - 2, rf_y1(k), 0.3);                // ... and its 45 deg floor (rf_floor)
+  }
+  cyl_between(rc_pt(k, jt_y0(k) - 5), rc_pt(k, bw + 5), joiner_d(k) + 0.2, $fn = 32);
+}
+// print: aircraft Y up (the mouth face on the bed), X and -Z in the bed plane; the two collars side by side; left: mirrored
+module joiner_collars_print(sg = 1) mirror([sg < 0 ? 1 : 0, 0, 0])
+  for (j = [0:len(JC_K) - 1]) let(k = JC_K[j], p = rc_pt(k, jt_y0(k)))
+    translate([j*(2*jt_rs(0)*sqrt(2) + 6), 0, 0]) multmatrix([[1, 0, 0, -p[0]], [0, 0, -1, p[2]], [0, 1, 0, -jt_y0(k)], [0, 0, 0, 1]])
+      joiner_collar_ac(k);
+JC_M = sumv(concat([0], [for (k = JC_K) 2*1.24*jc_len(k)*(PI*pow(jt_r(k) - 0.3, 2) + pow(jt_r(k) - 0.3, 2) - PI/4*pow(joiner_d(k) + 0.2, 2))/1000]));   // g, both sides (solid)
+
 // the assembled joiner (assembly, exploded views)
-module joiner() { joiner_half(1); joiner_half(-1); joiner_base(); }
+module joiner() { joiner_half(1); joiner_half(-1); joiner_base(); for (sg = [-1, 1], k = JC_K) mirror([0, sg < 0 ? 1 : 0, 0]) joiner_collar_ac(k); }
 
 // fit through the hatch: the base flat (its width and length against the slot), a half on edge (its height against
 // the slot's width, its length along the slot)
@@ -133,10 +179,10 @@ JN_FIT = [hatch_w - 1 - (JOINER_T - JN_ZB), (HT_X1 - HATCH_X0) - (JB_X[1] - JOIN
 
 // mass (PLA, 4 walls / 30 % infill ~ 60 % of solid): sleeves + plate + ribs, the feet, the base or strap
 JOINER_M = let(sl = sumv([for (i = [0, 1]) let(d = joiner_d(i), h = JOINER_T - joiner_p0(i)[2] + (d + 4)/2)
-                            2*(bw - body_wall)*((d + 4)*h - PI*d*d/4)]),
+                            2*joiner_a(i)*((d + 4)*h - PI*d*d/4)]),
                pl = 2*(joiner_rib_y + joiner_rib)*(joiner_p0(1)[0] - joiner_p0(0)[0])*joiner_plate,
                rb = 4*joiner_rib*joiner_rib_h*(joiner_p0(1)[0] - joiner_p0(0)[0]),
                ft = sumv([for (i = [0, 1]) let(d = joiner_d(i)) JB_W*(d + 4)*max(0, joiner_p0(i)[2] - (d + 4)/2 - JN_ZB)])
                     + 4*PI*JS_R*JS_R*(JOINER_T - JN_ZB),
                bs = JB_W*(JB_X[1] - JB_X[0])*(JB_FLOOR ? JB_ZT - JB_FAVG : joiner_base_t))
-  (sl + pl + rb + ft + bs)*1.24*0.6/1000;
+  (sl + pl + rb + ft + bs)*1.24*0.6/1000 + JC_M;

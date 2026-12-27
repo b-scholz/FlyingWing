@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Aerodynamic, mass and CG estimate
 // =====================================================================
@@ -28,7 +30,7 @@ function sec_est(rf, s0, s1_, nwebs, k, hl = [], ns = 8, nose = true) =
                     ribs = vol*2*sqrt(2)/ribgrid*2*line_width,
                     webs = nwebs*ds*thick(main_spar_pos, sm)*2*line_width,
                     db   = nose_box && nose ? nose_est(sm, area2d(rf(sm))) : [0, 0])
-                (skin + ribs*(1 - db[1]) + webs + db[0]*ds*line_width)*rho_wing/1000],
+                (skin + ribs*(1 - (RIBS_NOSE ? 0 : db[1])) + webs + db[0]*ds*line_width)*rho_wing/1000],
       mx   = sumv([for (j = [0:ns-1]) dm[j]*(xle(sm_list[j]) + k*chord(sm_list[j]))]),
       mtot = sumv(dm))
   [mtot - cut*rho_wing/1000, mx/mtot];
@@ -105,25 +107,18 @@ LL_A2 = 2*PI*0.92*cos(SWEEP_EFF);
 LL_B  = span;                                                  // mm
 function ll_c(y)   = y < bw ? b_c(y) : chord(y - bw);
 function ll_x4(y)  = y < bw ? b_c4(y) : x_c4(y - bw);
-function ll_tw(y)  = y < bw ? 0 : twist(y - bw);               // deg, nose-down positive
+function ll_tw(y)  = (y < bw ? 0 : twist_fl(y - bw)) - sweep_corr_at(y);   // deg, nose-down positive: in flight (loaded),
+                                                               // with the sweep load correction (lib/planform.scad)
 function ll_a0(y)  = y < bw ? b_a0(y) : af_blend(y - bw, function(i) airfoils[i][2][2]);
 LL_TH = [for (k = [1:LL_N]) k*90/LL_N];                        // collocation (90 = centre line)
 function ll_mu(th) = let(y = LL_B/2*cos(th)) LL_A2*ll_c(y)/(4*LL_B);
 LL_M  = [for (th = LL_TH) [for (j = [1:LL_N]) let(n = 2*j - 1) sin(n*th)*(ll_mu(th)*n + sin(th))]];
 LL_RA = [for (th = LL_TH) ll_mu(th)*sin(th)];                                         // alpha = 1 rad
 LL_RT = [for (th = LL_TH) let(y = LL_B/2*cos(th)) ll_mu(th)*sin(th)*(-(ll_tw(y) + ll_a0(y))*PI/180)];
-// Gaussian elimination (no pivoting: the lifting-line matrix is diagonally dominant)
-function gs_el(A, k = 0) = k == len(A) ? A :
-  gs_el([for (i = [0:len(A) - 1]) i <= k ? A[i] : let(f = A[i][k]/A[k][k]) [for (j = [0:len(A[i]) - 1]) A[i][j] - f*A[k][j]]], k + 1);
-function gs_bs(U, i, xs) = i < 0 ? xs :
-  let(n = len(U), xi = (U[i][n] - (i == n - 1 ? 0 : sumv([for (j = [i + 1:n - 1]) U[i][j]*xs[j - i - 1]])))/U[i][i])
-  gs_bs(U, i - 1, concat([xi], xs));
-function gauss(M, r) = let(U = gs_el([for (i = [0:len(r) - 1]) concat(M[i], [r[i]])])) gs_bs(U, len(r) - 1, []);
+// (the lifting-line system is solved with gauss() of lib/util.scad: the matrix is diagonally dominant)
 // elevon (symmetric deflection, 1 rad, + TE down): thin-airfoil effectiveness tau(cf/c)
-function ll_tau(y) = let(s = y - bw, c = chord(s), cf = xte(s) - hinge_x_mm(s), th = acos(max(-1, min(1, 2*cf/c - 1))))
-  1 - (th*PI/180 - sin(th))/PI;
-function ll_dcm(y) = let(s = y - bw, c = chord(s), cf = xte(s) - hinge_x_mm(s), th = acos(max(-1, min(1, 2*cf/c - 1))))
-  -0.5*sin(th)*(1 - cos(th));                                  // flap cm_c/4 per rad
+function ll_tau(y) = let(s = y - bw) flap_tau(1 - (xte(s) - hinge_x_mm(s))/chord(s));
+function ll_dcm(y) = let(s = y - bw) flap_dcm(1 - (xte(s) - hinge_x_mm(s))/chord(s));   // flap cm_c/4 per rad
 function on_el(y) = y >= bw + EL_S0 && y <= bw + EL_S1;
 function on_fp(y) = flaperon && y >= bw + FP_S0 && y <= bw + FP_S1;
 LL_RD = [for (th = LL_TH) let(y = LL_B/2*cos(th)) on_el(y) ? ll_mu(th)*sin(th)*ll_tau(y) : 0];
@@ -187,7 +182,7 @@ ITEMS = concat(
    spar_est(1, rear_spar_gpm),
    [JOINER_M + joiner_extra_mass, (JOINER_X0 + JOINER_X1)/2],   // joiner (PLA), glue, 4 M2 screws
    [MOUNT_MASS + FIN_M + CONE_EST[0], (MOUNT_MASS*CONE_X1 + FIN_M*FIN_XAC + CONE_EST[0]*CONE_EST[1])/(MOUNT_MASS + FIN_M + CONE_EST[0])],   // tail cone, motor mount, fin
-   mpt_sum(concat(FS ? [[2*(fs_mount_m() + FS_ROD_M), FS_X]] : [],     // (fuselage) servo mounts, torque rods
+   mpt_sum(concat(FS ? [[2*(fs_mount_m() + FS_ROD_M + CP_M), FS_X]] : [],     // (fuselage) servo mounts, torque rods
                   WS ? [[2*servo_box_mass, servo_cell()[0]]] : [])),   // (wing) servo boxes, covers, horns, pushrods
    [2*hs_mass(), hinge_x_mm(HINGE_MID_S)],               // printed TPU hinges
    [motor_mass, CONE_X1 + mount_t + 18],
@@ -283,7 +278,7 @@ LD_EST   = ld_at(cl_design);
 LD_SCAN  = [for (c = [0.2:0.02:0.8]) [c, ld_at(c)]];
 LD_BEST  = let(m = max([for (q = LD_SCAN) q[1]])) [for (q = LD_SCAN) if (q[1] == m) q][0];
 // aerodynamic twist added by the airfoil mix: tip alpha0 above the root's adds washout
-WASHOUT_AERO = washout + (polar_tip[2] - polar_root[2]);
+WASHOUT_AERO = twist_fl(S) - twist_fl(0) + (polar_tip[2] - polar_root[2]);   // (geometric tip twist: the washout, or what load_shape gives)
 
 // ---------------------------------------------------------------------
 //  Longitudinal stability
@@ -314,7 +309,7 @@ X_BATT_BUILT = battery_pos == "front" ? BAY[0] : battery_pos == "aft" ? BAY[1] :
 CG_BUILT = (MX + battery_mass*X_BATT_BUILT)/AUW;
 // the neutral point the design balances on: the lifting line's moved aft by np_shift (the VLM's, tools/vlm_wing.py);
 // the as-built margin on it is the one comparable with target_sm (CG_TGT is placed on it too)
-NP_EFF   = NP + np_shift;
+NP_EFF   = NP + np_shift + np_flex;
 SM_BUILT = (NP_EFF - CG_BUILT)/MAC*100;
 SM_BUILT_LL = (NP - CG_BUILT)/MAC*100;                   // ... on the lifting line's own neutral point
 // elevon strips (both sides): [tau, chord, width, x of the lift increment]

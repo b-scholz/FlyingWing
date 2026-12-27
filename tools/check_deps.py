@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Library layering check: every lib/*.scad file may only use names defined in files included BEFORE it
 (lib/flyingwing.scad's include order), so the files form layers and can be read top-down.
 
@@ -17,6 +19,22 @@ ALLOWED = {
     ("body.scad", "CG_TGT"): "the CG marker in the fuselage skin sits at the target CG, which needs the mass estimate "
                              "(that needs the fuselage); used only inside the cg_marker() module (resolved at call time)",
 }
+# the alignment rods (alignrods.scad) sit in the joints of body_nose / body_tail / tail cone: their position needs the
+# fuselage and the cone sections, while the parts' modules (body.scad, tailcone.scad) cut the channels - used only
+# inside modules (resolved at call time, after every top-level variable)
+for _f in ("body.scad", "tailcone.scad"):
+    for _n in ("AR_L", "ar_bosses", "ar_voids", "ar_zone", "ar_end"):
+        ALLOWED[(_f, _n)] = "alignment rod channels: used inside the part modules only (resolved at call time)"
+ALLOWED.update({
+    ("body.scad", "jb_groove"): "the joiner base's floor groove (joiners.scad needs the fuselage cavity); used inside "
+                                "the body part modules only (resolved at call time)",
+    ("body.scad", "st_sockets"): "the PLA servo trays' screw sockets (fservo_mount.scad needs the fuselage); used inside "
+                                 "the body part modules only",
+    ("body.scad", "st_zones"): "the servo trays' slit-free zones; used inside the body part modules only",
+    ("fuselage.scad", "FIN_XLE"): "the keel stops beside the fin (tailcone.scad); keel_a() is called only from the keel "
+                                  "modules, at call time",
+    ("fuselage.scad", "FIN_XTE"): "as FIN_XLE",
+})
 
 def strip(s):
     s = re.sub(r'"(?:\\.|[^"\\])*"', '""', s)      # strings

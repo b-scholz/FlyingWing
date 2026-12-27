@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Flight-controller parameters of a design (INAV, ArduPilot Plane, PX4) from its analyses.
 
 From the VLM (tools/vlm_wing.py, at the target CG): the trimmed stall speed, the best-L/D and minimum-sink speeds, the

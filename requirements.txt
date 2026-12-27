@@ -1,7 +1,12 @@
+# direct dependencies of tools/ (ranges). The tested versions are locked in requirements.lock (what make venv and
+# CI install); after changing this file: make lock
 numpy>=2.0
+scipy>=1.11
 matplotlib>=3.8
 aerosandbox>=4.2
 neuralfoil>=0.3
 shapely>=2.0
 pillow>=10
 PyNiteFEA>=3.2
+pytest>=8          # unit tests (make unit)
+coverage>=7        # make coverage

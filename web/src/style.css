@@ -101,3 +101,9 @@ dialog.wizard h3 { margin: 14px 0 8px; }
 .wzb.bad { color: var(--err); background: #fdecea; } .wzb.busy { color: var(--mute); background: #eef1f4; font-weight: 400; }
 p.wzb { display: inline-block; font-size: 12px; }
 .wzres .fail { color: var(--err); padding: 3px 6px; border-left: 3px solid var(--err); background: #fdf0ee; margin: 3px 0; font-size: 12px; }
+/* local server tab */
+#srvStatus.ok { color: var(--ok); } #srvStatus.err { color: var(--err); }
+.srvtasks { flex-wrap: wrap; gap: 6px; }
+#srvLog { background: #f7f9fb; border: 1px solid var(--line); padding: 6px; font: 11px/1.35 ui-monospace, Menlo, monospace; max-height: 320px; min-height: 60px; overflow: auto; white-space: pre-wrap; margin: 6px 0; }
+.srvjob { font-size: 12px; padding: 1px 0; } .srvjob.failed { color: var(--err); } .srvjob.running, .srvjob.queued { color: var(--accent); }
+.srvlinks a { white-space: nowrap; }

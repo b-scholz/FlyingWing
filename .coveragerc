@@ -1,0 +1,8 @@
+# line coverage of the Python tools (make coverage)
+[run]
+source = tools
+data_file = output/coverage/.coverage
+relative_files = true
+
+[report]
+skip_empty = true

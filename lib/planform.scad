@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Airfoil stations, swept elliptic planform, Prandtl washout, sections, panel frame
 // =====================================================================
@@ -62,10 +64,41 @@ PF_SLOPE = let(ss = [for (s = [0:2:S - 2]) s])
   [max([for (s = ss) abs(xle(s + 2) - xle(s))/2]), max([for (s = ss) abs(xte(s + 2) - xte(s))/2])];
 // twist axis: the straight main spar line x_ax (at main_spar_pos of the base chord); its chord fraction
 function piv_f(s) = (x_ax(s) - xle(s))/chord(s)*100;
-// Prandtl bell washout twist (deg, nose-down positive), about the main spar
-function twist(s) =
+// Twist (deg, nose-down positive), about the main spar: the Prandtl bell washout polynomial, or - with load_shape - the
+// twist that gives that spanwise load (below); plus twist_stations. twist_fl is the wing in flight (1 g at cl_design):
+// what the aerodynamics see. The wing is built with twist = twist_fl - the elastic twist it takes under that load
+// (elastic_twist, tools/loaded_shape.py --apply; [] = a rigid wing, both the same).
+function twist_fl(s) = (LS_ON ? ls_twist(s) :
   let(u = winglet ? max(0, s/S) : clamp01(s/S))     // (winglet: the polynomial runs on into the stub)
-  washout*(prandtl_twist_k[0]*u + prandtl_twist_k[1]*u*u + prandtl_twist_k[2]*u*u*u) + twist_dt(s);
+  washout*(prandtl_twist_k[0]*u + prandtl_twist_k[1]*u*u + prandtl_twist_k[2]*u*u*u)) + twist_dt(s);
+function el_tw(s) = len(elastic_twist) == 0 ? 0 : lookup(min(1, (bw + max(0, s))/(span/2)), elastic_twist);
+function twist(s) = twist_fl(s) - el_tw(s);
+// sweep load correction (tools/sweep_correct.py --apply): [[eta = y/(b/2), deg], ...] the incidence (deg, + more lift) the
+// vortex lattice's load at cl_design needs on top of the lifting line's - the centre and tip effects of the sweep the
+// lifting line (a straight swept lifting line with cos(sweep) on the lift slope) misses; the lifting line adds it, the
+// load design builds it into the twist. [] = none.
+function sweep_corr_at(y) = len(sweep_corr) == 0 ? 0 : lookup(min(1, abs(y)/(span/2)), sweep_corr);
+// ---------------------------------------------------------------------
+// Load design. load_shape = [A3/A1, A5/A1, A7/A1, ...]: the spanwise lift (circulation) at cl_design as a Glauert sine
+// series, Gamma(theta) ~ sin(theta) + sum A_n/A1 sin(n theta), y = b/2 cos(theta) - [] elliptic (least induced drag),
+// [-1/3] the Prandtl bell (1 - eta^2)^1.5, between and beyond: any symmetric load. The twist follows from the lifting
+// line (lib/estimate.scad's: the same lift slope LL_A2, chord and airfoil alpha0) solved for the twist instead of the
+// load: at every station, with mu = a c/(4 b),
+//   sum A_n sin(n theta) (mu n + sin(theta)) = mu sin(theta) (alpha - (twist + alpha0)),
+// twist 0 at the root face (alpha follows). Closed form, planform only (no table: the twist is needed by all the geometry
+// before the estimate is included). The fuselage's lifting body (no twist of its own) and its area are approximated by
+// the root chord over |y| < bw: the lifting line then gives the load actually built (report: LL_A, the realised
+// A_n/A1), within a few % of the target.
+LS_ON  = len(load_shape) > 0;
+LS_A2  = 2*PI*0.92*cos(sweep);                                   // = LL_A2 (sweep_stations: the straight sweep)
+LS_AREA = 2*sumv([for (j = [0:79]) chord((j + 0.5)*S/80)*S/80]) + 2*bw*chord(0);
+LS_A1  = cl_design*LS_AREA/(PI*span*span);                       // A1 = CL/(pi AR)
+LS_AN  = concat([1], load_shape);                                // A_n/A1, n = 1, 3, 5, ...
+function ls_h(s) = let(y = min(bw + s, span/2*cos(4.5)), th = acos(y/(span/2)), ss = min(s, y - bw),
+                       mu = LS_A2*chord(ss)/(4*span),
+                       ma = LS_A1*sumv([for (j = [0:len(LS_AN) - 1]) let(n = 2*j + 1) LS_AN[j]*sin(n*th)*(mu*n + sin(th))]))
+  af_blend(ss, function(i) airfoils[i][2][2]) + ma/(mu*sin(th))*180/PI - sweep_corr_at(y);     // = alpha - twist (deg)
+function ls_twist(s) = ls_h(0) - ls_h(s);
 // Thickness tapers C1-smoothly to a closed knife edge over the final 18 mm of the wingtip
 function tip_close_k(s) = winglet ? 1 :
   let(u = clamp01((s - (S - 18))/18))
@@ -136,3 +169,34 @@ function pocket_ring(s) = let(c = mm2n(servo_ceiling, s)) concat(
 
 // panel frame (left panel, x chord, y thickness, z span) -> aircraft frame
 M_LEFT = [[1, 0, 0, 0], [0, 0, -1, -bw], [0, 1, 0, wing_z], [0, 0, 0, 1]];
+
+// ---------------------------------------------------------------------
+// Rib stop along an upright wall (the nose-box aft wall, a spar tube's webs, the hinge face): the rib-free zone round the
+// wall line x = fx(s) (panel 3D) is WALL_K wide per mm away from the nearer skin, g0 at the skins (the gap that keeps the
+// rib's end line on the wall's and the layer one loop), up to g0 + WALL_K x (distance to the skin) at y = fm(s) (default:
+// mid-depth). A rib slit that leaves the wall in the print then starts as a short piece at the skins and grows inward by
+// at most (its sideways speed / WALL_K) per layer - a rib stopped by a wall of constant width would stand there over
+// nothing at its full height in its first layer. side: 0 both sides, 1 only aft (x >= the wall), -1 only ahead.
+WALL_K = 0.8;
+// the 3D y of the upper (up = 1) / lower skin at the panel 3D x (twist: the normalised x found by two corrections)
+function skin3d(x, s, up) = let(c = chord(s), f = function(xn) up > 0 ? yu(xn, s) : yl(xn, s),
+                               cl = function(v) min(100, max(0, v)),
+                               x0 = cl((x - xle(s))/c*100), p0 = to3d([x0, f(x0)], s),
+                               x1 = cl(x0 + (x - p0[0])/c*100), p1 = to3d([x1, f(x1)], s),
+                               x2 = cl(x1 + (x - p1[0])/c*100))
+  to3d([x2, f(x2)], s)[1];
+// the zone's section (counter-clockwise): side 1 = the wall and everything aft of it, -1 = ahead, 0 = round the wall
+// (the widest part is flat over +-bridge_h about fm: a pointed tip there, where the camber-line bridge crosses the ribs,
+// would cut a rib slit into a loose piece and a sliver in some layers)
+function wall_ring(x, u, l, m, g0, side) =
+  let(d = max(0, min(u - m, m - l)), h = min(bridge_h, d/2), w = g0 + WALL_K*(d - h))
+  concat(side == 1 ? [[x + 300, l - 30], [x + 300, u + 30]]
+                   : [[x + g0, l - 30], [x + g0, l], [x + w, m - h], [x + w, m + h], [x + g0, u], [x + g0, u + 30]],
+         side == -1 ? [[x - 300, u + 30], [x - 300, l - 30]]
+                    : [[x - g0, u + 30], [x - g0, u], [x - w, m + h], [x - w, m - h], [x - g0, l], [x - g0, l - 30]]);
+module wall_stop(fx, za, zb, g0, fm = undef, side = 0) {
+  n = max(2, ceil((zb - za)/4));
+  loft([for (i = [0:n]) let(s = lerp(za, zb, i/n), x = fx(s), u = skin3d(x, s, 1), l = skin3d(x, s, -1),
+                            m = is_undef(fm) ? (u + l)/2 : fm(s))
+          [for (p = wall_ring(x, u, l, m, g0, side)) [p[0], p[1], s]]]);
+}

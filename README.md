@@ -1,121 +1,239 @@
-# FlyingWing — LW-PLA Flying Wing Design, Analysis & Manufacturing
+# FlyingWing
 
-**An integrated engineering and additive manufacturing framework for designing, analysing and producing ultra-lightweight 3D-printed flying wings.**
+**Design, analyse and 3D-print remote-controlled flying wings, in the browser.**
 
-FlyingWing is a parametric aircraft design and manufacturing project focused on **LW-PLA (Lightweight PLA) flying wings**. It combines aerodynamic design, structural engineering, aeroelastic analysis and specialised 3D-printing technology in a single workflow.
+FlyingWing is a web app and a tool chain for flying wings of 1 m to 2.5 m span, printed mostly in **LW-PLA** (foaming, lightweight PLA) to keep the airframe light. You choose the size, mission and equipment. The app shows the aircraft in 3D with its mass, balance, glide ratio and stability, and produces the STL files to print.
 
-The project goes beyond generating printable aircraft geometry. It develops complete flying-wing airframes in which the aerodynamic surfaces, fuselage, internal structural reinforcement and manufacturing constraints are designed together.
+**[Open the designer](https://b-scholz.github.io/FlyingWing/)** (nothing to install) · [Workflow](#workflow) · [Local server](#local-server) · [Printing](#print-test-temperature-flow-line-width-layer-height) · [Assembly](#assembly)
 
-A defining feature is the use of **continuous vase-mode (spiralized) printing for both wings and fuselage**, with the internal structural architecture integrated directly into the printed geometry. This makes it possible to manufacture lightweight, structurally reinforced airframe components without relying on conventional infill.
+![The designer: parameters on the left, the aircraft in 3D, key figures and checks on the right](docs/images/designer.png)
 
-## Key Features
+The wings and the fuselage are printed in **vase mode**: one continuous thread of filament builds the skin *and* the ribs, spar tubes and nose reinforcement inside it. There is no infill and no retraction, so the foaming filament does not string and the parts need little clean-up.
 
-### 1. LW-PLA Flying Wing Design
+## What an aircraft is made of
 
-- Parametric design of swept, elliptic flying wings.
-- Prandtl-inspired bell-shaped lift distribution and spanwise washout.
-- Aerodynamic optimisation of airfoils, sweep, chord and twist.
-- Integrated lifting fuselage with smoothly blended wing roots.
-- Configurations for powered pusher aircraft and unpowered gliders.
-- Optional winglets, flaperons, FPV equipment and payload bays.
-- Modular designs scalable across different wingspans.
+| | material | how it is made |
+|---|---|---|
+| Wing sections, elevons, fuselage, hatches, fin, winglets | LW-PLA (plain PLA works, but is heavier) | vase mode |
+| Spar joiner, servo trays and boxes, control horns | PLA | normal printing |
+| Motor mount | PETG | normal printing |
+| Hinges | TPU 95A | normal printing, 100 % infill |
+| Spars: main and rear rod in each wing | carbon-fibre rods | bought, cut to length |
+| Radio control: transmitter, receiver, servos, battery | | bought |
+| Powered designs: motor, ESC, folding propeller | | bought |
+| Glue, magnets, a few screws and pins | 30-minute epoxy | bought |
 
-### 2. Continuous 3D Printing with Integrated Internal Structures
+The report of each design lists the exact parts, cut lengths and masses.
 
-The central manufacturing concept is to print the wing and fuselage components in **vase mode (continuous spiralized extrusion)**.
+## Inspiration
 
-Rather than using conventional infill to provide structural support, the internal architecture is incorporated directly into the CAD geometry.
+The project was inspired by **Tom Stanton**, who showed how to print a wing with its internal ribs as one continuous line, and by others on YouTube who explain how to fold structure into a vase-mode print:
 
-The design integrates:
+* Tom Stanton: [How I Designed a 3D Printed Wing](https://www.youtube.com/watch?v=QJjhMan6T_E), with the [printable model](https://www.printables.com/model/261434-vase-mode-wing) and a [write-up on Hackaday](https://hackaday.com/2022/08/26/a-guide-to-3d-printing-model-aircraft-wings/); earlier, [3D Printed Wing Ribs](https://www.youtube.com/watch?v=dHKDj3mqoXc)
+* CNC Modeller: [Cool new Spiral 3D Print with Integral Structure and how to make it](https://www.youtube.com/watch?v=MQ3f92hDAdY)
+* Ben Eadie: [3D Printing in Half the Time](https://www.youtube.com/watch?v=STNJbHJf9K0), structural vase mode for general parts ([Hackaday](https://hackaday.com/2022/05/15/3d-printing-hack-leverages-vase-mode-structurally/))
+* C Brindle: [3D Printing Super Light Complex Wing Geometry!](https://www.youtube.com/watch?v=wBV-tu7XQ5Y)
+* Cad Build Fly RC: [How to design a wing to 3D print in Vase mode in CAD Fusion 360](https://www.youtube.com/watch?v=0z0IHgEwNAk)
 
-- Single-skin aerodynamic outer shells.
-- Internal diagonal rib grids for structural stiffness.
-- Integrated carbon-fibre spar tubes and alignment channels.
-- Reinforced leading edges and crash-resistant nose structures.
-- Local reinforcement around hinges, control horns and servo installations.
-- Internal fuselage wall reinforcement and structural supports.
+## How the structure is printed
 
-The internal features are generated as extremely narrow geometric slits in the solid model. During slicing, these features produce fused double-wall structures while preserving the continuous vase-mode printing strategy.
+### The basic idea: folding the line into ribs
 
-**The result is an integrated lightweight airframe architecture: aerodynamic shell and internal reinforcement are manufactured together, rather than assembled from separately printed ribs and conventional infill structures.**
+In vase mode the slicer prints only the outline of each layer. So the part is modelled as a solid, and every rib is a **slit** 0.05 mm wide, cut in from the skin. The outline has to run into the slit and back out again. Its two lines lie side by side, touch and fuse into a double-wall rib. The slits from the upper and the lower skin stop just short of each other, so the layer stays one closed loop, and the ends of the two webs butt together there.
 
-This approach is specifically developed around the characteristics of foaming LW-PLA, including extrusion width, expansion, density, layer adhesion and structural performance.
+![A solid with slits, the slicer's single path, the fused rib, and a real layer of a wing](docs/images/tech_vase_folding.svg)
 
-### 3. Comprehensive Aerodynamic and Engineering Analysis
+The spar tubes are made the same way: a ring-shaped slit, joined to the skins by two webs. FlyingWing builds on this idea with three further techniques.
 
-Every aircraft design is supported by a dedicated engineering analysis workflow.
+### 1. D-box nose
 
-The project incorporates:
+The nose takes the knocks on landing, and a plain vase-mode nose is a single line of foamed plastic. Here a star of folded spokes stiffens it. One spoke runs back from the leading edge along the camber line. Two more, up and down, form a wall at about 12 % of the chord that closes the nose into a "D". In an impact the spokes buckle and spread the load over the whole nose.
 
-- **Aerodynamic analysis:** lifting-line calculations, airfoil polars and vortex-lattice modelling.
-- **Performance analysis:** lift and drag polars, stall speed, minimum sink, best glide ratio, climb performance and maximum speed.
-- **Stability analysis:** centre of gravity, neutral point, static margin, trim and dynamic stability modes.
-- **Structural analysis:** finite-element modelling of wings, spars, hinges and critical structural regions.
-- **Aeroelastic analysis:** flutter, divergence, control-surface effectiveness and roll reversal.
-- **Propulsion analysis:** motor, propeller, battery and ESC selection for powered configurations.
-- **Flight envelope analysis:** load limits, operating speeds, stall progression and control authority.
-- **Manufacturing analysis:** print geometry, build-volume constraints, vase-mode continuity and printable-part validation.
+![A plain nose beside the D-box nose with its three spokes](docs/images/tech_dbox.svg)
 
-The analysis tools combine OpenSCAD, Python, NeuralFoil, AeroSandbox and PyNite FEM.
+Code: [`lib/nosebox.scad`](lib/nosebox.scad); parameters `nose_box`, `nose_box_pos`, `nose_spokes`.
 
-### 4. Manufacturing Validation and Print Testing
+### 2. Staggered rib joints
 
-The design process also addresses the practical challenges of printing structural components in LW-PLA.
+Where the upper and the lower web of a rib meet, they only butt together. If that joint sits at the same height in every layer, the joints stack up into one long seam, and the rib can unzip along it. FlyingWing moves the joint up and down on **alternate layers**, so each one is covered by solid web above and below, like the joints in a brick wall.
 
-Dedicated print tests evaluate:
+![The joint at different heights in two consecutive layers; stacked and staggered joints from the side](docs/images/tech_rib_stagger.svg)
 
-- Foaming behaviour and resulting material density.
-- Extrusion temperature and flow.
-- Line width and layer height.
-- Layer adhesion and structural strength.
-- Fusion of internal rib and spar structures.
-- Spar clearances and mechanical fit.
-- Printable wall angles and overhang behaviour.
+The spar tubes, the wall of the D-box and the closing seam of the fuselage are staggered too. Code: [`lib/ribs.scad`](lib/ribs.scad); parameters `rib_stagger`, `keel_stagger`.
 
-Automated geometry and vase-mode checks validate generated STL files before manufacturing.
+### 3. Overlapping, flush joints between wing sections
 
-### 5. Complete Design-to-Manufacturing Workflow
+A wing is longer than a printer is tall, so it is printed in sections. The skin of one section continues past its end as a **sleeve**. The next section starts with a slightly smaller **neck** that slides into it, then widens at 45° back to the full airfoil. The joint aligns itself, is flush outside, and is glued over an overlap running around the skin instead of along a thin edge.
 
-The project provides an integrated pipeline:
+![Sleeve and neck before gluing, joined, and in detail](docs/images/tech_sleeve_joint.svg)
 
-1. Define the aircraft using parametric design file generated by editor or [browser](https://b-scholz.github.io/FlyingWing).
-2. Generate aerodynamic geometry and internal structural features.
-3. Analyse aerodynamic performance and stability.
-4. Evaluate structural strength and aeroelastic behaviour.
-5. Optimise propulsion and flight configurations where applicable.
-6. Generate printable STL components.
-7. Validate geometry and continuous vase-mode printability.
-8. Generate comprehensive engineering reports and manufacturing documentation.
+Code: [`lib/joints.scad`](lib/joints.scad); parameters `joint_len`, `joint_gap`.
 
-Each design produces a dedicated report containing aircraft renders, component views, aerodynamic performance, stability, structural analysis, mass properties, bill of materials and manufacturing checks.
+## What is analysed
 
-## Project Philosophy
+The browser covers the first group. The rest runs on your computer, through the [local server](#local-server) or `make`.
 
-FlyingWing explores a different approach to lightweight RC aircraft construction:
+| **In the browser**, within seconds of a change | |
+|---|---|
+| Aerodynamics | lifting-line span loading, lift and drag, trimmed glide ratio, stall and where it starts |
+| Balance and stability | mass of every part, centre of gravity, neutral point, static margin, elevon trim, stability derivatives |
+| Checks | does everything fit: print bed, servos, spars, battery, hinges |
 
-**Design the aerodynamics, structure and manufacturing process as one integrated engineering problem.**
+| **Aerodynamics and flight** | |
+|---|---|
+| Airfoil polars | lift, drag, moment and maximum lift over Reynolds number, also with deflected elevons; cross-check with XFOIL |
+| Vortex lattice (VLM) | span loading, trim, drag, elevon effect, dynamic modes (short period, phugoid, Dutch roll, roll, spiral); cross-check with AVL |
+| Performance | speed polar, stall speed, minimum sink, best glide, climb, top speed |
+| Flight behaviour | stall progression, roll and adverse yaw, tumbling, gust response, centre-of-gravity envelope, servo torque |
+| Robustness | the effect of errors in balance and twist, of speed (Reynolds number) and of turbulent air |
+| Propulsion | choice of motor, folding propeller, battery and ESC; thrust, endurance |
 
-The objective is not simply to 3D-print an existing aircraft design, but to develop flying wings whose geometry, internal reinforcement, material properties and printing strategy are engineered together.
+| **Structure** | |
+|---|---|
+| Spars and shell (FEM) | bending, shear and torsion, load sharing between rods and skin, size and position of the spars |
+| Load limits | V-n diagram: permitted load factor over speed |
+| Spar joiner | rods, joiner and centre fuselage as one model |
+| Hinges and elevons | hinge loads, elevon bending, hinge positions |
+| Impact | leading edge, wing tips and nose |
+| Lightening holes | strength against weight of the rib webs |
+| Aeroelastics | flutter, divergence, control reversal, twist of the wing under load |
+| Service loads | propeller vibration, belly landing, hand launch, motor mount, softening in the sun |
 
-The result is a reproducible, parametric design and manufacturing workflow for lightweight, structurally integrated, 3D-printed flying-wing aircraft.
+| **Manufacturing** | |
+|---|---|
+| Printability | closed meshes, bed size, one continuous loop in every layer, overhangs |
+| Documents | report (HTML, PDF), bill of materials, build instructions, starting parameters for INAV, ArduPilot and PX4 |
+
+There are two optimisers. The **lifting-line** one is fast and also runs in the browser. The **vortex-lattice** one is more accurate and needs the local server or the command line.
+
+These are engineering estimates, not flight tests. The results depend on the material constants, so [measure your own print](#print-test-temperature-flow-line-width-layer-height), and take care on the first flight.
+
+## Codes and references
+
+The analysis uses established methods and open-source codes, adapted to this project.
+
+| code | authors | role here |
+|---|---|---|
+| [AVL 3.40](https://web.mit.edu/drela/Public/web/avl/) | Mark Drela, Harold Youngren | its vortex lattice is ported to Python for the lateral stability ([`tools/vlm_lat.py`](tools/vlm_lat.py)); AVL itself is an optional cross-check |
+| [XFOIL 6.99](https://web.mit.edu/drela/Public/web/xfoil/) | Mark Drela, Harold Youngren | optional cross-check of the airfoil polars |
+| [AeroSandbox](https://github.com/peterdsharpe/AeroSandbox) | Peter Sharpe | vortex-lattice method for loads, trim and stability |
+| [NeuralFoil](https://github.com/peterdsharpe/NeuralFoil) ([paper](https://arxiv.org/abs/2503.16323)) | Peter Sharpe | all airfoil polars; a neural network trained on XFOIL |
+| [PyNite](https://github.com/JWock82/PyNite) | D. Craig Brinck and contributors | 3D frame finite elements |
+| [OpenSCAD](https://openscad.org/) with [Manifold](https://github.com/elalish/manifold), [openscad-wasm](https://github.com/openscad/openscad-wasm) | the OpenSCAD and Manifold projects | geometry and STL files, on the desktop and in the browser |
+| [three.js](https://threejs.org/) | the three.js authors | 3D view |
+| NumPy, SciPy, Shapely, Matplotlib | | numerics, geometry, diagrams |
+
+Written for this project from published methods: the lifting line, blade-element propeller model, Theodorsen flutter analysis, plane-stress model of the rib webs, tumbling and gust simulations.
+
+[XFLR5](https://www.xflr5.tech/) is not used by the code. It combines XFOIL polars with lifting-line, vortex-lattice and panel methods, so it is a good independent tool for checking a design.
+
+Sources for the aerodynamic design:
+
+* Bell-shaped span loading: L. Prandtl (1933), and A. H. Bowers et al., [*On Wings of the Minimum Induced Drag*](https://ntrs.nasa.gov/citations/20160003578), NASA/TP-2016-219072
+* Airfoils: [Martin Hepperle](https://www.mh-aerotools.de/), [aerodesign.de](https://www.aerodesign.de/) and the [UIUC Airfoil Coordinates Database](https://m-selig.ae.illinois.edu/ads/coord_database.html); the source is given in each file in [`airfoils/`](airfoils)
+
+## Three ways to use it
+
+| | needs | gives |
+|---|---|---|
+| **Browser** | nothing | design, 3D view, key figures and checks, lifting-line optimiser, design report, STL files |
+| **Local server** | OpenSCAD, Python, Node.js | all of that, plus the full structural and aerodynamic report and both optimisers, started from the same page |
+| **Command line** | OpenSCAD, Python | everything, scriptable with `make` |
+
+### Browser
+
+Open **[b-scholz.github.io/FlyingWing](https://b-scholz.github.io/FlyingWing/)**. The whole OpenSCAD model runs in the page: OpenSCAD itself, compiled to WebAssembly, renders the STL files. Nothing is uploaded, and your work is kept in the browser's storage.
+
+The page is a single HTML file, so it also works offline. `make web` builds it as `web/dist/flyingwing.html`. Details: [web/README.md](web/README.md).
+
+### Local server
+
+You need the local server for the **full structural and aerodynamic report** and for the **vortex-lattice optimiser**.
+
+1. Install
+   * [OpenSCAD](https://openscad.org/downloads.html), a recent **development snapshot** (it needs the Manifold backend), with `openscad` on your `PATH`
+   * Python 3 (tested with 3.14), GNU make and git
+   * [Node.js](https://nodejs.org/) 18 or later, to build the page
+2. Get the code and start the server. The first start installs the Python packages into `.venv` and builds the page.
+   ```sh
+   git clone https://github.com/b-scholz/FlyingWing.git
+   cd FlyingWing
+   make serve
+   ```
+3. Open **<http://127.0.0.1:8765/>**. Use this address, not the page on github.io: the server accepts only pages from your own computer.
+4. Open the **Server** tab, press **Connect** if it is not connected yet, and **Save to the repository**. This writes your design to `designs/<name>.scad`.
+5. Start a task and follow its log in the tab:
+
+   | task | result |
+   |---|---|
+   | `report` | the full report: VLM, FEM, aeroelastics, flight checks, propulsion |
+   | `optimize`, `optimize-vlm` | the lifting-line and the vortex-lattice optimiser; with *apply* the result is written into the design, and *Load result* brings it back into the page |
+   | `stl`, `check` | the printable parts; the geometry and vase-mode checks |
+   | `build-guide` | build instructions for this design |
+   | `all` | STL files, report and checks |
+
+A complete build (`all`) is heavy work: our designs took between 12 and 25 minutes each with 8 parallel jobs. Stop the server with Ctrl-C.
+
+The AVL and XFOIL cross-checks are optional: `bash tools/build_avl.sh` and `bash tools/build_xfoil.sh` download and build the two programs.
+
+### Command line
+
+```sh
+make -j8 DESIGN=designs/wing1m_fpv.scad all       # STL files, report and checks of one design
+make optimize-vlm DESIGN=designs/wing1m_fpv.scad  # add OPT_ARGS=--apply to write the result into the design
+make help                                         # all targets
+```
+
+The results are in `output/<design>/`. All targets are listed under [Building](#building).
+
+## Workflow
+
+```mermaid
+flowchart LR
+    A["1 Design<br/>browser"] --> B["2 Optimise<br/>browser or server"]
+    B --> C["3 Analyse<br/>server: VLM, FEM, flutter"]
+    C -. "change" .-> A
+    C --> D["4 Print test<br/>printer and filament"]
+    D -. "material values" .-> C
+    D --> E["5 Print<br/>vase mode"]
+    E --> F["6 Assemble<br/>spars, servos, radio"]
+    F --> G["7 Balance and fly"]
+```
+
+1. **Design.** *New design…* asks for size, mission (sport, FPV, payload drop), motor or glider, fin or winglets, control surfaces and printer. Then adjust any parameter; the figures and checks follow.
+2. **Optimise.** Improve airfoils, sweep, twist and span loading: roughly in the *Optimise* tab, more accurately with `optimize-vlm` on the server.
+3. **Analyse.** Run `report` on the server and read the summary. Change the design until strength, flutter speed and stability are satisfactory.
+4. **Print test.** Print the [test pieces](#print-test-temperature-flow-line-width-layer-height) once per filament and printer. They give the temperature, flow and line width, and the stiffness and strength for the FEM. Enter the values and repeat step 3.
+5. **Print.** Export the STL files, or run `stl` and `check` on the server, and use the [slicer settings](#slicer-settings-vase--spiral-mode). **Check the slicer's preview**: the ribs must be visible. If they are missing, the slicer has closed the slits.
+6. **Assemble.** Follow the build instructions of your design (`build-guide`) or the [general steps](#assembly).
+7. **Balance and fly.** Set the centre of gravity to the value in the report. A flying wing is very sensitive to it. Check the direction of the elevons, then launch into the wind.
+
+[WORKFLOW.md](WORKFLOW.md) describes the steps in more detail.
+
+## Ready-made designs
+
+Start from one of these or make [your own variant](#making-a-variant). Mass is ready to fly; glide ratio is the lifting-line estimate of the design report.
+
+| design | span | mass | glide ratio | description |
+|---|---|---|---|---|
+| [`wing1m`](designs/wing1m.scad) | 1.00 m | 275 g | 13 | motor, servos in the wing |
+| [`wing1m_fs`](designs/wing1m_fs.scad) | 1.00 m | 281 g | 15 | motor, servos in the fuselage, elevons over the whole span |
+| [`wing1m_glider`](designs/wing1m_glider.scad) | 1.00 m | 251 g | 15 | glider version of `wing1m_fs` |
+| [`wing1m_winglet`](designs/wing1m_winglet.scad) | 1.00 m | 287 g | 13 | glider with winglets and a centre fin |
+| [`wing1m_winglet3`](designs/wing1m_winglet3.scad) | 1.00 m | 284 g | 13 | the same with 3 mm solid rods for both spars |
+| [`wing1m_fpv`](designs/wing1m_fpv.scad) | 1.00 m | 434 g | 13 | motor, FPV camera, long-endurance Li-ion battery, winglets |
+| [`wing1_8_default`](designs/wing1_8_default.scad) | 1.86 m | 1018 g | 19 | motor, lifting fuselage; the parameter base of all designs |
+| [`wing1_8_optimized`](designs/wing1_8_optimized.scad) | 1.86 m | 1035 g | 19 | the default with an optimised wing |
+| [`sar2_2m`](designs/sar2_2m.scad) | 2.20 m | 2139 g | 20 | search and rescue: drops a 500 ml water bottle |
+| [`wing2_5m`](designs/wing2_5m.scad) | 2.50 m | 1561 g | 22 | motor, winglets, flaperons and elevons |
 
 ---
 
-## Getting Started
-
-See the sections below for installation, design generation, engineering analysis, print settings, assembly instructions and customisation.
-
-- `designs/` — Parametric aircraft configurations.
-- `lib/` — OpenSCAD geometry and structural design library.
-- `tools/` — Aerodynamic, structural and manufacturing analysis.
-- `airfoils/` — Airfoil definitions and aerodynamic polars.
-- `printtest/` — LW-PLA material and manufacturing calibration.
-- `docs/` — Design documentation and engineering notes.
-- `web/` — Browser-based aircraft designer.
+# Reference
 
 ## Building
 
-Requirements: OpenSCAD (a recent build with the Manifold backend), Python 3 and GNU make. The Python packages (`requirements.txt`) are installed into `.venv` on first use.
+Requirements: OpenSCAD (a recent build with the Manifold backend), Python 3 and GNU make. The Python packages are installed into `.venv` on first use, at the versions locked in `requirements.lock` (`requirements.txt` holds the ranges; `make lock` re-resolves them).
 
 ```sh
 make -j8                                  # default DESIGN (wing1_8_default): STLs, report, checks
@@ -130,20 +248,34 @@ Everything a design produces goes to `output/<design>/`: `stl/` (all printable p
 |---|---|
 | `make report` / `make reports` | the report of `DESIGN` / of every design |
 | `make stl` | all printable parts and `report.txt` |
+| `make build-guide` | the build instructions (`tools/build_guide.py`) → `build.md` (+ `build.html` with `make report`): every printed part with its STL, material, slicer mode, orientation, bottom layers and size; the bought parts with cut lengths; tools; slicer settings (line widths, layer height, slits); the assembly steps this design needs (wing sections, control surfaces, the servo drive it has, joiner, fuselage, hatch, tail, winglets, drop bay, camera), balance (battery position, CG behind the nose tip, the CG groove), control throws and the pre-flight checks; the design's own `build_notes` |
+| `make optimize` / `make optimize-vlm` | the optimisers on `DESIGN` with the design's `optimize_args` / `optimize_vlm_args` (+ `OPT_ARGS`); `OPT_ARGS=--apply` writes the result into the design file |
+| `make serve` | the local server for the browser designer (below) |
 | `make diagrams` | lifting-line diagrams and `data.json` (≈ 15 s) |
 | `make vlm` | vortex-lattice analysis (≈ 1 min) |
 | `make fem` | structural analysis (`tools/fem_wing.py`, PyNite FEM): spars and shell, spar layout study, elevon hinges, impacts on the leading edge, tips and nose, load limits and V-n diagram → `fem.md` (≈ 6 min) |
 | `make aeroelastic` | aeroelastics and hinge placement (`tools/aeroelastic.py`): p-k flutter of the wing with its elevons and the rigid body (body-freedom flutter, short period), divergence, elevon effectiveness and roll reversal, sensitivity to servo slop and elevon balance; the hinge stations searched with the FEM elevon beam on the VLM elevon loads and checked by the engine (`AE_ARGS=--apply` writes them into the design) → `aeroelastic.md` (≈ 4 min) |
 | `make propulsion` | motor, propeller and battery selection for powered designs (`tools/propulsion.py`): BEMT folding-prop model, three-constant motor model (`tools/data/motors.csv`, typical class values: add your motors), battery and ESC, the trimmed polar at the resulting mass and CG; requirements (T/W for hand launch, climb, top speed below V_D, currents, prop clearance), the longest-endurance setup that meets them (`PROP_ARGS=--apply` writes it into the design) → `propulsion.md` (≈ 10 s) |
+| `make avl` | AVL cross-check (`tools/avl_check.py`): Cl_β, Cn_β, roll / yaw-rate derivatives and the spiral, Dutch roll and roll modes from AVL 3.40 beside the AeroSandbox VLM (same geometry, same fuselage / fin terms and inertias), and the tip-stall margin (outer panel's cl/cl_max when the first strip stalls); graded on MIL-F-8785C levels 1 / 2 → `avl.md` (≈ 40 s; `make avl-build` builds AVL into `.tools/avl` with gfortran and X11, without it the VLM column only) |
+| `make xfoil` | XFOIL cross-check (`tools/xfoil_check.py`): every polar of the analyses is NeuralFoil (an XFOIL surrogate); this runs XFOIL 6.99 itself beside it on the design's own blended wing sections (root, 1/3, 2/3, tip) at their Re for CL 0.25 / cl_design / 0.6 (zero-lift angle, lift slope, cm, cd, cl_max) and on the elevon sections (lift-change factor, moment change, drag growth at ±5 / ±10°) → `xfoil.md` (≈ 2 min; `make xfoil-build` builds XFOIL into `.tools/xfoil`, without it the check is skipped). `tools/airfoil_polar.py <airfoil> --engine xfoil` makes a polar table from XFOIL (NeuralFoil fills the Re where XFOIL's attached branch is incomplete) |
+| `make lat-validate` | our lateral lattice (`tools/vlm_lat.py`, the Dutch roll of the optimiser) against AVL and the AeroSandbox VLM on every design → `docs/lateral-vlm-validation.md` (≈ 2 min, needs AVL) |
+| `make robustness` | robustness (`tools/robustness.py`): CG ±3 % MAC, tip twist ±0.5°, Reynolds number ×0.8 / ×1.25, the station polars at Ncrit 5 and 12 → L/D, trim, static margin, stall and tip stall, Dutch roll, spiral per case → `robustness.md` (≈ 2 min) |
+| `make loaded` | loaded shape (`tools/loaded_shape.py`): the elastic twist at 1 g and cl_design on the FEM wing and the flexible neutral point; `LOADED_ARGS=--apply` writes `elastic_twist` and `np_flex`, so the design's twist and static margin are those of the flying wing (built: twist − elastic twist); body-freedom flutter from the aeroelastic run against 1.2 × V_D → `loaded.md` (≈ 1 min) |
+| `make sweep-corr` | sweep load correction (`tools/sweep_correct.py`): the centre and tip effects of the sweep the lifting line misses, fitted from the VLM's spanwise load as `sweep_corr` (incidence per span station; the load design builds it into the twist); `SC_ARGS=--apply` → `sweep_corr.md` (≈ 2 min) |
 | `make flight` | flight checks (`tools/flight_checks.py`): trim, static margin and span loading on the flexible wing (tuck), servo torque from the VLM hinge moments, the CG envelope (forward: elevon at the stall with roll reserve; aft: static margin, flexible NP at V_D, short-period damping) with the battery positions, stall progression straight and in a 45° turn, adverse yaw against aileron differential, the circling polar of gliders → `flight.md` (≈ 2 min) |
 | `make fc` | flight-controller parameters (`tools/fc_params.py`): an INAV CLI script, an ArduPilot Plane `.param` file and a PX4 `param set` script with `fc.md` explaining each value: stall / cruise / maximum speeds, level pitch trim and elevon reflex at cruise, bank, pitch and rate limits, feed-forward starting values (INAV, PX4), loiter radius, TECS and hand-launch settings, ArduPilot's soaring polar; the rate PIDs are left to each firmware's autotune |
 | `make service` | service loads (`tools/service_loads.py`): Campbell diagram of the airframe's modes and the motor on its tail cone against the prop's orders, belly landing (sink rate the wing takes), hand launch, motor mount (torque, gyroscopic, landing), heat (flutter and load factors of a sun-warmed wing) → `service.md` (≈ 1 min) |
 | `make spars` | spar sizing for flutter (`tools/spar_opt.py`): the lightest main / rear rods and end stations that pass strength and keep flutter, divergence and roll reversal above 1.2 × V_D, checked by the engine (`SPAR_ARGS=--apply` writes them) → `spars.md` (≈ 1 h; not part of `make report`) |
+| `make printtest-page` | the print-test web page: `web/dist/printtest.html` (instructions, STL downloads, bending-shear calculator) |
 | `make printtest` / `make printtest-eval` | print-test pieces and procedure → `printtest/`; evaluation of the measurements → `printtest/results.md` |
 | `make renders` | OpenSCAD renders: assembly, exploded view, exploded flap section (≈ 2.5 min each, parallel with `-j`) |
 | `make check` | geometry and vase-mode checks of the STLs; fails if a part fails |
 | `make check-geometry` | every STL closed, consistently oriented, on the bed and within the build volume; the fit checks of `report.txt` |
-| `make check-vase` | every vase part sliced at each layer (`LAYER` = 0.2 mm): one island per layer after shrinking by half the line width |
+| `make check-vase` | every vase part sliced at each layer (`LAYER` = 0.2 mm): one island per layer after shrinking by half the line width; each layer's line standing on the one below: overhangs beyond 45° (unsupported line that is not a short bridge ≤ 8 mm anchored at both ends) and unsupported islands (nothing below) fail the part (`--overhang`, `--bridge-max`) |
+| `make test` | what CI runs: `make lint`, the Python smoke test, `make unit`, the local server test, `make golden` (key figures of every design against `tests/golden/*.json`; `make golden-update` after an intended change) and `make engines` (every design's report: the JS engine against a fresh desktop OpenSCAD run) |
+| `make unit` | unit tests (pytest, ≈ 30 s): the Python modules (`tests/python/test_*.py`: vortex kernels and the lateral lattice against closed forms and AVL reference values, thin-airfoil terms, the vase-print support model on hand-built meshes, the optimiser's limits and trials, design-file editing, XFOIL scripting and parsing, propulsion, …) and the OpenSCAD library (`tests/scad/test_*.scad`: utilities, planform and lifting-line invariants on two designs, run on the JS engine; `make unit-openscad` also on desktop OpenSCAD). Tests of whole tools are `slow` (an engine or a solver, seconds) or `integration` (minutes: skipped unless `-m integration` or `FW_TEST_INTEGRATION=1`). An OpenSCAD test file includes `tests/scad/testlib.scad` and reports `check(name, ok)` / `check_near(name, got, want, tol)` as `TEST PASS` / `TEST FAIL` echo lines; `tests/test_scad.py` turns them into pytest results (a FAIL, an engine ERROR or WARNING fails the file) |
+| `make integration` | whole tools in-process on `designs/wing1m.scad` (≈ 10 min, output to a temporary folder, never `--apply`): `fem_wing`, `aeroelastic`, `flight_checks`, `service_loads`, `fem_holes`, `spar_opt`, and the report chain on a copy of `output/wing1m/report` (`plot_analysis`, `vlm_eval`, `avl_check`, `robustness`, `propulsion`, `fc_params`, `check_parts`, `build_guide`, `make_report`) |
+| `make coverage` | the unit and integration tests under coverage (`.coveragerc`): the table by missed lines and `output/coverage/index.html` |
 | `make venv` | the Python environment (or pass `PY=/path/to/python`) |
 | `make clean` / `clean-reports` / `clean-stl` / `distclean` | remove the design's report / all reports / the STLs / also `.venv` |
 
@@ -151,13 +283,27 @@ Top speed and climb rate need motor data (`motor_kv`, `prop_pitch`, `battery_cel
 
 A single part by hand: `openscad -D 'part="flap"' -D 'side="right"' -o flap_right.stl designs/wing1_8_default.scad`.
 
-### In the browser (no installation)
+### Server protocol
 
-`make web` builds `web/dist/flyingwing.html`: one self-contained HTML file that opens from disk. Start from a design, edit
-its parameters, watch the aircraft in 3D with the key figures and design checks, run the lifting-line optimiser, and download
-the design as a `.scad` file and the STLs (OpenSCAD compiled to WebAssembly renders them in the browser). The library's
-OpenSCAD code is compiled to JavaScript for this, so reports and parts match desktop OpenSCAD (`make web-test`).
-Details: [web/README.md](web/README.md).
+The server (`tools/server.py`, Python standard library, localhost only) speaks plain JSON over HTTP:
+
+| request | does |
+|---|---|
+| `GET /api/info`, `/api/files`, `/api/designs`, `/api/designs/<name>` | tools found, tasks, the repository's `.scad` sources, the designs, one design's text |
+| `PUT /api/designs/<name>` `{text, overwrite}` | save a design (an existing file only with `overwrite`) |
+| `POST /api/jobs` `{design, task, args, apply}` | run a task: `report-txt`, `stl`, `check`, `report`, `all`, `build-guide`, `renders`, `vlm`, `fem`, `propulsion`, `optimize`, `optimize-vlm` |
+| `GET /api/jobs/<id>?since=n`, `POST /api/jobs/<id>/cancel` | state, exit code and log lines from n; cancel |
+| `GET /api/outputs/<name>`, `GET /out/<name>/<path>` | the files under `output/<name>/` and each file |
+
+### One file per design
+
+Everything of a design is in its `.scad` file, the outputs are derived from it: the
+geometry and every parameter, the options of the tools (`optimize_args`, `optimize_vlm_args`, `propulsion_args`:
+the command line adds to them), notes for the build instructions (`build_notes`), and designed airfoils - the
+optimiser's `--apply` writes them as a generated block into the design file (`// ==== generated: designed airfoils
+====`, with the generator parameters, so a rerun starts from them) instead of separate files in `airfoils/`. A
+design builds on another by `include <base.scad>`; the library airfoils come from `airfoils/` like the library
+code from `lib/`.
 
 ## Repository
 
@@ -184,8 +330,9 @@ lib/fuselage.scad      fuselage shape, electronics cavity, keel cut, ledge geome
 lib/hatch.scad         access hatch, flush hatches, magnets
 lib/body.scad          wall rib grid, side-wall bores and caps, torque rod bushing seat, servo slot, body_nose / body_tail
 lib/tailcone.scad      tail cone (body_end), motor mount, fin
+lib/alignrods.scad     alignment rod channels across the fuselage joints
 lib/joiners.scad       spar joiner (halves + base)
-lib/fservo_mount.scad  fuselage servos in the cavity: heights, fits, servo mounts, bushing, report
+lib/fservo_mount.scad  fuselage servos in the cavity: heights, fits, servo trays / mounts, floor sockets, bushing, report
 lib/winglet.scad       winglets
 lib/estimate.scad      area, MAC, lifting line, NP, CG, mass, L/D, stability derivatives
 lib/assembly.scad      assembly and exploded view
@@ -196,11 +343,19 @@ lib/report.scad        OpenSCAD design report (report.txt), one module per subsy
 lib/printtest.scad     print-test geometry (generic; used by printtest/printtest.scad only)
 printtest/             the print test: printtest.scad (parameters), generated stl/, README.md, measurements.csv, results.md
 airfoils/              airfoil tables and their polars (NeuralFoil), NACA 5-digit generator
-tools/                 analysis, report, check and study scripts (see below)
+tools/                 analysis, report, check and study scripts (see below); a Python package (python -m tools.<name>),
+                       tools/fwrun.py runs the external commands and reports failed ones, tools/design_io.py reads a
+                       design's values and options and writes results into it, tools/server.py is the local server,
+                       tools/build_guide.py writes the build instructions
+tests/                 unit tests (python/, scad/: make unit), golden values (tests/golden.mjs, tests/golden/<design>.json),
+                       the server's smoke test
+.github/workflows/     CI (ci.yml): lint, Python smoke test, golden values, JS engine vs OpenSCAD; pages.yml: on a
+                       published release the designer and the print-test page are built and published to GitHub Pages (gh-pages)
 web/                   browser designer (make web): OpenSCAD -> JavaScript engine, three.js viewer, optimiser, STL export with
                        OpenSCAD WebAssembly; one self-contained HTML file in web/dist/
 output/<design>/       generated: stl/ and report/
-docs/                  design notes on the default design (concepts, studies, part details)
+docs/                  design notes on the default design (concepts, studies, part details); images/tech_*.svg are drawn by
+                       tools/technique_diagrams.py from a real wing part
 ```
 
 ## Parts
@@ -215,8 +370,9 @@ Print every part marked *left/right* once as `left` and once as `right`.
 | `flaperon`, `flaperon2`, ... (*left/right*) | LW-PLA or PLA, vase | inboard end down | with `flaperon = true`: the inboard control surface, one part per root / mid section, glued together; the first carries the torque rod tube |
 | `hinges` | TPU 95A, normal, 100 % infill | flat, groove up | the flat hinges of one wing (print twice) |
 | `servo_box`, `servo_cover`, `servo_horn` (*left/right*) | PLA, normal | flat (a `servo_bulge` pod cover, as on `wing1m`: rim down, with supports) | servo tray, flush cover with arm fairing (or a streamlined pod where the wing is too thin for the servo), elevon horn |
-| `servo_mount` (*left/right*) | PLA, normal | flat top down | with `servo_place = "fuselage"`: direct drive: a block between the servo and the cavity floor (shaft on the hinge axis); pushrod drive (SG90): two rails under the servo's tabs (screwed), joined by a web along the case's inboard side (one U-shaped piece; left and right meet at the centre line); with `servo_slot` (the SG90 designs: 2 mm) its underside is a key that drops into a matching slot in the cavity floor (45° ends), which locates both mounts in X and Y; glued in |
-| `body_nose`, `body_tail` | LW-PLA or PLA, vase | upright (joint face / base down) | the fuselage around the electronics cavity; `body_tail` carries the joint ledge, the spar channels and the wing root faces |
+| `servo_tray` (*left/right*) | PLA, normal, 20 % infill | direct / coaxial: inboard face down; horn: the plug's aft face down (support under the left tray's ear) | with `servo_place = "fuselage"`, screwed to `body_tail`'s cavity floor (M2 self-tapping screws into printed sockets: pilot hole + reinforcing ring slits), so the servos come out again. Direct / coaxial drive: the block between the servo and the floor, lips round the case, a cable-tie tunnel under the seat, an ear at each case end. Horn drive (the SG90 designs): a plug that slides into the pod's bay behind the servo and holds it against the end wall; both trays' feet reach forward to one screw on the centre line, their ears stacked (fit the right tray first) |
+| `servo_mount` (*left/right*) | PLA, normal | flat top down | pushrod drive (SG90): two rails under the servo's tabs (screwed), joined by a web along the case's inboard side (one U-shaped piece; left and right meet at the centre line); with `servo_slot` its underside is a key that drops into a matching slot in the cavity floor (45° ends), which locates both mounts in X and Y; glued in |
+| `body_nose`, `body_tail` | LW-PLA or PLA, vase | upright (joint face / base down) | the fuselage around the electronics cavity; `body_tail` carries the joint ledge, the spar channels and the wing root faces. The keel cut (the top centre line's butt joint) is staggered ±`keel_stagger` on alternate layers; two 1 mm alignment rods per joint (`align_rod`) run in channels in the side walls across body_nose \| body_tail \| body_end |
 | `hatch_nose`, `hatch_tail` | LW-PLA or PLA, vase | split face down | the flush access hatch: `hatch_nose` (opened often) front hook + magnets; `hatch_tail` (opened rarely) 4 M2 countersunk screws into printed sockets in the seat; its printed hole markers are drilled through (`hatch_screw[1]`); the two are not glued together |
 | `cam_mount` (*left/right*) | PLA or PETG, normal | on its cheek (flat outer face down) | with `cam_mount`: the two halves of the FPV camera mount, glued onto `hatch_nose` with the camera between them (M2 side screws: the camera pivots, set the uptilt by hand); drill the camera lead's hole through `hatch_nose` behind it |
 | `drop_door` | LW-PLA or PLA, vase | flat aft end down | with `drop_bay`: the flush belly door of the payload bay (pivot plate at its front, magnets at its aft end) |
@@ -226,13 +382,14 @@ Print every part marked *left/right* once as `left` and once as `right`.
 | `winglet` (*left/right*) | LW-PLA or PLA, vase, bottom layers ≥ 3 | flat tip down | the second half of the bend and the winglet (the winglet's diagonal rib grid from the tip through the bend); its inset neck slides into `winglet_root`'s sleeve, the aft part butts against it (glue fills the small chamfer groove there) |
 | `motor_mount` | PETG, normal | firewall disc down | firewall disc with heat-set inserts, glued into the cone |
 | `joiner` (*left/right*) | PLA, normal, 4 walls | flat top down | one half of the spar joiner: the main and rear sleeve from the centre line to the side wall, top plate and ribs, feet and two screw bosses over `joiner_base`; goes in through the hatch on edge |
-| `joiner_base` | PLA, normal, 4 walls | flat top down | joins the two halves: a plate on the cavity floor (with a drop bay: hanging under the sleeves), `hatch_w` − 2 wide so it goes in flat through the hatch; the halves' feet are glued onto it and held by 4 M2 self-tapping screws (length in the bill of materials) |
+| `joiner_base` | PLA, normal, 4 walls | flat top down | joins the two halves: a plate on the cavity floor (with a drop bay: hanging under the sleeves), `hatch_w` − 2 wide so it goes in flat through the hatch; a ridge on its underside seats in a V-groove along the floor's centre line (locates it in Y; the ring grooves locate the halves in X); the halves' feet are glued onto it and held by 4 M2 self-tapping screws (length in the bill of materials) |
 
 Sizes, print heights, footprints and masses of every part are in the design's report (*Parts and checks*, *Weights and balance*). The **bought parts** (carbon rods with cut lengths, torque rods and their brass bushings, pushrods, servos, screws, magnets, motor and electronics) are in each report's *Bill of materials* (section 8), generated from the design (`lib/bom.scad`).
 
 ## Print test (temperature, flow, line width, layer height)
 
-Step-by-step instructions with illustrations: **[docs/print-test.md](docs/print-test.md)**.
+Step-by-step instructions with illustrations: **[docs/print-test.md](docs/print-test.md)**, or as a web page with the STL files and a calculator:
+**[printtest.html](https://b-scholz.github.io/FlyingWing/printtest.html)** (published with each release; `make printtest-page` builds `web/dist/printtest.html`).
 
 The print test is generic: it belongs to no design, and its results apply to all of them. `make printtest` writes test
 pieces built like a wing section (single skin, slit-fused rib webs, two rod tubes, the mid band) from
@@ -246,6 +403,7 @@ slicer baseline, the temperature tower's G-code per band, the coupon matrix, wha
 | `test_fit_d<rod>` | `spar_clearance`: one comb per rod diameter (`pt_rods`: 1.5 … 10 mm), bores at 0.1 … 0.5 mm |
 | `test_slits` | `slit_w`: does the slicer keep the slit (gap closing radius!) and do its two lines fuse |
 | `test_overhang` | how far a foamed wall leans (30 … 50°) |
+| `test_beam_l*`, `rig_*` | the bending-shear test: `E`, `G` and the strengths `st_z`, `tau` of the printed skin for the FEM (`printtest/beam.csv` → `material.json`) |
 
 Fill in the measurements and run `make printtest-eval`: `printtest/results.md` gives the temperature, flow, width and layer
 height to print with and the parameters for the design files (`line_width`, `bridge_h`, `rho_wing`, `spar_clearance`,
@@ -261,7 +419,7 @@ height to print with and the parameters for the design files (`line_width`, `bri
 ## Assembly
 
 1. **Wing halves:** run the servo extension through `flap` → `mid` → `root`; glue each section's inset end into the sleeve of the next with 30-min epoxy, with the carbon spars inside for alignment; cure flat.
-2. **Fuselage:** cut the hole covers at the root faces off flush. Build the joiner inside `body_tail` through the hatch slot: glue `joiner_base` onto the cavity floor (with a drop bay: hold it under the halves); lower each half on edge through the slot, turn it flat and slide it outboard onto the base until its sleeve end sits against the side wall with its ridges in the grooves; glue the feet, the centre butt and the sleeve ends, drive the 4 M2 screws through the bosses into the base, then push the spars in from the root faces to align the sleeves before the epoxy cures. Fit the electronics, then `body_nose` over `body_tail`'s ledge and screw the joint.
+2. **Fuselage:** cut the hole covers at the root faces off flush. Build the joiner inside `body_tail` through the hatch slot: glue `joiner_base` onto the cavity floor (with a drop bay: hold it under the halves); lower each half on edge through the slot, turn it flat and slide it outboard onto the base until its sleeve end sits against the side wall with its ridges in the grooves; glue the feet, the centre butt and the sleeve ends, drive the 4 M2 screws through the bosses into the base, then push the spars in from the root faces to align the sleeves before the epoxy cures. Fit the electronics, then `body_nose` over `body_tail`'s ledge (glue the two 1 mm alignment rods into one part first; they slide into the other's channels) and screw the joint.
 3. **Wings to fuselage:** glue the root faces against the fuselage side faces with the spars in the joiner.
 4. **Elevons:** glue `elevon_tip` into `elevon` on a flat surface; glue the TPU hinges into the slots of `flap` and `tip`, then into the elevon (no glue on the flex zone); check free travel. Glue `servo_box` into the bay, fit the servo and screw on `servo_cover`; glue `servo_horn` onto the horn pad and connect the pushrod. With the servos in the fuselage (`wing1m_fs`, SG90, pushrod drive): cut the side-wall caps off; glue a **brass tube bushing** (3 × 2.1 mm, length in the bill of materials) into each torque rod's seat in `body_tail`'s side wall (`torque_bush`): where the wall is too thin for it at the root face (the 1 m designs) the seat is blind toward the cavity: drill it open from the cavity side with a 3 mm drill and push the tube in from there, before the tail cone goes on; on `wing2_5m` it goes in flush from the root face. The rod turns in brass instead of wearing the printed bore. Then push each 2 mm torque rod (crank bent up 5.5 mm at its inner end, tip bent inboard into a pin) from the cavity out through the bearing bore into the elevon's tube; screw each SG90 by its tabs onto its `servo_mount`, drill a 1.6 mm hole 5.5 mm from the shaft in a stock arm (pointing inboard at neutral), connect arm and crank with the 1.2 mm pushrod; centre servo and elevon, glue the rod into the elevon, then drop the two mounts side by side into the servo slot in the cavity floor (webs together at the centre line) and glue them in.
 5. **Tail:** glue `body_end` into the base of `body_tail`; drop the `fin` into the tail cone's groove and glue it; glue `motor_mount` (with heat-set inserts and the motor wires through it) into the cone's end; fit the motor and a folding prop.
@@ -280,8 +438,9 @@ height to print with and the parameters for the design files (`line_width`, `bri
   ```
   `make -j8 reports` then builds and reports it next to the others (`output/<variant>/`).
 * Tools for design studies:
-  * `tools/optimize_wing.py`: optimises airfoils per section boundary, sweep and washout for the best trimmed L/D under stability and structural constraints. With `--chord-stations`, `--sweep-stations` and `--twist-stations` it also shapes the planform station by station: a chord multiplier, a curved (bird-like) quarter-chord line and added twist at chosen span stations, blended smoothly (the design's `chord_stations`, `sweep_stations`, `twist_stations`; the carbon spars stay straight and must stay inside the section along their whole length, the planform slopes printable). It evaluates candidates with the JS engine of the browser designer (`web/cli.mjs`, ~20× faster than OpenSCAD, same results) when Node.js is installed (`--engine openscad` for desktop OpenSCAD); an infeasible start is walked towards feasibility.
-  * `tools/optimize_vlm.py`: the same search judged by the vortex-lattice analysis (`tools/vlm_wing.py`, which models winglets as lifting surfaces: induced drag in a non-planar Trefftz plane) instead of the lifting line, incl. dihedral and, on winglet designs, the winglets' toe and cant (`--vars wl_toe,wl_cant` varies only them); use it to confirm or replace a lifting-line optimum (the two disagree on the neutral point and on the elevon trim). Both take `--design` and `--stations`.
+  * `tools/airfoil_gen.py`: designed airfoils - a library airfoil reshaped (thickness, added camber and its position, added or removed reflex), its polar by NeuralFoil exactly as for the library; the optimiser's airfoil variables.
+  * `tools/optimize_wing.py`: designs the airfoil of every station (`tools/airfoil_gen.py`, starting from the design's own airfoils; reflex rule: nearly none at the root, ≤ 0.1 % chord, non-decreasing outboard, the tip ≥ 0.3 % more - `--reflex-root-max`, `--reflex-tip-gain`; `--apply` writes the result into the design file, the designed airfoils as a generated block in it; `--library-airfoils` picks library airfoils instead) and optimises sweep and the spanwise load for the best trimmed L/D under stability and structural constraints. The load is not tied to the Prandtl bell: its variables are the sine-series coefficients A3/A1, A5/A1, A7/A1 of the lift at `cl_design` (the design parameter `load_shape`; elliptic = 0, the bell = A3/A1 −1/3), and the twist follows from them by the inverse lifting line (`lib/planform.scad`). The constraints decide how far the load moves from the bell toward the elliptic optimum: yaw in a steady roll (`--yaw-min`, adverse-yaw limit), Cn_β > 0, a neutral spiral and Cl_β ≤ −0.02 within 5° of dihedral, root-first stall at CL ≥ 0.85, and elevon trim ≤ 4° at a static margin of 8–15 %. It starts from the design's own values and from the load its twist gives; `--prandtl` restores the washout + Prandtl-polynomial variables. With `--chord-stations`, `--sweep-stations` and `--twist-stations` it also shapes the planform station by station: a chord multiplier, a curved (bird-like) quarter-chord line and added twist at chosen span stations, blended smoothly (the design's `chord_stations`, `sweep_stations`, `twist_stations`; the carbon spars stay straight and must stay inside the section along their whole length, the planform slopes printable). It evaluates candidates with the JS engine of the browser designer (`web/cli.mjs`, ~20× faster than OpenSCAD, same results) when Node.js is installed (`--engine openscad` for desktop OpenSCAD); an infeasible start is walked towards feasibility.
+  * `tools/optimize_vlm.py` (AeroSandbox VLM + NeuralFoil, `tools/vlm_eval.py` per candidate): the multi-point optimiser. It starts from the design (designed airfoils with their parameters) and maximises the weighted mean trimmed L/D (or sink, `--objective sink`) over several CL points (`--cl-points 0.25,design,0.6 --cl-weights 1,2,1`), each trimmed with the outboard elevons and, on designs with flaperons, with the best inboard camber-flap setting per point (`--flaps`); the load stays between the bell and the elliptic (`--load-bounds -0.3333,0`); it designs each station's airfoil (`--turbulators` also places a turbulator strip: forced transition, NeuralFoil `xtr_upper`, listed in the build instructions); `--tip-margin 0.1` requires a tip-stall margin. Otherwise it is the same search judged by the vortex-lattice analysis (`tools/vlm_wing.py`, which models winglets as lifting surfaces: induced drag in a non-planar Trefftz plane) instead of the lifting line, incl. dihedral and, on winglet designs, the winglets' toe, cant and height (`--vars wl_toe,wl_cant,wl_h`), on fin designs the fin size (`--vars fin`, `--fin-scale`); the Dutch roll must keep ζ ≥ `--dr-zeta` 0.08 and ζω ≥ `--dr-zwn` 0.15 rad/s on the derivatives of our own lateral lattice (`--dr-model py`, `tools/vlm_lat.py`: AVL's vortex-lattice model in numpy, within 1 % of AVL on every design, `docs/lateral-vlm-validation.md`; `avl` uses AVL itself, `vlm` the AeroSandbox VLM, which misses the chordwise-leg forces and about half of Cl_β; a start below them is held to no worse, `--dr-walk` walks it towards them); `--objective endurance` / `range` judge the powered endurance (min) or range (km) on the design's own motor, prop and battery (`tools/propulsion.py`); `--robust "ncrit=5,12;cg=3"` puts the robustness cases into the objective (`--robust-mode mean` or `worst`), each of which must still trim the design point; use it to confirm or replace a lifting-line optimum (the two disagree on the neutral point and on the elevon trim). Both take `--design` and `--stations`.
   * `tools/stability_study.py`: tabulates L/D, static margin, trim and stability derivatives for parameter variants.
   * `tools/airfoil_study.py`: ranks airfoils or root/tip pairs by L/D and structural fit.
   * `tools/airfoil_import.py coords.dat --name NAME --source URL`: a new airfoil from a coordinate file (Selig or Lednicer format; sparse files are spline-resampled) → `airfoils/<name>.scad`; then `tools/airfoil_polar.py airfoils/<name>.scad`: its polar table (NeuralFoil).
@@ -291,3 +450,19 @@ height to print with and the parameters for the design files (`line_width`, `bri
   * `tools/check_deps.py` (`make lint`): keeps the library layered (no `lib/*.scad` file uses a name defined in a later one); `--graph` prints every file's dependencies.
 
 How the default design works and why (fuselage cavity, hinges, joints, spars, servo installation, the sweep / washout / airfoil studies): [docs/design-notes.md](docs/design-notes.md).
+
+## License
+
+FlyingWing is free software: GNU General Public License, version 3 or (at your option) any later version
+([LICENSE](LICENSE), `SPDX-License-Identifier: GPL-3.0-or-later` at the top of every OpenSCAD and Python file outside `airfoils/`;
+`tools/license_headers.py` adds the header to new files, `make lint` checks it).
+
+* `tools/vlm_lat.py` ports parts of AVL 3.40 (Mark Drela, Harold Youngren; GPL version 2 or later).
+* The browser designer (`web/dist/flyingwing.html`) bundles OpenSCAD compiled to WebAssembly (`openscad-wasm`, GPL) and
+  three.js (MIT).
+* The Python tools use AeroSandbox and NeuralFoil (MIT), numpy, scipy, matplotlib, shapely, Pillow and PyNiteFEA
+  (permissive licenses); AVL and XFOIL (GPL) are downloaded, built and run as separate programs, not distributed here.
+* The airfoil files in `airfoils/` carry no license header: the coordinates are the named authors' data (UIUC Airfoil
+  Coordinates Database, aerodesign.de, Martin Hepperle and others, as stated in each file) and keep their terms.
+* STL files, reports and build instructions generated with FlyingWing are program output and not covered by the GPL
+  (unless they contain parts of the source).

@@ -2,8 +2,9 @@
 //  Capturing geometry builder: the preview meshes of a run
 // =====================================================================
 //  Executes the module tree like OpenSCAD but without CSG: union / children are all drawn,
-//  difference / intersection / minkowski draw their FIRST child only (the outer shape: slits, ribs,
-//  holes and channels are not shown), hull is a real convex hull. Primitives: polyhedron, cube,
+//  difference / minkowski draw their FIRST child only (the outer shape: slits, ribs, holes and
+//  channels are not shown), intersection draws each child's surface inside all the others, hull is
+//  a real convex hull. Primitives: polyhedron, cube,
 //  cylinder, sphere, linear_extrude / rotate_extrude of polygon / square / circle (+ 2D hull, union).
 //  Transforms: translate, rotate, scale, mirror, multmatrix, color. text / projection / offset /
 //  import are skipped (offset passes its child through).
@@ -135,6 +136,104 @@ function hull3(points) {
   return { P, F: faces.map((f) => f.v) };
 }
 
+// inverse of an affine row-major 4x4 and its action on a point
+function inv4(m) {
+  const a = m[0], b = m[1], c = m[2], d = m[4], e = m[5], f = m[6], g = m[8], h = m[9], i = m[10];
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C || 1e-300;
+  const r = [A, -(b * i - c * h), b * f - c * e, B, a * i - c * g, -(a * f - c * d), C, -(a * h - b * g), a * e - b * d].map((x) => x / det);
+  const t = [m[3], m[7], m[11]];
+  return [r[0], r[1], r[2], -(r[0] * t[0] + r[1] * t[1] + r[2] * t[2]),
+          r[3], r[4], r[5], -(r[3] * t[0] + r[4] * t[1] + r[5] * t[2]),
+          r[6], r[7], r[8], -(r[6] * t[0] + r[7] * t[1] + r[8] * t[2]), 0, 0, 0, 1];
+}
+const apply4 = (m, p) => [m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3], m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7], m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11]];
+// a mesh's inside test: its own solid (boolean results), else built from the closed mesh
+const meshTester = (m) => m.solid || solidTester(m);
+
+// inside test of a closed triangle mesh {P, F} (any winding): convex -> its face planes (with a tolerance: faces on the
+// other child's surface count as inside), else the parity of a ray along +z (triangles bucketed in an xy grid)
+function solidTester(m) {
+  const P = m.P, F = m.F;
+  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of P) for (let k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; }
+  const diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1, tol = 1e-3 + 1e-7 * diag;
+  const out = (p) => p[0] < lo[0] - tol || p[1] < lo[1] - tol || p[2] < lo[2] - tol || p[0] > hi[0] + tol || p[1] > hi[1] + tol || p[2] > hi[2] + tol;
+  if (F.length <= 400) {
+    const c = [0, 0, 0];
+    for (const p of P) { c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
+    c[0] /= P.length; c[1] /= P.length; c[2] /= P.length;
+    const planes = [];
+    for (const f of F) {
+      const a = P[f[0]], b = P[f[1]], d = P[f[2]];
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+      let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const l = Math.hypot(...n);
+      if (l < 1e-12) continue;
+      n = n.map((x) => x / l);
+      let off = n[0] * a[0] + n[1] * a[1] + n[2] * a[2];
+      if (n[0] * c[0] + n[1] * c[1] + n[2] * c[2] - off > 0) { n = n.map((x) => -x); off = -off; }
+      planes.push([n[0], n[1], n[2], off]);
+    }
+    const convex = planes.length >= 4 && planes.every((q) => P.every((p) => q[0] * p[0] + q[1] * p[1] + q[2] * p[2] - q[3] <= tol));
+    if (convex) { const t = (p) => !out(p) && planes.every((q) => q[0] * p[0] + q[1] * p[1] + q[2] * p[2] - q[3] <= tol); t.planes = planes; t.tol = tol; return t; }
+  }
+  const G = Math.max(1, Math.min(256, Math.ceil(Math.sqrt(F.length / 4))));
+  const sx = (hi[0] - lo[0]) / G || 1, sy = (hi[1] - lo[1]) / G || 1;
+  const cell = (x, y) => [Math.min(G - 1, Math.max(0, Math.floor((x - lo[0]) / sx))), Math.min(G - 1, Math.max(0, Math.floor((y - lo[1]) / sy)))];
+  const grid = Array.from({ length: G * G }, () => []);
+  for (const f of F) {
+    const a = P[f[0]], b = P[f[1]], d = P[f[2]];
+    const [i0, j0] = cell(Math.min(a[0], b[0], d[0]), Math.min(a[1], b[1], d[1]));
+    const [i1, j1] = cell(Math.max(a[0], b[0], d[0]), Math.max(a[1], b[1], d[1]));
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) grid[i * G + j].push(f);
+  }
+  const t = (q) => {
+    if (out(q)) return false;
+    const x = q[0] + 1.37e-5, y = q[1] + 0.71e-5, z = q[2];      // off the vertices and edges
+    const [i, j] = cell(x, y);
+    let n = 0;
+    for (const f of grid[i * G + j]) {
+      const a = P[f[0]], b = P[f[1]], d = P[f[2]];
+      const det = (b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1]);
+      if (Math.abs(det) < 1e-14) continue;
+      const s = ((x - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (y - a[1])) / det;
+      const t = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det;
+      if (s < 0 || t < 0 || s + t > 1) continue;
+      if (a[2] + s * (b[2] - a[2]) + t * (d[2] - a[2]) > z) n++;
+    }
+    return (n & 1) === 1;
+  };
+  t.L = Math.max(0.3, diag / 300);                      // pieces tested against it: at most this long
+  return t;
+}
+// polygon (3D points) clipped to the half space n.p <= d (Sutherland-Hodgman)
+function clipPoly(poly, q, tol) {
+  const res = [], f = (p) => q[0] * p[0] + q[1] * p[1] + q[2] * p[2] - q[3] - tol;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], fa = f(a), fb = f(b);
+    if (fa <= 0) res.push(a);
+    if ((fa <= 0) !== (fb <= 0)) { const t = fa / (fa - fb); res.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])]); }
+  }
+  return res;
+}
+// the parts of triangle t inside all the solids of rest (each: any of its testers): its corners and centre all inside ->
+// kept, all outside -> dropped, mixed -> split into 4 (while an edge is longer than L, at most depth levels; then by the centre)
+function keepInside(t, rest, L, depth, P, F) {
+  const put = () => { const b = P.length; P.push(t[0], t[1], t[2]); F.push([b, b + 1, b + 2]); };
+  if (!rest.length) return put();
+  const ins = (p) => rest.every((ts) => ts.some((tt) => tt(p)));
+  const c = [(t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3, (t[0][2] + t[1][2] + t[2][2]) / 3];
+  const e = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const ic = ins(c), n = (ic ? 1 : 0) + t.reduce((a, p) => a + (ins(p) ? 1 : 0), 0);
+  const emax = Math.max(e(t[0], t[1]), e(t[1], t[2]), e(t[2], t[0]));
+  if (n === 4) return put();
+  if (n === 0 && emax <= 8*L) return;
+  if (depth <= 0 || emax <= L) { if (ic) put(); return; }
+  const m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  const ab = m(t[0], t[1]), bc = m(t[1], t[2]), ca = m(t[2], t[0]);
+  for (const s of [[t[0], ab, ca], [ab, t[1], bc], [ca, bc, t[2]], [ab, bc, ca]]) keepInside(s, rest, L, depth - 1, P, F);
+}
+
 export class CaptureBuilder {
   constructor(opts = {}) {
     this.S = null;                       // the run's special variables (set by run())
@@ -154,14 +253,17 @@ export class CaptureBuilder {
     const m = this.M, x = num(p[0]), y = num(p[1]), z = num(p[2]);
     return [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11]];
   }
-  emit(P, F) {   // P local points, F faces (any polygon)
+  emit(P, F, solid) {   // P local points, F faces (any polygon); solid: its inside test in local coordinates (an open piece of a
+                         // boolean result: the solid it bounds), else the mesh is closed and its own solid
     if (this.nTri > this.maxPolys) return;
     const Q = P.map((p) => this.xf(p));
     const tris = [];
     for (const f of F) for (const t of triangulateFace3(P, f)) tris.push(t);
     // a mirrored (negative determinant) transform flips the winding; the viewer draws both sides
     this.nTri += tris.length;
-    this.out.push({ color: this.color, alpha: this.alpha, P: Q, F: tris });
+    const o = { color: this.color, alpha: this.alpha, P: Q, F: tris };
+    if (solid) { const Mi = inv4(this.M); o.solid = (q) => solid(apply4(Mi, q)); }
+    this.out.push(o);
   }
   emit2(polys) {  // 2D polygons in the current (2D) transform
     const m = this.M;
@@ -344,41 +446,52 @@ export class CaptureBuilder {
         return run();
     }
   }
-  // intersection: the most detailed child, its triangles kept where they lie inside the convex hulls
-  // of the other children (the library intersects shapes with boxes, prisms and slabs)
+  // intersection: every child's triangles kept where they lie inside all the other children (the result's surface is made
+  // of exactly those pieces). Inside a child = inside any of its meshes (a union is not merged): a convex mesh (boxes,
+  // prisms, slabs) by its face planes, any other (the cavity and section lofts are not convex) by the parity of a ray
+  // along +z. (Clipping one child by the others' convex hulls drew a non-convex child's own walls - the cavity's ceiling
+  // and floor in the joiner parts - and none of the others' surfaces.)
   intersection(ch) {
     if (this.d2) { if (ch.n) ch.run(0); return; }
     const kids = [];
     for (let i = 0; i < ch.n; i++) kids.push(this.sub(() => ch.run(i), false).meshes);
-    const ntri = (ms) => ms.reduce((a, m) => a + m.F.length, 0);
-    const kids2 = kids.filter((k) => k.length);
+    const kids2 = kids.filter((k) => k.some((m) => m.F.length));
     if (!kids2.length) return;
-    let best = kids2[0];
-    for (const k of kids2) if (ntri(k) > ntri(best)) best = k;
-    const clips = [];
-    for (const k of kids2) {
-      if (k === best) continue;
-      const h = hull3(k.flatMap((m) => m.P));
-      if (!h) continue;
-      const planes = h.F.map((f) => {
-        const [a, b, c] = f.map((i) => h.P[i]);
-        const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-        const l = Math.hypot(...n) || 1;
-        return [n[0] / l, n[1] / l, n[2] / l, (n[0] * a[0] + n[1] * a[1] + n[2] * a[2]) / l];
-      });
-      clips.push(planes);
-    }
-    const inside = (p) => clips.every((pl) => pl.every((q) => q[0] * p[0] + q[1] * p[1] + q[2] * p[2] - q[3] <= 1e-3));
+    // (a child's open pieces from a nested boolean bring their solid along: the same test for every piece, kept once)
+    const testers = kids2.map((k) => [...new Set(k.filter((m) => m.F.length).map(meshTester))]);
+    const result = (p) => testers.every((ts) => ts.some((t) => t(p)));
     const oc = this.color, oa = this.alpha;
-    for (const m of best) {
-      const F = m.F.filter((f) => {
-        const a = m.P[f[0]], b = m.P[f[1]], c = m.P[f[2]];
-        return inside([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3]);
-      });
-      this.color = m.color; this.alpha = m.alpha;
-      this.emit(m.P, F);
-    }
+    kids2.forEach((k, i) => {
+      const others = testers.filter((ts, j) => j !== i);
+      // a child of one convex mesh clips exactly; the rest are point tests on pieces at most L long
+      const convex = others.filter((ts) => ts.length === 1 && ts[0].planes).map((ts) => ts[0]);   // (planes: in this frame)
+      const rest = others.filter((ts) => !(ts.length === 1 && ts[0].planes));
+      const L = rest.length ? Math.min(0.5, ...rest.flat().map((t) => t.L ?? 0.5)) : Infinity;   // (a nested result's solid: 0.5 mm)
+      // the other children's bounding boxes clip exactly first (the library's clipping boxes are 1000 mm cubes)
+      const boxes = kids2.filter((kk, j) => j !== i).map((kk) => {
+        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        for (const mm of kk) for (const q of mm.P) for (let a = 0; a < 3; a++) { if (q[a] < lo[a]) lo[a] = q[a]; if (q[a] > hi[a]) hi[a] = q[a]; }
+        return [[1, 0, 0, hi[0]], [0, 1, 0, hi[1]], [0, 0, 1, hi[2]], [-1, 0, 0, -lo[0]], [0, -1, 0, -lo[1]], [0, 0, -1, -lo[2]]];
+      }).flat();
+      for (const m of k) {
+        const P = [], F = [];
+        for (const f of m.F) {
+          let poly = [m.P[f[0]], m.P[f[1]], m.P[f[2]]];
+          for (const q of boxes) { poly = clipPoly(poly, q, 1e-3); if (poly.length < 3) break; }
+          if (poly.length < 3) continue;
+          for (const t of convex) { for (const q of t.planes) { poly = clipPoly(poly, q, t.tol); if (poly.length < 3) break; } if (poly.length < 3) break; }
+          if (poly.length < 3) continue;
+          for (let j = 1; j + 1 < poly.length; j++) {
+            const t = [poly[0], poly[j], poly[j + 1]];
+            const em = Math.max(...[0, 1, 2].map((a) => Math.hypot(t[a][0] - t[(a + 1) % 3][0], t[a][1] - t[(a + 1) % 3][1], t[a][2] - t[(a + 1) % 3][2])));
+            keepInside(t, rest, L, Math.min(12, Math.max(1, Math.ceil(Math.log2(em / L)))), P, F);   // (down to L: only the pieces that cross)
+          }
+        }
+        if (!F.length) continue;
+        this.color = m.color; this.alpha = m.alpha;
+        this.emit(P, F, result);
+      }
+    });
     this.color = oc; this.alpha = oa;
   }
   withS(n, fn) {   // $fn / $fa / $fs given as arguments of a primitive

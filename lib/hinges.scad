@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Elevon hinges: printed TPU flat hinges in slots in the flap section's
 //  hinge face and in the elevon's LE, on the straight hinge axis
@@ -110,20 +112,46 @@ function hs_mass() = hinge_density/1000*sumv([for (i = [0:HS_N - 1])
   - len(hs_holes(i))*HS_NZ*PI*pow(hinge_tpu[3]/2, 2)*hinge_tpu[0]]);
 
 // rib-free zone around every slot (subtracted from the rib slits)
+// (wing side: the forward edge is a wall_stop - lib/planform.scad - widening toward the camber line, so a rib that leaves
+// the zone as the layers go up starts at the skins instead of beside the last web at its full depth; and above the zone's
+// end - the print goes up the span - it runs on inside a hat taper, so the ribs that come back there grow in from the
+// skins at rib_taper_angle)
 module hinge_slot_zones(side)
-  for (i = [0:HS_N - 1]) let(sp = hs_span(i), d = hs_dir(side), b = (hs_nweb(side, i) + 1)*HS_P + slit_w)
-    rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
+  for (i = [0:HS_N - 1]) let(sp = hs_span(i), d = hs_dir(side), b = (hs_nweb(side, i) + 1)*HS_P + slit_w,
+                             se = sp[3] + (thick(30, sp[3])/2 + 2)/tan(rib_taper_angle) + 1)
+    if (side == "wing") {
+      intersection() {
+        rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
+          polygon([[hs_ref(side, sp[0]) + 1, sp[0]], [hs_ref(side, sp[0]) - b - 30, sp[0]],
+                   [hs_ref(side, sp[3]) - b - 30, sp[3]], [hs_ref(side, sp[3]) + 1, sp[3]]]);
+        wall_stop(function(s) hs_ref(side, s) - b, sp[0], sp[3], 0.01, side = 1);
+      }
+      intersection() {
+        rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
+          polygon([[hs_ref(side, sp[3] - 1) + 1, sp[3] - 1], [hs_ref(side, sp[3] - 1) - b - 30, sp[3] - 1],
+                   [hs_ref(side, se) - b - 30, se], [hs_ref(side, se) + 1, se]]);
+        wall_stop(function(s) hs_ref(side, s) - b, sp[3] - 1, se, 0.01, side = 1);
+        hat_taper(sp[3]);
+      }
+    }
+    else rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
       polygon([[hs_ref(side, sp[0]) - d, sp[0]], [hs_ref(side, sp[0]) + d*b, sp[0]],
                [hs_ref(side, sp[3]) + d*b, sp[3]], [hs_ref(side, sp[3]) - d, sp[3]]]);
 
+// span station where slot i starts (its sheared low end runs chordwise at constant s)
+function hs_s0(i) = (hinge_pt(hs_s(i)) - HS_W/2*HS_AX)[2];
 // webs + slot (subtracted from the part)
 module hinge_slot_cuts(side, n = 16)
   for (i = [0:HS_N - 1]) let(sp = hs_span(i), d = hs_dir(side), D = hs_depth(side, i)) {
     // webs from the upper (k = 1) and lower (k = -1) skin to 2 lines short of the slot
+    // (elevon: below the slot's start HS_S0 they run on to a camber bridge on the slot plane, so the slot opens into the webs'
+    // fused lines - stopped short of it there too, they would leave a hollow band its first layer's walls span unsupported)
     for (j = [1:hs_nweb(side, i)], k = [1, -1]) let(
-        ss = [for (m = [0:n]) lerp(sp[0], sp[3], m/n)],
+        s0 = hs_s0(i), br = side != "wing" && s0 > sp[0] && s0 < sp[3],
+        ss = qsort(concat([for (m = [0:n]) let(s = lerp(sp[0], sp[3], m/n)) if (!br || abs(s - s0 + 0.2) > 0.3) s], br ? [s0 - 0.35, s0 - 0.12] : [])),
         rows = [for (s = ss) let(x = hs_ref(side, s) + d*j*HS_P, sk = surf_pt(x, s, k)[1],
-                                 lim = hinge_pt(s)[1] + k*(hs_half(side, x - hinge_x_mm(s)) + 2*line_width + slit_w/2),
+                                 lim = hinge_pt(s)[1] + k*(br && s < s0 - 0.2 ? bridge_h/2
+                                                                         : hs_half(side, x - hinge_x_mm(s)) + 1.6*line_width + slit_w/2),
                                  e = k > 0 ? max(lim, sk - 0.3 - (s - sp[0])*tan(rib_taper_angle))
                                            : min(lim, sk + 0.3 + (s - sp[0])*tan(rib_taper_angle)))
                   [x, sk + k, k > 0 ? min(e, sk - 0.1) : max(e, sk + 0.1), s]])
@@ -133,13 +161,28 @@ module hinge_slot_cuts(side, n = 16)
     // the slot: a rectangle in the hinge frame, open at the hinge face / nose (sheared so its
     // spanwise ends run chordwise: no closed pocket in any print layer); in the elevon plus the
     // fan relief ahead of the axis (the fixed wing-side leaf turned by up to +-HS_TM)
-    let(sc = hs_s(i), R = face_r(sc), r = el_r(sc), F = r + hinge_gap)
+    let(sc = hs_s(i), R = face_r(sc), r = el_r(sc), F = r + hinge_gap) {
       multmatrix(hs_frame(sc)) multmatrix(HS_SH) {
         if (side == "wing") translate([-(R + D), -HS_T/2, -HS_W/2]) cube([D + hinge_gap/2, HS_T, HS_W]);
-        else {
-          translate([-F, -HS_T/2, -HS_W/2]) cube([F + D, HS_T, HS_W]);
-          translate([0, 0, -HS_W/2]) linear_extrude(height = HS_W)
-            polygon([[0, -HS_T/2], [0, HS_T/2], [-F, HS_T/2 + F*tan(HS_TM)], [-F, -HS_T/2 - F*tan(HS_TM)]]);
-        }
+        else translate([-F, -HS_T/2, -HS_W/2]) cube([F + D, HS_T, HS_W]);
       }
+      if (side != "wing") {
+        hs_el_cut(sc, F, D, 0);
+        // where the slot or its fan comes within 2 lines of a skin (an axis near a flat skin, a thin nose) the cut goes
+        // on through it: the sliver of skin left there would be thinner than a line - a separate loop in those layers
+        if (hs_thin(i)) difference() { hs_el_cut(sc, F, D, 2*line_width); hs_fan_room(sp[0] - 1, sp[3] + 1); }
+      }
+    }
   }
+// the least material between the elevon's slot (+ fan) and either skin, from half the nose radius ahead of the axis to the
+// slot's deep end (closer to the nose the fan opens through the nose's front anyway); thin: less than a line
+function hs_gap(i) = let(sc = hs_s(i), D = hs_depth("elevon", i))
+  min([for (k = [0:4], m = [0:8]) let(s = lerp(sc - HS_W/2, sc + HS_W/2, k/4), dx = lerp(-el_r(s)/2, D, m/8),
+                                     x = hinge_x_mm(s) + dx, yp = hinge_pt(s)[1], h = hs_half("elevon", dx))
+         min(surf_pt(x, s, 1)[1] - (yp + h), (yp - h) - surf_pt(x, s, -1)[1])]);
+function hs_thin(i) = hs_gap(i) < line_width;
+// the elevon's fan relief (grown by g across the slot plane)
+module hs_el_cut(sc, F, D, g) multmatrix(hs_frame(sc)) multmatrix(HS_SH) translate([0, 0, -HS_W/2]) linear_extrude(height = HS_W)
+  polygon([[D, -HS_T/2 - g], [D, HS_T/2 + g], [0, HS_T/2 + g], [-F, HS_T/2 + g + F*tan(HS_TM)], [-F, -HS_T/2 - g - F*tan(HS_TM)], [0, -HS_T/2 - g]]);
+module hs_fan_room(sa, sb) let(n = max(2, ceil((sb - sa)/3)))
+  loft([for (i = [0:n]) let(s = lerp(sa, sb, i/n)) ring3d(el_eroded_ring(s, 2*line_width), s)]);

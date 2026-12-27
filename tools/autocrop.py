@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Crop a render to its content: remove the uniform background border (the colour of the corner pixel),
 keep a margin. usage: python tools/autocrop.py image.png [--margin 30]"""
 import argparse

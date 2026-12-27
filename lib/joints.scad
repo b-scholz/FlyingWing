@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Flush sleeve joints between vase parts (airfoil erosion, C sleeve, inset neck)
 // =====================================================================

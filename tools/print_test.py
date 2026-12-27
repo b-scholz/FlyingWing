@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Print test for the vase parts (generic, for every design): plan the test prints, then evaluate the measurements.
 
 The test parts and their parameters are printtest/printtest.scad (geometry: lib/printtest.scad); no aircraft
@@ -9,7 +11,8 @@ design is involved. The results are the slicer settings and the parameters every
   plan      writes <dir>/README.md (the procedure: slicer baseline, the temperature tower's band table with the
             G-code to insert, the coupon matrix, how to measure) and <dir>/measurements.csv (one row per test
             piece, to fill in). Path lengths per layer are taken from the STLs (lib/printtest.scad parts).
-  evaluate  reads the filled measurements.csv and writes <dir>/results.md: the temperature, flow, extrusion width
+  evaluate  reads the filled measurements.csv (and beam.csv, the bending-shear test: tools/material.py) and writes
+            <dir>/results.md and, from beam.csv, <dir>/material.json (E, G, st_z, tau of the FEM): the temperature, flow, extrusion width
             and layer height to print with, and the design parameters that follow (line_width, bridge_h,
             rho_wing, spar_clearance, slit_w, the overhang limit).
 
@@ -27,27 +30,30 @@ usage: tools/print_test.py export   [--scad printtest/printtest.scad] [--dir pri
 (make printtest / make printtest-eval)
 """
 import argparse, csv, json, math, os, re, subprocess, sys, tempfile
+from fwrun import run          # subprocess.run that reports failed commands
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_parts as C                                    # STL loading and slicing
+import material as MT                                      # the bending-shear test
 
 RHO_PLA = 1.24          # g/cm3, unfoamed (LW-PLA unfoamed ~1.2; set --rho if your datasheet differs)
 FIELDS = ["id", "piece", "temp_C", "flow", "line_width", "layer_h", "mass_g", "skin_mm", "rib_fused", "crush_g", "crack",
           "surface", "fit", "slicer_kept", "overhang_ok", "notes"]
+BEAM_FIELDS = ["id", "L", "t", "tube_g", "bar_g", "F_g", "drop_l0", "drop_r0", "drop_l", "drop_r", "break_g", "break_at", "notes"]
 
 
 ROOT = os.path.dirname(HERE)
 SCAD = os.path.join(ROOT, "printtest", "printtest.scad")
 NAMES = ["pt_temps", "pt_band_h", "pt_coupon_h", "pt_lws", "pt_clearances", "pt_slits", "pt_angles", "line_width", "slit_w",
-         "bridge_h", "clearance", "rods", "section_rods", "parts"]
+         "bridge_h", "clearance", "rods", "section_rods", "parts", "beam_d", "beam_l", "beam_glue", "beam_arm", "bar_t"]
 
 
 def params(scad):
     """the pt_* parameters of the print test (its PTJSON echo)"""
     with tempfile.TemporaryDirectory() as t:
         echo = os.path.join(t, "p.echo")
-        subprocess.run(["openscad", "-o", echo, "-D", 'part="none"', os.path.abspath(scad)], capture_output=True)
+        run(["openscad", "-o", echo, "-D", 'part="none"', os.path.abspath(scad)], capture_output=True)
         m = re.search(r"PTJSON (\[.*\])\"", open(echo).read()) if os.path.exists(echo) else None
     if not m:
         sys.exit(f"could not read the print-test parameters of {scad}")
@@ -85,9 +91,16 @@ def export(a):
     jobs = [(p, stl(a.dir, p), []) for p in P["parts"] if p != "test_coupon"]
     jobs += [("test_coupon", stl(a.dir, f"test_coupon_lw{lwtag(w)}"), ["-D", f"pt_line_width={w}", "-D", f"pt_bridge={2*w}"])
              for w in P["pt_lws"]]
+    efs = [tempfile.TemporaryFile() for _ in jobs]
     procs = [subprocess.Popen(["openscad", "--backend=Manifold", "-q", "-o", out, "-D", f'part="{p}"', *extra, a.scad],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for p, out, extra in jobs]
-    if any(pr.wait() for pr in procs):
+                              stdout=subprocess.DEVNULL, stderr=ef) for (p, out, extra), ef in zip(jobs, efs)]
+    errs = []
+    for pr, ef, (p, out, extra) in zip(procs, efs, jobs):                 # (stderr to files: no pipe can fill up)
+        pr.wait(); ef.seek(0); errs.append((p, ef.read(), pr.returncode)); ef.close()
+    for p, err, rc in errs:
+        if rc:
+            print(f"[fwrun] STL export of {p} failed (exit {rc}):\n" + err.decode("utf-8", "replace")[-3000:], file=sys.stderr)
+    if any(rc for _, _, rc in errs):
         sys.exit("STL export failed")
     for p, out, extra in jobs:
         print(f"-> {out}")
@@ -122,6 +135,15 @@ def plan(a):
             wr = csv.DictWriter(f, FIELDS); wr.writeheader()
             for r in rows:
                 wr.writerow(r)
+    # bending-shear test: two tubes of each length (one of each pair to break at the centre / on the arm)
+    out = os.path.join(d, "beam.csv")
+    if not os.path.exists(out) or a.force:
+        with open(out, "w", newline="") as f:
+            wr = csv.DictWriter(f, BEAM_FIELDS); wr.writeheader()
+            for Lb in P["beam_l"]:
+                for n in "ab":
+                    wr.writerow(dict(id=f"B{Lb:g}{n}", L=f"{Lb:g}", t=lw, F_g=300 if Lb == min(P["beam_l"]) else 150,
+                                     break_at="arm" if Lb == min(P["beam_l"]) else "centre"))
     # band table
     bt = []
     for k, T in enumerate(P["pt_temps"]):
@@ -184,7 +206,11 @@ def plan(a):
          "force, no play), `loose` (play).",
          "* `test_slits`: `slicer_kept` y / n (does the slit show in the slicer preview?) and `rib_fused` y / n per width.",
          "* `test_overhang`: `overhang_ok` y / n per band (n: the leaning wall sags, curls or leaves gaps).", "",
-         "## 4 Evaluate", "", "Fill in `measurements.csv` (leave the rows of pieces you did not print empty) and run `make printtest-eval` "
+         "## 4 Bending-shear test (FEM constants)", "",
+         f"Print two each of {', '.join(f'`test_beam_l{x:g}`' for x in P['beam_l'])} at the chosen settings (vase, brim 5 mm) and, in PLA, a `rig_root` and a "
+         "`rig_bar` per tube (normal print, 4 walls, 40 % infill). Set-up, loads and readings: "
+         "[docs/print-test.md](../docs/print-test.md#5--bending-shear-test-constants-for-the-fem); enter them in `beam.csv`.", "",
+         "## 5 Evaluate", "", "Fill in `measurements.csv` (leave the rows of pieces you did not print empty) and run `make printtest-eval` "
          f"(or `tools/print_test.py evaluate --dir {d}`): `results.md` gives the settings and the parameters to set in every design.", ""]
     open(os.path.join(d, "README.md"), "w").write("\n".join(L))
     print(f"print test -> {d}/README.md, measurements.csv")
@@ -196,6 +222,31 @@ def num(x):
         return float(x)
     except (TypeError, ValueError):
         return None
+
+
+def beam(d, P):
+    """the bending-shear test (beam.csv) -> report lines; writes material.json when it gives constants"""
+    f = os.path.join(d, "beam.csv")
+    if not os.path.exists(f) or "beam_d" not in P:
+        return []
+    rows = []
+    for r in csv.DictReader(open(f)):
+        q = {k: num(r.get(k)) for k in BEAM_FIELDS if k not in ("id", "break_at", "notes")}
+        q["break_at"] = (r.get("break_at") or "centre").strip().lower()
+        if q["L"] and q["t"] and (q["break_g"] or q["drop_l0"] is not None or q["drop_l"] is not None):
+            rows.append(q)
+    if not rows:
+        return []
+    m = MT.evaluate(rows, dict(d=P["beam_d"], e=P["bar_t"]/2, arm=P["beam_arm"]))
+    got = {k: round(m[k], 2) for k in MT.KEYS if k in m}
+    name = dict(E="E, across the layers", G="G, in the skin", st_z="tension across the layers", tau="shear")
+    L = ["## 6 Bending-shear test (constants of the FEM)", "", "| constant | MPa |", "|---|---:|"] + \
+        [f"| {name[k]} (`{k}`) | {v:g} |" for k, v in got.items()] + [""] + [f"* {n}" for n in m["notes"]]
+    if got:
+        json.dump(dict(lwpla=got, source="bending-shear test (docs/print-test.md, step 5)", tubes=len(rows)),
+                  open(os.path.join(d, "material.json"), "w"), indent=1)
+        L += ["", "Written to `material.json`: `make fem DESIGN=...` uses them from now on (delete the file for the book values)."]
+    return L + [""]
 
 
 def evaluate(a):
@@ -302,6 +353,7 @@ def evaluate(a):
             rec["overhang"] = max(okg)
             out += ["## 5 Overhang", "", f"The wall prints cleanly up to **{max(okg):g}°** from vertical "
                     "(the library keeps its overhangs at ≤ 42–45°: rib tapers `rib_taper_angle`, tip caps, winglet bend halves).", ""]
+    out += beam(d, P)
     # ---- summary
     out += ["## Settings and design parameters", ""]
     s = []

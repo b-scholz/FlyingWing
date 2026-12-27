@@ -13,11 +13,14 @@ N=$(sed -n 's/^wing_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' "$SCAD" 
 ER=$(sed -n 's/^elevon_root[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' "$SCAD" designs/default.scad | head -n 1)
 SP=$(sed -n 's/^servo_place[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' "$SCAD" designs/default.scad | head -n 1)
 if [ "$N" = 2 ]; then WING="root outer elevon"; [ "$ER" = true ] && WING="$WING elevon_tip"; else WING="root mid flap elevon elevon_tip tip"; fi
-if [ "$SP" = fuselage ]; then SERVO="servo_mount"; else SERVO="servo_box servo_cover servo_horn"; fi
+FD=$(sed -n 's/^fservo_drive[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' "$SCAD" designs/default.scad | head -n 1)
+if [ "$SP" = fuselage ]; then SERVO="servo_tray"; [ "$FD" = pushrod ] && SERVO="servo_mount"; [ "$FD" = coaxial ] && SERVO="$SERVO servo_coupler"; else SERVO="servo_box servo_cover servo_horn"; fi
 WL=$(sed -n 's/^winglet[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' "$SCAD" designs/default.scad | head -n 1)
 [ "$WL" = true ] && WING="$WING winglet_root winglet"
 
-for p in $WING $SERVO; do
+RF=$(sed -n 's/^root_flange[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' "$SCAD" designs/default.scad | head -n 1)
+JC=joiner_collar; [ "$RF" = 0 ] && JC=
+for p in $WING $SERVO $JC; do
   for s in left right; do
     echo "-> $OUT/${p}_${s}.stl"
     openscad --backend=Manifold -q -o "$OUT/${p}_${s}.stl" -D "part=\"$p\"" -D "side=\"$s\"" $EXTRA "$SCAD"

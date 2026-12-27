@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Aeroelastics and hinge placement of a design: flutter, divergence, control effectiveness / reversal, and the
 elevon (flaperon) hinge stations from the FEM and the VLM.
 
@@ -35,6 +37,7 @@ usage: .venv/bin/python tools/aeroelastic.py designs/wing1m_winglet3.scad [--out
        [--vd 25 --nlim 5 --servo-torque 0.2 --servo-deg 3 --margin 1.2] [--apply] [--quick]
 """
 import argparse, json, math, os, re, shutil, subprocess, sys, types
+from fwrun import run          # subprocess.run that reports failed commands
 import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.special import hankel2
@@ -67,7 +70,7 @@ AEK = ["EL_S0", "EL_S1", "cap", "EL_SM", "EL_TWO", "EL_PIN", "PIN_Z", "HS_W", "H
 def engine(scad, echo):
     js = os.environ.get("FW_ENGINE", "js") == "js" and shutil.which("node")
     cmd = ["node", os.path.join(ROOT, "web", "cli.mjs"), scad, "-o", echo] if js else ["openscad", "-o", echo, scad]
-    subprocess.run(cmd, capture_output=True, cwd=ROOT)
+    run(cmd, capture_output=True, cwd=ROOT)
     return open(echo).read() if os.path.exists(echo) else ""
 
 
@@ -92,7 +95,7 @@ def verify(design, surf_stations):
     extra = "".join(f"{k} = [{', '.join(f'{x:.4f}' for x in v)}];\n" for k, v in surf_stations.items())
     open(scad, "w").write(f"include <{os.path.join(ROOT, design)}>\npart = \"none\";\n{extra}")
     txt = engine(scad, echo)
-    bad = [l for l in txt.splitlines() if re.search(r"TOO TALL|DOES NOT FIT|TOO THIN|TOO SMALL|UNSTABLE|\bFAIL|HIT BY|TOUCHES", l)]
+    bad = [l for l in txt.splitlines() if re.search(r"TOO [A-Z]+|DOES NOT FIT|TOUCHES|OVERLAPS|UNSTABLE|\bFAIL|HIT BY", l)]
     hl = [l for l in txt.splitlines() if "flat hinges in" in l]
     return bad, (hl[0] if hl else ""), txt
 
@@ -919,7 +922,7 @@ def main():
     D = F.Design(a.design, a); sc = D.sc
     env = F.envelope(D, a)
     print(f"{name}: V_S {env['vs1']:.1f}, V_A {env['va']:.1f}, V_D {env['vd']:.1f} m/s", flush=True)
-    m = VW.Model(a.design, 12, 40)
+    m = VW.Model(a.design, 12, 40, loaded=False)          # as built: the elastic deformation is computed here
     AE = export_ae(a.design)
     surfs = [Surface(D, AE, "el", a)] + ([Surface(D, AE, "fp", a)] if sc.get("flaperon") else [])
     rods = rods_of(D)
