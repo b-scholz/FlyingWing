@@ -4,7 +4,7 @@
 """Checks of the exported parts (the STLs as they go to the slicer), with a diagram.
 
 geometry   every STL: not empty, closed and consistently oriented (each edge in exactly two triangles,
-           once in each direction), positive volume, lying on the bed (z min = 0), print height and
+           once in each direction; pairs of the same triangle facing both ways cancel), positive volume, lying on the bed (z min = 0), print height and
            footprint within the bed (straight or turned 45 deg); plus every fit / print check of the
            design report (TOO TALL, DOES NOT FIT, TOO THIN, TOO SMALL, UNSTABLE, FAIL; OUTSIDE = warning)
 vase       every vase-mode part: sliced every --step mm over its print height; each layer, shrunk by half
@@ -19,6 +19,7 @@ vase       every vase-mode part: sliced every --step mm over its print height; e
                                starts across the section), or at one end <= 4 line widths (a short cantilever: a
                                staggered web leaving the skin); the fuselage's root-face caps (beyond |Y| = bw: cut
                                off) are not checked
+               (enclosed voids smaller than one line both ways are ignored: no line goes round them)
              unsupported island  a piece of the layer that touches nothing of the layer below (starts in the air)
 
 usage: python tools/check_parts.py [geometry] [vase] [--stl stl] [--design designs/wing1860_fin_motor.scad]
@@ -78,6 +79,25 @@ def design_params(design):
 
 
 # ---------------------------------------------------------------- geometry
+def cancel_pairs(F):
+    """The faces without pairs of the same triangle facing both ways (a flap without volume the exporter leaves
+    where two surfaces touch along a sliver): such a pair bounds nothing, slicers drop it too."""
+    k = np.argmin(F, axis=1)[:, None]
+    R = np.take_along_axis(F, (k + np.arange(3)) % 3, axis=1)          # rotated: smallest vertex first, orientation kept
+    fwd = R[:, 1] < R[:, 2]
+    U, inv = np.unique(np.sort(F, axis=1), axis=0, return_inverse=True)
+    inv = inv.ravel()
+    nf, nb = np.bincount(inv[fwd], minlength=len(U)), np.bincount(inv[~fwd], minlength=len(U))
+    if not np.minimum(nf, nb).any():
+        return F
+    keep = np.ones(len(F), bool)
+    for t in np.nonzero(np.minimum(nf, nb))[0]:
+        a, b = np.nonzero((inv == t) & fwd)[0], np.nonzero((inv == t) & ~fwd)[0]
+        n = min(len(a), len(b))
+        keep[a[:n]] = keep[b[:n]] = False
+    return F[keep]
+
+
 def geometry(name, path, bed):
     if not os.path.exists(path):
         return dict(name=name, ok=False, msg="missing")
@@ -87,7 +107,7 @@ def geometry(name, path, bed):
     # exact vertex identity (the exporter writes shared vertices bit-identical; rounding would merge the
     # sub-micron edges a mesh legitimately has and report them as open)
     V, idx = np.unique(T.reshape(-1, 3), axis=0, return_inverse=True)
-    F = idx.reshape(-1, 3)
+    F = cancel_pairs(idx.reshape(-1, 3))
     E = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
     _, cu = np.unique(np.sort(E, axis=1), axis=0, return_counts=True)
     _, cd = np.unique(E, axis=0, return_counts=True)
@@ -183,14 +203,39 @@ BRIDGE_MAX = 9.0          # mm: an unsupported stretch of line anchored at both 
                           # (e.g. a slit wall that steps sideways: its fused double line spans the hollow wall)
 
 
+def without_specks(g, lw):
+    """g without enclosed voids smaller than one line both ways (what a staggered slit leaves between two layers): no line
+    can go round inside them, and the spiral prints the outline only"""
+    from shapely.geometry import Polygon
+    small = lambda r: max(r.bounds[2] - r.bounds[0], r.bounds[3] - r.bounds[1]) < lw
+    P = [q for q in getattr(g, "geoms", [g]) if hasattr(q, "exterior")]
+    if not any(small(r) for q in P for r in q.interiors):
+        return g
+    from shapely.ops import unary_union
+    return unary_union([Polygon(q.exterior, [r for r in q.interiors if not small(r)]) for q in P])
+
+
 def support(g, gp, lw, step, deg=None, amin=None, bmax=None):
+    """support_raw; an overhang is confirmed on outlines snapped to 0.1 um (the polygon difference of nearly coincident
+    outlines can fail and return the whole layer as unsupported)"""
+    if g is None or gp is None:
+        return 0.0, 0, [], None
+    g, gp = without_specks(g, lw), without_specks(gp, lw)
+    r = support_raw(g, gp, lw, step, deg, amin, bmax)
+    if r[0] > 0:
+        from shapely import set_precision
+        q = support_raw(set_precision(g, 1e-4), set_precision(gp, 1e-4), lw, step, deg, amin, bmax)
+        if q[0] < r[0]:
+            r = q
+    return r
+
+
+def support_raw(g, gp, lw, step, deg=None, amin=None, bmax=None):
     """how the layer g stands on the layer gp below: (overhang area mm2 - unsupported line that is not a short
     bridge -, unsupported islands, bridges [span mm], the overhanging region for the diagram)"""
     deg = OVERHANG_DEG if deg is None else deg
     amin = (2*lw if OVERHANG_AREA is None else OVERHANG_AREA) if amin is None else amin
     bmax = BRIDGE_MAX if bmax is None else bmax
-    if g is None or gp is None:
-        return 0.0, 0, [], None
     from shapely.ops import unary_union
     b, bp = band(g, lw), band(gp, lw)
     allow = step*np.tan(np.radians(deg)) + lw/2      # (a line resting on half the line below holds)
