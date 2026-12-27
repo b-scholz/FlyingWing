@@ -94,7 +94,7 @@ airfoils = [{afs}];
 sweep = {sweep}; washout = {washout}; prandtl_twist_k = [{k1}, {k2}, {k3}];
 {load}
 {plan}
-cases = [for (sm = {sms}, c = {cls}) let(cg = NP_EFF - sm/100*MAC, t = ll_trim(c, cg)) [ld_trim(c, cg), sm, c, t[1]*180/PI, ll_e_trim(c, cg), cg]];
+cases = [for (sm = {sms}, c = {cls}) let(cg = NP_EFF - sm/100*MAC, cl = cg - np_shift, t = ll_trim(c, cl)) [ld_trim(c, cl), sm, c, t[1]*180/PI, ll_e_trim(c, cl), cg]];   // (trim about the lifting line's own NP)
 ok = [for (q = cases) let(xb = (q[5]*AUW - MX)/battery_mass) if (abs(q[3]) <= 4 && xb >= {xb0} && xb <= {xb1}) q];
 best = len(ok) == 0 ? [0, 0, 0, 0, 0, NP_EFF] : let(m = max([for (q = ok) q[0]])) [for (q = ok) if (q[0] == m) q][0];
 kdh = -(2*LL_A2*PI/180/(ST_S*ST_B))*ll_int(function(q) q[0] >= bw ? q[2]*q[0] : 0);

@@ -285,16 +285,18 @@ servo_bulge_fair = [4, 6];  // (bulge) fairing length fore / aft of the pod per 
 // profiles blend by monotone cubics. Every section is cut at the motor firewall plane X = root TE:
 // the long centre sections end in a blunt base (motor mount), the outer ones in their sharp TE.
 body_sections = [
-  [0,  naca5("24112"), 480, -170],
-  [25, naca5("24112"), 430, -135],
-  [50, naca5("24111"), 300,  -70]];
+  [0,  naca5("24112"), 515, -205],     // nose long enough for the battery to balance the motor at 10 % static margin;
+  [25, naca5("24112"), 458, -163],     // body_nose is 220 mm tall (fits a 220 mm printer)
+  [50, naca5("24111"), 314,  -84]];
+nose_ext      = 0;      // the nose this much longer (mm): the centre sections' LE, the hatch front and the camera move forward,
+                        // so the battery can sit further forward (a tail-heavy design); body_nose's print height grows as much
 body_nose_slope = 1.4;  // planform LE slope dX/dY at the nose (>= 1: body_nose prints upright, nose up)
 body_root_slope = 1.0;  // planform LE slope where the fuselage meets the wing root LE (>= 1)
 body_lw       = 0.6;    // fuselage extrusion width
 body_split    = 15;     // X of the joint body_nose | body_tail (ahead of the main spar channel)
 body_wall     = 6;      // constant fuselage wall (ribbed) between the outer skin and the electronics cavity: the
                         // cavity is every section eroded by it (top, floor, sides), open at the base for the motor mount
-hatch_x       = [-150, 135];  // access hatch: slot through the top wall from here (narrowed to the cavity at the
+hatch_x       = [-185, 135];  // access hatch: slot through the top wall from here (narrowed to the cavity at the
                         // nose) back to X 135 (ahead of the fuselage base): battery bay, joiner, flight computer, Rx
 hatch_split   = -8;     // seam between the two flush hatches (hatch_nose | hatch_tail; one would be taller than the bed)
 hatch_w       = 38;     // slot width: the 3S 2200 (34 mm) goes in flat and slides aft under the closed top
@@ -327,7 +329,7 @@ payload       = [0, 0]; // payload [g, X of its centre] in the drop bay (in the 
 payload_size  = [205, 66];  // its length (along X) and diameter: a 500 ml PET bottle
 cam_mount     = false;  // FPV camera mount on hatch_nose (lib/cammount.scad): two printed halves holding the camera by its side screws
 cam_size      = [19, 20];   // camera case width (= height) and depth: 19 = micro, 14 = nano
-cam_x         = -100;   // X of the case front
+cam_x         = -135;   // X of the case front
 cam_tilt      = 20;     // drawn uptilt (deg); the camera pivots on its side screws
 cam_hole      = [9, 2.2];   // side screws: behind the case front, hole diameter (M2)
 cam_clear     = 0.3;    // case to cheek, per side
@@ -452,7 +454,7 @@ tail_ballast  = [0, 0]; // ballast [g, X mm] where the battery cannot reach the 
 extra_items   = [];     // further equipment [[g, X], ...] on the centre line (video gear, GPS, a payload release servo ...)
 battery_pos   = "auto";  // [auto, target, front, aft] or an X (mm): battery centre as built ("auto": as near the zero-trim
                         // position as the bay allows; "target": as near the target_sm position)
-np_shift      = 0;      // (mm) the target CG (target_sm, CG mark, battery) is placed from the lifting-line neutral point
+np_shift      = 10.4;   // (mm) the target CG (target_sm, CG mark, battery) is placed from the lifting-line neutral point
                         // moved this far aft: set it to the VLM neutral point minus the lifting line's (tools/vlm_wing.py)
 np_flex       = 0;      // (mm) and further by the flexible wing's NP shift at the cruise speed (tools/loaded_shape.py
                         // --apply): the static margin is then that of the loaded wing

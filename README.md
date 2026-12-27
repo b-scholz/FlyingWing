@@ -201,7 +201,7 @@ flowchart LR
     F --> G["7 Balance and fly"]
 ```
 
-1. **Design.** *New design…* asks for size, mission (sport, FPV, payload drop), motor or glider, fin or winglets, control surfaces and printer. Then adjust any parameter; the figures and checks follow.
+1. **Design.** *New design…* asks for size, mission (sport, FPV, payload drop), motor or glider, fin or winglets, control surfaces and printer. It lengthens the nose where the battery needs a longer arm to balance the design. Then adjust any parameter; the figures and checks follow.
 2. **Optimise.** Improve airfoils, sweep, twist and span loading: roughly in the *Optimise* tab, more accurately with `optimize-vlm` on the server.
 3. **Analyse.** Run `report` on the server and read the summary. Change the design until strength, flutter speed and stability are satisfactory.
 4. **Print test.** Print the [test pieces](#print-test-temperature-flow-line-width-layer-height) once per filament and printer. They give the temperature, flow and line width, and the stiffness and strength for the FEM. Enter the values and repeat step 3.
@@ -229,7 +229,7 @@ Mass is ready to fly; glide ratio is the lifting-line estimate of the design rep
 | [`wing1000_fin_winglet`](designs/wing1000_fin_winglet.scad) | 1.00 m | 287 g | 13 | glider with winglets and a centre fin |
 | [`wing1000_fin_winglet_rod3`](designs/wing1000_fin_winglet_rod3.scad) | 1.00 m | 284 g | 13 | the same with 3 mm solid rods for both spars |
 | [`wing1000_fin_winglet_motor_fpv`](designs/wing1000_fin_winglet_motor_fpv.scad) | 1.00 m | 434 g | 13 | motor, FPV camera, long-endurance Li-ion battery, winglets and a centre fin |
-| [`wing1860_fin_motor`](designs/wing1860_fin_motor.scad) | 1.86 m | 1018 g | 19 | motor, lifting fuselage; the default design and the parameter base of all others |
+| [`wing1860_fin_motor`](designs/wing1860_fin_motor.scad) | 1.86 m | 1030 g | 19 | motor, lifting fuselage; the default design and the parameter base of all others |
 | [`wing1860_fin_motor_opt`](designs/wing1860_fin_motor_opt.scad) | 1.86 m | 1035 g | 19 | the same with a wing optimised in the vortex lattice (designed airfoils) |
 | [`wing2200_winglet_motor_sar`](designs/wing2200_winglet_motor_sar.scad) | 2.20 m | 2139 g | 20 | motor, winglets; search and rescue: drops a 500 ml water bottle |
 | [`wing2500_winglet_motor_flaperon`](designs/wing2500_winglet_motor_flaperon.scad) | 2.50 m | 1561 g | 22 | motor, winglets, flaperons and elevons |
@@ -277,7 +277,7 @@ Everything a design produces goes to `output/<design>/`: `stl/` (all printable p
 | `make printtest-page` | the print-test web page: `web/dist/printtest.html` (instructions, STL downloads, bending-shear calculator) |
 | `make printtest` / `make printtest-eval` | print-test pieces and procedure → `printtest/`; evaluation of the measurements → `printtest/results.md` |
 | `make html` / `make pdf` | only the HTML / the PDF version of the report (needs pandoc; the PDF also Chrome or Chromium) |
-| `make web-test`, `make server-e2e`, `make report-e2e`, `make printtest-e2e` | the browser engine against finished desktop STLs and reports; the designer, its report and the print-test page in headless Chrome |
+| `make web-test`, `make server-e2e`, `make report-e2e`, `make wizard-e2e`, `make printtest-e2e` | the browser engine against finished desktop STLs and reports; the designer, its report, its wizard with the optimiser and the print-test page in headless Chrome |
 | `make renders` | OpenSCAD renders: assembly, exploded view, exploded flap section (≈ 2.5 min each, parallel with `-j`) |
 | `make check` | geometry and vase-mode checks of the STLs; fails if a part fails |
 | `make check-geometry` | every STL closed, consistently oriented, on the bed and within the build volume; the fit checks of `report.txt` |

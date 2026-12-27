@@ -120,12 +120,22 @@ const ADAPT = {
     const S = nums(B.span)[0]/2 - nums(B.body_width)[0]/2;
     const L = Math.floor(S/4);
     Object.assign(ov, { wing_sections: "4", mid_count: "1", root_len: String(L), mid_len: String(L), flap_len: String(L), flaperon_sections: "0" });
-    const fs = same.find((f) => f.servo === "fuselage");
+    // (not the "horn" drive: it turns an elevon from the root face)
+    const fs = same.find((f) => f.servo === "fuselage" && unq(f.values.fservo_drive) !== "horn");
     if (fs) for (const [n, v] of Object.entries(fs.values))
       if (/^(fservo_|pushrod_|torque_|servo_slot$)/.test(n) && B[n] !== v) ov[n] = v;
     return `flaperon: 4 sections of ${L} mm per wing (root | mid | flap | tip)` + (fs ? `, fuselage servo drive as ${fs.path.replace(/^designs\/|\.scad$/g, "")}` : "");
   },
 };
+
+// the VLM neutral point's distance aft of the lifting line's (np_shift, tools/vlm_wing.py) of each base design without and
+// with winglets (they move it aft): a design switched from one to the other needs the other value, or its CG target is wrong
+const NP_SHIFT = {
+  wing1000_fin_motor: [7.8, 13.2], wing1000_fin_motor_bodyservo: [7.7, 11.4], wing1000_fin: [7.7, 11.4],
+  wing1000_fin_winglet: [7.7, 11.2], wing1000_fin_winglet_rod3: [7.7, 11.4], wing1000_fin_winglet_motor_fpv: [5.1, 7.9],
+  wing1860_fin_motor: [10.4, 15.0], wing2200_winglet_motor_sar: [10.8, 25.0], wing2500_winglet_motor_flaperon: [11.7, 26.2],
+};
+const short = (p) => p.replace(/^designs\/|\.scad$/g, "");
 
 // base design + overrides for a configuration {span, motor, stab, control, bed}
 export function resolveConfig(feats, c) {
@@ -165,8 +175,70 @@ export function resolveConfig(feats, c) {
       notes.push(`${FLAG_PARAM[k]}: no design of this size has it - default values of wing1860_fin_motor, check them`);
     }
   }
+  // a "horn" drive (from the base or a donor) cannot turn flaperons: the fuselage drive of the nearest flaperon design
+  if (want.flap && unq(ov.fservo_drive ?? base.values.fservo_drive) === "horn" && (dn = nearest(feats, "flap", true, c.span, cost))) {
+    for (const n of ["fservo_drive", "pushrod_d", "servo_slot"]) if (dn.values[n] !== undefined) ov[n] = dn.values[n];
+    notes.push(`flaperon: fuselage servo drive as ${short(dn.path)}, check the fit`);
+  }
+  const nps = NP_SHIFT[short(base.path)];
+  if (want.winglet !== base.winglet) {
+    if (nps) { ov.np_shift = String(nps[+want.winglet]); notes.push(`np_shift: ${ov.np_shift} mm, the neutral point of this wing ${want.winglet ? "with" : "without"} winglets (VLM)`); }
+    else notes.push("np_shift: the neutral point moves with the winglets - check it with the VLM (make vlm)");
+  }
+  // (a payload design's margin covers the CG with and without its payload: without a bay the usual 10 %)
+  if (base.drop && !want.drop && nums(base.values.target_sm)[0] > 10) ov.target_sm = "10";
   if (c.bed && c.bed !== base.values.bed) ov.bed = c.bed;
   return { base: base.path, overrides: ov, notes, exact: cost(base) === 0 };
+}
+
+// ---------------------------------------------------------------- balance
+// The values the balance needs from an evaluation of the design.
+export const BALANCE_VALUES = ["X_BATT_TGT", "CG_TGT", "battery_size", "BAY", "X_NOSE", "body_split", "bed", "target_sm", "SM_BUILT", "battery_mass", "nose_ext"];
+// batteries for a glider (typical LiPo packs: they feed the receiver and servos and balance the design): [name, g, cells, [length, width, height] mm]
+const PACKS = [["3S 2200", 185, 3, [107, 34, 24]], ["3S 1800", 150, 3, [105, 34, 19]], ["2S 2200", 125, 2, [106, 34, 16]], ["2S 1800", 100, 2, [100, 34, 14]],
+  ["2S 1300", 80, 2, [73, 34, 15]], ["2S 850", 50, 2, [58, 30, 14]], ["2S 450", 28, 2, [57, 17, 14]], ["2S 300", 19, 2, [54, 17, 12]]];
+// the pack, lighter than the present battery and through the same hatch, that leaves a nose-heavy design closest to its target
+// CG (null: none is better). The position it needs follows from the moment, its bay from its length; the nose can grow by room.
+function pickPack(v, room) {
+  const m0 = v.battery_mass, [L0, W0, H0] = v.battery_size;
+  const off = (m, L) => {                                  // mm the CG misses its target, times the AUW
+    const x = v.CG_TGT + (v.X_BATT_TGT - v.CG_TGT) * m0 / m, d = (L0 - L) / 2;
+    return m * Math.max(0, x - (v.BAY[1] + d), v.BAY[0] - d - room - x);
+  };
+  let best = null, o = off(m0, L0) - 1;
+  for (const p of PACKS.filter(([, m, , [, w, h]]) => m < m0 - 1 && w <= W0 && h <= H0)) {
+    const q = off(p[1], p[3][0]);
+    if (q < o - 1) { best = p; o = q; }
+  }
+  return best;
+}
+// The battery into its bay at the target static margin: evaluate, and where the battery must sit ahead of the bay lengthen
+// the nose (nose_ext, up to the printer's height), where a glider is nose-heavy take a smaller battery (PACKS).
+// evaluate(base, overrides, front: ahead of the queue) -> {fails, values}; returns {overrides, fails, notes}
+export async function balance(r, motor, evaluate, front = false) {
+  const ov = { ...r.overrides }, notes = [];
+  let e = await evaluate(r.base, ov, front), v = e.values, ext = 0, bat = null;
+  const ahead = (q) => Math.max(q.BAY[0] - q.X_BATT_TGT, q.BAY[0] - q.BAY[1]), behind = (q) => q.X_BATT_TGT - q.BAY[1];
+  const good = (q) => q && Array.isArray(q.BAY) && [q.X_BATT_TGT, ...q.BAY].every(Number.isFinite);
+  for (let k = 0; k < 5 && good(v); k++) {
+    const room = Math.floor((v.bed[2] - (v.body_split - v.X_NOSE)) / 5) * 5;
+    if (ahead(v) > 0.5 && room >= 5) {
+      ext = v.nose_ext + Math.min(room, Math.ceil((ahead(v) + 3) / 5) * 5);
+      ov.nose_ext = String(ext);
+    } else if (!motor && !bat && behind(v) > 0.5) {
+      bat = pickPack(v, room);
+      if (!bat) break;
+      Object.assign(ov, { battery_mass: String(bat[1]), battery_cells: String(bat[2]), battery_len: String(bat[3][0]), battery_size: vecs(bat[3]) });
+    } else break;
+    e = await evaluate(r.base, ov, true); v = e.values;
+  }
+  if (ext) notes.push(`nose_ext: the nose ${ext} mm longer, so the battery can balance the design`);
+  if (bat) notes.push(`battery: ${bat[0]}, ${bat[1]} g (without the motor the larger one makes the design nose-heavy)`);
+  if (good(v)) {
+    if (ahead(v) > 0.5) notes.push(`balance: ${v.target_sm} % static margin needs the battery ${ahead(v).toFixed(0)} mm further forward than the longest printable nose allows (as built ${v.SM_BUILT.toFixed(1)} %): use a heavier battery, or move equipment forward`);
+    else if (behind(v) > 0.5) notes.push(`balance: nose-heavy, as built ${v.SM_BUILT.toFixed(1)} % static margin (target ${v.target_sm} %): use a lighter battery, or move equipment aft`);
+  }
+  return { overrides: ov, fails: e.fails, notes };
 }
 
 // ---------------------------------------------------------------- dialog
@@ -184,7 +256,7 @@ export function combos(feats, span) {
 const KEYS = ["span", "mission", "motor", "stab", "control"];
 const ckey = (c, bed) => `${c.span}|${c.mission}|${c.motor}|${c.stab}|${c.control}|${bed}`;
 
-// evaluate(base, overrides) -> Promise<[failed check lines]>: the wizard checks every combination of the chosen
+// evaluate(base, overrides) -> Promise<{fails: [failed check lines], values: BALANCE_VALUES}>: the wizard checks every combination of the chosen
 // size in the background and marks each option with the result
 export function openWizard({ files, designs, el, current, onCreate, evaluate }) {
   const feats = designs.filter((d) => !/_opt\b|optimi[sz]ed/.test(d)).map((d) => designFeatures(files, d));
@@ -195,14 +267,21 @@ export function openWizard({ files, designs, el, current, onCreate, evaluate }) 
   };
   let step = 0;
   const results = new Map();        // ckey -> {fails} | "pending" | {error}
+  const first = new Set();
   const check = () => {
     if (!evaluate) return;
+    const own = ckey(cfg, cfg.bed);
+    if (step === STEPS.length - 1 && !results.get(own)?.overrides && !first.has(own)) {     // the last step: the chosen one ahead of the others
+      first.add(own);
+      results.set(own, "pending");
+      balance(resolveConfig(feats, cfg), cfg.motor, evaluate, true).then((b) => results.set(own, b), (e) => results.set(own, { error: e.message })).finally(refresh);
+    }
     for (const c of combos(feats, cfg.span)) {
       const k = ckey(c, cfg.bed);
       if (results.has(k)) continue;
       results.set(k, "pending");
       const r = resolveConfig(feats, { ...c, bed: cfg.bed });
-      evaluate(r.base, r.overrides).then((fails) => results.set(k, { fails }), (e) => results.set(k, { error: e.message }))
+      balance(r, c.motor, evaluate).then((b) => results.set(k, b), (e) => results.set(k, { error: e.message }))
         .finally(refresh);
     }
   };
@@ -231,11 +310,18 @@ export function openWizard({ files, designs, el, current, onCreate, evaluate }) 
               ...res.fails.map((l) => el("div", { class: "fail" }, l)))
           : el("p", { class: "wzb ok" }, "✓ All design checks pass.");
   };
-  // a result came in: the badges (full render), on the last step only the result block (keeps the focus in the inputs)
+  // the chosen configuration, with the balance's values once its check is done (Create waits for it)
+  const balanced = () => {
+    const r = resolveConfig(feats, cfg), b = results.get(ckey(cfg, cfg.bed));
+    return b?.overrides ? { ...r, overrides: b.overrides, notes: [...r.notes, ...b.notes] } : r;
+  };
+  const waiting = () => evaluate && [undefined, "pending"].includes(results.get(ckey(cfg, cfg.bed)));
+  // a result came in: the badges (full render); on the last step only when it is the chosen configuration's
   const refresh = () => {
     if (!dlg.open) return;
-    const box = dlg.querySelector(".wzres");
-    if (box) { box.textContent = ""; const b = resultBlock(); if (b) box.append(b); } else render();
+    if (dlg.querySelector(".wzres.done")) return;             // (the last step, already complete: keeps the focus in the inputs)
+    if (dlg.querySelector(".wzres") && waiting()) return;
+    render();
   };
   const dlg = el("dialog", { class: "wizard" });
   document.body.append(dlg);
@@ -298,7 +384,7 @@ export function openWizard({ files, designs, el, current, onCreate, evaluate }) 
     ["Printer and name", () => {
       const sel = el("select", { onchange: (e) => { cfg.bed = e.target.value; check(); render(); } }, PRINTERS.map(([t, v]) => el("option", { value: v }, t)));
       sel.value = cfg.bed;
-      const r = resolveConfig(feats, cfg);
+      const r = balanced();
       const ovs = Object.entries(r.overrides);
       return [
         el("div", { class: "form" },
@@ -310,7 +396,7 @@ export function openWizard({ files, designs, el, current, onCreate, evaluate }) 
           ovs.length ? ` with ${ovs.length} value${ovs.length > 1 ? "s" : ""} changed:` : " unchanged (an exact match)."),
         ovs.length ? el("pre", { class: "wzov" }, ovs.map(([k, v]) => `${k} = ${v.length > 60 ? v.slice(0, 60) + "…" : v}`).join("\n")) : null,
         ...r.notes.map((n) => el("div", { class: "hint" }, n)),
-        el("div", { class: "wzres" }, resultBlock()),
+        el("div", { class: "wzres" + (waiting() ? "" : " done") }, resultBlock()),
         el("p", { class: "hint" }, "Everything else is then changed in the parameter panel: the essentials first, every parameter in its group below. " +
           "The design checks update after each change."),
       ];
@@ -333,8 +419,8 @@ export function openWizard({ files, designs, el, current, onCreate, evaluate }) 
         el("button", { disabled: step === 0, onclick: () => { step--; render(); } }, "Back"),
         step < STEPS.length - 1
           ? el("button", { class: "primary", onclick: () => { step++; render(); } }, "Next")
-          : el("button", { class: "primary", onclick: () => {
-              const r = resolveConfig(feats, cfg);
+          : el("button", { class: "primary", disabled: waiting(), title: waiting() ? "balancing and checking the design…" : "", onclick: () => {
+              const r = balanced();
               dlg.close(); dlg.remove();
               onCreate({ ...r, name: cfg.name, title: cfg.title });
             } }, "Create design")));

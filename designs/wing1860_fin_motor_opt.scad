@@ -27,6 +27,13 @@ washout         = 9;     // VLM with the elevon polars at the reachable CG: leas
 prandtl_twist_k = [0.6, -0.2, 0.6000];
 dihedral        = 0.0;      // VLM modes (tools/vlm_wing.py): 1 deg left the Dutch roll almost undamped at speed (zeta 0.009); the sweep alone keeps the spiral stable in the glide
 target_sm       = 12;     // the battery bay (centre <= X -51.5, ESC in the pod) reaches ~12 %, not the optimiser's 8 %
+np_shift        = 10.2;   // VLM neutral point X 157.0, lifting line 146.8 (tools/vlm_wing.py)
+// the shorter nose this wing was optimised with (its battery reaches the 12 % margin in it)
+body_sections = [
+  [0,  naca5("24112"), 480, -170],
+  [25, naca5("24112"), 430, -135],
+  [50, naca5("24111"), 300,  -70]];
+hatch_x         = [-150, 135];
 
 // ==== generated: designed airfoils ====
 // tools/optimize_vlm.py --apply (2026-12-27): tools/airfoil_gen.py, NeuralFoil polars

@@ -72,6 +72,8 @@
         <label><input type="checkbox" id="optShape"> vary the twist shape (prandtl_twist_k, Prandtl law)</label>
         <label>Static margins tried (%) <input id="optSms"></label>
         <label>Battery position <select id="optBay"><option value="design">in the design's bay</option><option value="hatch">X −125 … 0 (1.86 m hatch)</option><option value="any">anywhere (ballast)</option></select></label>
+        <label><input type="checkbox" id="optNose"> lengthen the nose (<code>nose_ext</code>) where the battery must sit ahead of its bay</label>
+        <label>Limits the start design misses <select id="optLimits"><option value="start">no worse than the start</option><option value="strict">keep them (strict)</option></select></label>
         <label>Yaw in a steady roll ≥ <input id="optYaw" type="number" step="0.005"></label>
         <label>Hinge slot depth ≥ (mm) <input id="optHinge" type="number" step="0.5"></label>
         <label>Rounds <input id="optRounds" type="number" min="1" max="10"></label>

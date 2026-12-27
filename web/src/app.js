@@ -11,13 +11,13 @@ import { ENGINE_SRC, STL_SRC, FILES, BUILD_INFO } from "virtual:bundle";
 import { Viewer, snapshot } from "./viewer.js";
 import { Pool } from "./pool.js";
 import { designParams, designChain, airfoilCatalog, parseAirfoils, airfoilsExpr, generateDesign, importDesign, currentNames } from "./model.js";
-import { DEFAULTS as OPT_DEFAULTS, snippet, interpret, feasible, optimize, stateOverrides } from "./optimizer.js";
+import { DEFAULTS as OPT_DEFAULTS, snippet, interpret, feasible, optimize, stateOverrides, startState } from "./optimizer.js";
 import { zip } from "./zip.js";
 import REPORT_SCAD from "../../tools/report_data.scad";
 import { reportData, performance as flightPerformance, reportMarkdown } from "./report_data.js";
 import { reportCharts } from "./report_charts.js";
 import { reportHtml, reportPdf } from "./report_doc.js";
-import { openWizard } from "./wizard.js";
+import { BALANCE_VALUES, openWizard } from "./wizard.js";
 import { initServer } from "./server.js";
 
 const $ = (s) => document.querySelector(s);
@@ -442,6 +442,9 @@ function renderOpt() {
   bind("#optRounds", "rounds", (v) => Math.max(1, parseInt(v, 10) || 1));
   bind("#optTwist", "twist", (v) => v, (v) => v || "load");
   $("#optShape").checked = o.useShapes !== false;
+  $("#optNose").checked = o.autoNose;
+  $("#optNose").onchange = (e) => { o.autoNose = e.target.checked; persist(); };
+  bind("#optLimits", "limits", (v) => v);
   $("#optShape").onchange = (e) => { o.useShapes = e.target.checked; persist(); };
   $("#optWorkers").value = o.workers || Math.max(1, CORES - 1);
   $("#optWorkers").onchange = (e) => { o.workers = Math.max(1, parseInt(e.target.value, 10) || 1); persist(); };
@@ -476,18 +479,10 @@ function optLog(s) { const pre = $("#optLog"); pre.textContent += s + "\n"; pre.
 async function startOpt() {
   if (optRun) return;
   const o = { ...state.opt };
-  const afParam = state.params.find((p) => p.name === "airfoils");
-  const rows = afParam ? parseAirfoils(effective(afParam)) : [];
-  const tw = (state.overrides.prandtl_twist_k ?? state.params.find((p) => p.name === "prandtl_twist_k")?.expr ?? "").match(/-?[\d.]+/g)?.map(Number);
   const num = (n) => parseFloat(state.overrides[n] ?? state.params.find((p) => p.name === n)?.expr);
-  const start = { u: rows.map((r) => r.u), uText: rows.map((r) => r.uText), af0: rows.map((r) => r.name), cm0: rows.map((r) => r.cm),
-                  af: rows.length ? rows.map((r) => r.name) : undefined, sweep: num("sweep"), washout: num("washout"),
-                  k1: tw?.[0], k2: tw?.[1], extra: {} };
   o.twist = o.twist || "load";
-  const ls = (state.overrides.load_shape ?? state.params.find((p) => p.name === "load_shape")?.expr ?? "").match(/-?[\d.]+(?:\s*\/\s*[\d.]+)?/g)
-    ?.map((t) => t.includes("/") ? t.split("/").map(Number).reduce((a, b) => a / b) : Number(t));
-  if (o.twist === "load" && ls?.length) start.ls = ls;
-  const cand = { af: rows.length ? o.airfoils.filter((n) => catalog[n]) : [], sweeps: o.sweeps, washouts: o.washouts,
+  const start = startState((n) => state.overrides[n] ?? state.params.find((p) => p.name === n)?.expr, o);
+  const cand = { af: start.af ? o.airfoils.filter((n) => catalog[n]) : [], sweeps: o.sweeps, washouts: o.washouts,
                  shapes: o.useShapes === false ? [] : OPT_DEFAULTS.shapes, extra: {} };
   for (const [n, txt] of Object.entries(state.optExtra)) { cand.extra[n] = parseCands(txt); start.extra[n] = num(n); }
   const nw = o.workers || Math.max(1, CORES - 1);
@@ -512,7 +507,7 @@ async function startOpt() {
       progress: (p) => { $("#optMove").textContent = `round ${p.round}: ${p.move} (${p.n} candidates)`; } });
     state.optBest = res;
     $("#optApply").disabled = !(res.res.s > 0);
-    optLog(res.res.s > 0 ? `done: L/D ${res.res.r.ld.toFixed(2)} - "Apply" writes the result into the design` : "done: no feasible design found (relax the constraints or widen the candidates)");
+    optLog(res.res.s > 0 ? `done: L/D ${res.res.r.ld.toFixed(2)} - "Apply" writes the result into the design` : `done: no feasible design found - the closest one still misses: ${res.res.why}`);
   } catch (e) {
     optLog("error: " + e.message);
   } finally {
@@ -525,6 +520,9 @@ function applyOpt() {
   if (!b) return;
   const ov = stateOverrides(b.best);
   if (state.opt.fixDihedral === null || state.opt.fixDihedral === undefined) ov.dihedral = String(+b.res.r.dihedral.toFixed(1));
+  // the balance the result assumes: its static margin is the target, the battery sits there
+  ov.target_sm = String(+b.res.r.sm.toFixed(1));
+  if (state.opt.bay === "design") ov.battery_pos = '"target"';
   for (const [k, v] of Object.entries(ov)) {
     const p = state.params.find((q) => q.name === k);
     if (p && p.expr.trim() === v.trim()) delete state.overrides[k]; else state.overrides[k] = v;
@@ -638,13 +636,13 @@ function showTab(name) {
 function init() {
   $("#buildInfo").textContent = BUILD_INFO;
   // the wizard checks each configuration: the design report in the optimiser's worker pool, no geometry
-  const wizardEval = async (base, overrides) => {
+  const wizardEval = async (base, overrides, front = false) => {
     const nw = Math.max(1, CORES - 1);
     if (!optPool || optPool.n < 2) { optPool?.terminate(); optPool = new Pool(ENGINE_SRC, nw, initFiles); }
     const params = designParams(FILES, base).params;
     const text = generateDesign({ name: "wizard", base, title: "", overrides, params, files: FILES, catalog });
-    const r = await optPool.run({ type: "eval", path: WORK_PATH, text, part: "none", mode: "report", values: [] });
-    return r.echo.filter((l) => REPORT_FAIL.test(l)).map((l) => l.replace(/^ECHO: /, "").replace(/^"|"$/g, ""));
+    const r = await optPool.run({ type: "eval", path: WORK_PATH, text, part: "none", mode: "report", values: BALANCE_VALUES }, [], front);
+    return { values: r.values, fails: r.echo.filter((l) => REPORT_FAIL.test(l)).map((l) => l.replace(/^ECHO: /, "").replace(/^"|"$/g, "")) };
   };
   $("#wizardBtn").onclick = () => openWizard({ files: FILES, designs, el, evaluate: wizardEval, current: { name: state.name, span: parseFloat(state.overrides.span ?? state.params.find((p) => p.name === "span")?.expr) },
     onCreate: (r) => {

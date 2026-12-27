@@ -10,9 +10,13 @@ library without installing anything: open it from disk (double-click), no server
   with the values that go with them from a same-size design that has the feature; where no design of that size has it,
   they are adapted from the nearest one (`src/wizard.js`, `ADAPT`): the FPV camera at the same place on the hatch, the
   drop bay, its payload and the belly pod scaled with the root chord (the top hatch shortened to end ahead of the
-  slot), flaperons on a 2-section wing by switching it to 4 equal sections. Every combination of the chosen size is
+  slot), flaperons on a 2-section wing by switching it to 4 equal sections. The design is then balanced: the neutral
+  point of the wing with or without winglets (`NP_SHIFT`), a longer nose (`nose_ext`, up to the printer's height) where
+  the battery must sit further forward for the target static margin, a lighter battery where a glider is nose-heavy; what
+  still misses is listed on the last step. Every combination of the chosen size is
   checked in the background: each option shows how many combinations pass the design checks, the last step the
-  failing checks of the exact choice. `node test/wizard_combos.mjs` checks all of them from the command line.
+  failing checks of the exact choice. `node test/wizard_combos.mjs` checks all of them from the command
+  line, also that the optimiser has a feasible start.
 * **Design**: edit the parameters - the essentials first (configuration, aerodynamics, weight & balance), every
   parameter in its Customizer group (as in `designs/wing1860_fin_motor.scad`, with their documentation) under "All
   parameters"; the search box searches all of them. Values are OpenSCAD expressions; an airfoil-station editor for
@@ -25,8 +29,10 @@ library without installing anything: open it from disk (double-click), no server
   text. Dynamic modes, structure, aeroelastics, propulsion, flight checks and service loads need the desktop tools
   and are named there with their make target.
 * **Optimise**: the lifting-line optimiser of `tools/optimize_wing.py` (airfoil per station, sweep, washout,
-  twist shape, plus any numeric parameter you add) on complete candidate designs, in parallel workers; "Apply
-  best" writes the result into the design.
+  twist shape, plus any numeric parameter you add) on complete candidate designs, in parallel workers. The
+  battery must balance each candidate from inside its bay: where it cannot, the nose grows (`nose_ext`). Limits the start
+  design itself misses (yaw, stall, hinge depth, ...) are loosened to its values and named in the log, unless you choose
+  "strict". "Apply best" writes the result into the design, with its static margin as `target_sm`.
 * **Export**: the design as a `.scad` file in the repository's own form (`include <base.scad>` + the changed
   values, the Makefile flags repeated), and every printable part as STL, rendered by OpenSCAD compiled to
   WebAssembly; a ZIP with the STLs, the `.scad` and the report (text, HTML and PDF).
@@ -50,6 +56,7 @@ make web-test     # engine vs desktop OpenSCAD (needs `make reports` output to c
 make engines      # engine vs a fresh desktop OpenSCAD run of every design (CI)
 make server-e2e   # the designer in headless Chrome driving the local server (save, build instructions, optimiser + apply, load)
 make report-e2e   # the Report tab and its downloads (HTML, PDF, ZIP) in headless Chrome; checks their content and the PDF's structure
+make wizard-e2e   # the wizard's balance (longer nose), the optimiser and Apply on its design, and loading the file again, in headless Chrome
 make report-parity # the report's text against tools/make_report.py on the same data, every design (CI)
 ```
 

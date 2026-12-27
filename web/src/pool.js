@@ -21,11 +21,11 @@ export class Pool {
     this.all.push(w);
     this.idle.push(w);
   }
-  run(msg, transfer = []) {
+  run(msg, transfer = [], front = false) {      // front: ahead of the queued jobs
     return new Promise((resolve, reject) => {
       const id = ++this.seq;
       this.pending.set(id, { resolve, reject });
-      this.queue.push({ msg: { ...msg, id }, transfer });
+      this.queue[front ? "unshift" : "push"]({ msg: { ...msg, id }, transfer });
       this.pump();
     });
   }
