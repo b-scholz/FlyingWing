@@ -120,3 +120,36 @@ def test_support_short_bridge_between_two_walls():
 def test_support_without_layers():
     assert CP.support(None, ring(5), LW, STEP) == (0.0, 0, [], None)
     assert CP.support(ring(5), None, LW, STEP) == (0.0, 0, [], None)
+
+
+def write_stl(path, T):
+    a = np.zeros(len(T), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
+    a["v"] = T
+    path.write_bytes(b"\0"*80 + np.uint32(len(T)).tobytes() + a.tobytes())
+    return str(path)
+
+
+BED = [250, 250, 250]
+
+
+def test_geometry_cancels_a_flap_without_volume(tmp_path):
+    T = box_mesh(0, 0, 0, 4, 2, 5)
+    flap = T[:1]                                           # the same triangle facing both ways: bounds nothing
+    r = CP.geometry("p", write_stl(tmp_path/"a.stl", np.concatenate([T, flap, flap[:, ::-1]])), BED)
+    assert r["ok"], r["msg"]
+
+
+@pytest.mark.parametrize("bad", ["hole", "doubled", "flipped"])
+def test_geometry_still_fails_a_broken_mesh(tmp_path, bad):
+    T = box_mesh(0, 0, 0, 4, 2, 5)
+    B = {"hole": T[1:], "doubled": np.concatenate([T, T[:1]]), "flipped": np.concatenate([T[:1, ::-1], T[1:]])}[bad]
+    r = CP.geometry("p", write_stl(tmp_path/"b.stl", B), BED)
+    assert not r["ok"] and "not closed" in r["msg"]
+
+
+def test_support_ignores_an_enclosed_speck_but_not_a_real_hole():
+    plain = box(-10, -10, 10, 10)
+    speck = plain.difference(box(-0.035, -0.25, 0.035, 0.25))   # 0.07 x 0.5 mm: smaller than one line both ways
+    assert CP.support(speck, plain, 0.6, 0.2)[0] == 0
+    hole = plain.difference(box(-2, -2, 2, 2))                  # its wall starts in the air
+    assert CP.support(hole, plain, 0.6, 0.2)[0] > 10
