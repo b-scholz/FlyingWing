@@ -9,7 +9,7 @@ import { designParams, generateDesign, airfoilCatalog } from "../src/model.js";
 const REPORT_FAIL = /TOO TALL|DOES NOT FIT|TOO THIN|TOO SMALL|UNSTABLE|\bFAIL/;
 const files = readFiles();
 const catalog = airfoilCatalog(files);
-const designs = Object.keys(files).filter((f) => f.startsWith("designs/") && !/\/_/.test(f) && !/optimi[sz]ed/.test(f));
+const designs = Object.keys(files).filter((f) => f.startsWith("designs/") && !/\/_/.test(f) && !/_opt\b|optimi[sz]ed/.test(f));
 const feats = designs.map((d) => designFeatures(files, d));
 const args = process.argv.slice(2);
 const verbose = args.includes("--verbose");

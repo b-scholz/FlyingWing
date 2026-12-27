@@ -187,7 +187,7 @@ const ckey = (c, bed) => `${c.span}|${c.mission}|${c.motor}|${c.stab}|${c.contro
 // evaluate(base, overrides) -> Promise<[failed check lines]>: the wizard checks every combination of the chosen
 // size in the background and marks each option with the result
 export function openWizard({ files, designs, el, current, onCreate, evaluate }) {
-  const feats = designs.filter((d) => !/optimi[sz]ed/.test(d)).map((d) => designFeatures(files, d));
+  const feats = designs.filter((d) => !/_opt\b|optimi[sz]ed/.test(d)).map((d) => designFeatures(files, d));
   const spans = [...new Set(feats.map((f) => f.span))].sort((a, b) => a - b);
   const cfg = {
     span: spans.includes(current?.span) ? current.span : spans[0], mission: "plain", motor: true, stab: "fin", control: "wing",
