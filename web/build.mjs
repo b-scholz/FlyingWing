@@ -10,9 +10,10 @@
 import * as esbuild from "esbuild";
 import fs from "fs";
 import path from "path";
+import { fileURLToPath } from "url";
 import { execSync } from "child_process";
 
-const HERE = path.dirname(new URL(import.meta.url).pathname);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
 const dev = process.argv.includes("--dev");
 const minify = !dev;

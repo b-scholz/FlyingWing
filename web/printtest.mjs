@@ -8,10 +8,11 @@
 import * as esbuild from "esbuild";
 import fs from "fs";
 import path from "path";
+import { fileURLToPath } from "url";
 import { marked } from "marked";
 import { createOpenSCAD } from "openscad-wasm";
 
-const HERE = path.dirname(new URL(import.meta.url).pathname), ROOT = path.resolve(HERE, "..");
+const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, "..");
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
 const REPO = "https://github.com/b-scholz/FlyingWing/blob/main/";
 const t0 = Date.now();

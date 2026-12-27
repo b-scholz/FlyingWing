@@ -37,6 +37,20 @@ def check(ok, what):
         fails.append(what)
 
 
+def build_guide():
+    s, j = req("POST", "/api/jobs", {"design": NAME, "task": "build-guide"})
+    check(s == 201, "build-guide job queued")
+    for _ in range(240):
+        s, j = req("GET", f"/api/jobs/{j['id']}?since=0")
+        if j["state"] in ("done", "failed", "cancelled"): break
+        time.sleep(0.5)
+    check(j["state"] == "done", "build-guide job done" + ("" if j["state"] == "done" else ":\n" + "\n".join(j["log"][-15:])))
+    s, out = req("GET", f"/api/outputs/{NAME}")
+    check(s == 200 and any(f["path"] == "report/build.md" for f in out), "build.md listed")
+    s, md = req("GET", f"/out/{NAME}/report/build.md")
+    check(s == 200 and b"1020 mm" in md, "build.md served, shows the design's span")
+
+
 def main():
     srv = subprocess.Popen([sys.executable, os.path.join(ROOT, "tools", "server.py"), "--port", str(PORT)], cwd=ROOT,
                            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
@@ -69,17 +83,18 @@ def main():
         check(s == 400, "unknown task refused")
         s, _ = req("POST", "/api/jobs", {"design": NAME, "task": "optimize", "args": ["--x; rm -rf /"]})
         check(s == 400, "shell characters in args refused")
-        s, j = req("POST", "/api/jobs", {"design": NAME, "task": "build-guide"})
-        check(s == 201, "build-guide job queued")
-        for _ in range(240):
-            s, j = req("GET", f"/api/jobs/{j['id']}?since=0")
-            if j["state"] in ("done", "failed", "cancelled"): break
-            time.sleep(0.5)
-        check(j["state"] == "done", "build-guide job done" + ("" if j["state"] == "done" else ":\n" + "\n".join(j["log"][-15:])))
-        s, out = req("GET", f"/api/outputs/{NAME}")
-        check(s == 200 and any(f["path"] == "report/build.md" for f in out), "build.md listed")
-        s, md = req("GET", f"/out/{NAME}/report/build.md")
-        check(s == 200 and b"1020 mm" in md, "build.md served, shows the design's span")
+        if not info["tools"]["make"]:                               # (Windows: the make tasks run in WSL)
+            s, j = req("POST", "/api/jobs", {"design": NAME, "task": "report-txt"})
+            time.sleep(1)
+            check("needs GNU make" in "\n".join(req("GET", f"/api/jobs/{j['id']}?since=0")[1]["log"]), "no make: the job says so")
+            s, _ = req("POST", "/api/jobs", {"design": NAME, "task": "sweep-corr"}); jid = _["id"]
+            for _ in range(240):
+                j = req("GET", f"/api/jobs/{jid}?since=0")[1]
+                if j["state"] in ("done", "failed", "cancelled"): break
+                time.sleep(0.5)
+            check(j["state"] == "done", "a Python job done" + ("" if j["state"] == "done" else ":\n" + "\n".join(j["log"][-15:])))
+        else:
+            build_guide()
         s, _ = req("GET", f"/out/{NAME}/%2e%2e/%2e%2e/designs/wing1000_fin_motor.scad")
         check(s == 404, "path traversal refused")
         s, j2 = req("POST", "/api/jobs", {"design": NAME, "task": "optimize-vlm"})   # (starts slowly and needs no OpenSCAD to do so)

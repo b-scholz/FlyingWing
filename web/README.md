@@ -45,7 +45,7 @@ library without installing anything: open it from disk (double-click), no server
   its outer shape first, the STL itself once exported. Single STLs, or a ZIP with the STLs, the `.scad` and the report
   (text, HTML and PDF). A change of the design drops the STLs exported before it.
 
-* **Server** (with `make serve` running in the repository, `tools/server.py`): saves the design into `designs/`,
+* **Server** (with `start_server.bat` / `.command` / `.sh` or `make serve` running in the repository, `tools/server.py`): saves the design into `designs/`,
   runs the repository's tools on it - desktop OpenSCAD report and STLs, print checks, the full report (VLM, FEM,
   ...), the optimisers with designed airfoils, propulsion, the build instructions - with their logs live in the
   tab and their outputs a click away; an optimiser run with *apply* changes the design file, *Load result* brings it

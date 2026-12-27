@@ -152,15 +152,21 @@ The page is a single HTML file, so it also works offline. `make web` builds it a
 You need the local server for the **full structural and aerodynamic report** and for the **vortex-lattice optimiser**.
 
 1. Install
-   * [OpenSCAD](https://openscad.org/downloads.html), a recent **development snapshot** (it needs the Manifold backend), with `openscad` on your `PATH`
-   * Python 3 (tested with 3.14), GNU make and git
-   * [Node.js](https://nodejs.org/) 18 or later, to build the page
-2. Get the code and start the server. The first start installs the Python packages into `.venv` and builds the page.
-   ```sh
-   git clone https://github.com/b-scholz/FlyingWing.git
-   cd FlyingWing
-   make serve
-   ```
+   * [Python](https://www.python.org/downloads/) 3.11 or later (tested with 3.14). On Debian or Ubuntu also `python3-venv`
+   * [Node.js](https://nodejs.org/) 18 or later
+   * [OpenSCAD](https://openscad.org/downloads.html), a recent **development snapshot** (it needs the Manifold backend), for STL files and pictures
+   * GNU make, for the tasks `report`, `stl`, `check`, `all` and `build-guide`: `xcode-select --install` on macOS, your package manager on Linux
+2. Get the code: `git clone https://github.com/b-scholz/FlyingWing.git`, or **Code → Download ZIP** on GitHub. Then start the server:
+
+   | system | start |
+   |---|---|
+   | Windows | double-click `start_server.bat` |
+   | macOS | double-click `start_server.command`. If macOS blocks it (ZIP download), run `sh start_server.command` in a terminal |
+   | Linux | `./start_server.sh` (or `make serve`) |
+
+   The first start takes a few minutes: it creates a virtual environment in `.venv`, installs the Python packages there and builds the page. Nothing is installed outside the folder. Then the browser opens. Ctrl-C in the window stops the server.
+
+   **On Windows** the page, saving and the optimisers are meant to run directly. The tasks that need GNU make do not: for those, install [WSL](https://learn.microsoft.com/windows/wsl/install), and follow the Linux steps in it.
 3. Open **<http://localhost:8765/>**. Use this address, not the page on github.io: the server accepts only pages from your own computer.
 4. Open the **Server** tab, press **Connect** if it is not connected yet, and **Save to the repository**. This writes your design to `designs/<name>.scad`.
 5. Start a task and follow its log in the tab:
@@ -240,7 +246,7 @@ Mass is ready to fly; glide ratio is the lifting-line estimate of the design rep
 
 ## Building
 
-Requirements: OpenSCAD (a recent build with the Manifold backend), Python 3 and GNU make. The Python packages are installed into `.venv` on first use, at the versions locked in `requirements.lock` (`requirements.txt` holds the ranges; `make lock` re-resolves them).
+Requirements: OpenSCAD (a recent build with the Manifold backend), Python 3 and GNU make. The Python packages are installed into `.venv` on first use, at the versions locked in `requirements.lock` (`requirements.txt` holds the ranges; `make lock` re-resolves them). `tools/start.py` does this for `make` and for the `start_server` launchers (`--setup-only`: without starting the server; `--help`: all options). The environment also holds these tools themselves and the command `flyingwing-server`.
 
 ```sh
 make -j8                                  # default DESIGN (wing1860_fin_motor): STLs, report, checks

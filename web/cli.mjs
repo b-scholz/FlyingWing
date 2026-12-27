@@ -23,12 +23,13 @@ for (let i = 0; i < args.length; i++) {
 if (!input) { console.error("usage: node web/cli.mjs design.scad -o out.echo [-D name=value ...]"); process.exit(2); }
 
 // the engine works on normalised paths without a leading "/": map them back to the disk
+// (Windows: C:/dir/file, as it is on the disk)
 const abs = path.resolve(input);
-const key = (p) => p.replace(/^\/+/, "");
+const WIN = path.sep === "\\", key = (p) => (WIN ? p.replace(/\\/g, "/") : p).replace(/^\/+/, "");
 const files = new Proxy({}, {
   get(t, p) {
     if (typeof p !== "string") return undefined;
-    if (!(p in t)) { const f = "/" + p; t[p] = fs.existsSync(f) && fs.statSync(f).isFile() ? fs.readFileSync(f, "utf8") : undefined; }
+    if (!(p in t)) { const f = WIN ? p : "/" + p; t[p] = fs.existsSync(f) && fs.statSync(f).isFile() ? fs.readFileSync(f, "utf8") : undefined; }
     return t[p];
   },
 });

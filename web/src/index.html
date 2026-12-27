@@ -113,7 +113,7 @@
       <pre id="scadText"></pre>
     </div>
     <div class="tab" id="t-server" hidden>
-      <p class="hint">The local server (<code>make serve</code>, <code>tools/server.py</code>) runs the repository's tools on this
+      <p class="hint">The local server (in the repository's folder: <code>start_server.bat</code> on Windows, <code>start_server.command</code> on macOS, <code>start_server.sh</code> on Linux) runs the repository's tools on this
         design: desktop OpenSCAD reports and STLs, print checks, the full report (VLM, FEM, ...), the optimisers, propulsion and
         the build instructions. The design is saved as <code>designs/&lt;name&gt;.scad</code>: it holds everything (options
         included), every output is derived from it into <code>output/&lt;name&gt;/</code>.</p>
@@ -164,7 +164,7 @@
           <code>make report</code> writes it, to download as HTML, PDF or text.</li>
         <li>Your work is kept in this browser (local storage) between sessions.</li>
         <li>The VLM analysis, FEM study, print checks, optimisers with designed airfoils and the build instructions need Python:
-          start the local server in the repository (<code>make serve</code>), open <a href="http://localhost:8765/">http://localhost:8765/</a> and run them from its <b>Server</b> tab - or run
+          start the local server in the repository (<code>start_server</code>), open <a href="http://localhost:8765/">http://localhost:8765/</a> and run them from its <b>Server</b> tab - or run
           <code>make report</code> on the downloaded design.</li>
       </ul>
       <p class="hint" id="buildInfo"></p>

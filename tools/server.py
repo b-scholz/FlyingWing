@@ -5,7 +5,7 @@
 reports, STLs, checks, optimisers, propulsion, build instructions - over a small JSON / HTTP protocol. A design is
 one file (designs/<name>.scad, its options included); everything else is derived from it into output/<name>/.
 
-    python tools/server.py [--port 8765] [--host 127.0.0.1] [--workers 1]      (make serve)
+    python tools/server.py [--port 8765] [--host 127.0.0.1] [--workers 1]      (start_server.bat / .command / .sh, make serve)
 
 then open http://localhost:8765/ (the designer, served by this server) - or the flyingwing.html file itself: it finds
 the server on localhost:8765.
@@ -46,6 +46,7 @@ import sys
 import threading
 import time
 import uuid
+import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
@@ -74,6 +75,16 @@ TOOL_TASKS = {"optimize": ("tools/optimize_wing.py", "lifting-line optimiser (de
 LOG_MAX = 50000
 
 
+def read_text(p):
+    with open(p, encoding="utf-8") as f:
+        return f.read()
+
+
+def make_python():
+    """the Python for make: on Windows relative and with /, as its shell needs it"""
+    return os.path.relpath(PY, ROOT).replace("\\", "/") if os.name == "nt" and PY.lower().startswith(ROOT.lower() + os.sep) else PY
+
+
 def design_path(name):
     return os.path.join(ROOT, "designs", name + ".scad")
 
@@ -97,7 +108,7 @@ class Job:
                 extra = ["PROP_ARGS=" + " ".join(self.args + (["--apply"] if self.apply else []))]
             elif self.task == "propulsion" and self.apply:
                 extra = ["PROP_ARGS=--apply"]
-            return ["make", f"-j{NPROC}", "--no-print-directory", self.task, f"DESIGN={d}", f"PY={PY}"] + extra
+            return ["make", f"-j{NPROC}", "--no-print-directory", self.task, f"DESIGN={d}", f"PY={make_python()}"] + extra
         script, _, *how = TOOL_TASKS[self.task]
         dd = [d] if how and how[0] == "positional" else ["--design", d]
         return [PY, "-u", os.path.join(ROOT, script)] + dd + self.args + (["--apply"] if self.apply else [])
@@ -127,15 +138,17 @@ class Job:
         p = design_path(self.design)
         self.mtime0 = os.path.getmtime(p) if os.path.exists(p) else None
         self.add(f"$ {' '.join(self.cmd)}")
-        env = dict(os.environ, PYTHONUNBUFFERED="1")
+        env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONUTF8="1")
         try:
             self.proc = subprocess.Popen(self.cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                         bufsize=1, env=env, start_new_session=True)
+                                         encoding="utf-8", errors="replace", bufsize=1, env=env, start_new_session=True)
             for line in self.proc.stdout:
                 self.add(line)
             self.rc = self.proc.wait()
         except FileNotFoundError as e:
-            self.add(f"cannot run: {e}"); self.rc = 127
+            self.add(f"cannot run {self.cmd[0]}: {e}"); self.rc = 127
+            if self.cmd[0] == "make":
+                self.add("this task needs GNU make" + (": run the server in WSL (see the README)" if os.name == "nt" else ""))
         self.ended = time.time()
         self.state = "cancelled" if self.cancelled else "done" if self.rc == 0 else "failed"
         self.add(f"[{self.state}, exit {self.rc}, {self.ended - self.started:.0f} s]")
@@ -143,6 +156,9 @@ class Job:
     def cancel(self):
         self.cancelled = True
         if self.proc and self.proc.poll() is None:
+            if os.name == "nt":                                    # (with its child processes)
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True)
+                return
             try:
                 os.killpg(self.proc.pid, signal.SIGTERM)
             except ProcessLookupError:
@@ -193,7 +209,7 @@ def designs_list():
             continue
         n = f[:-5]; p = design_path(n)
         o = os.path.join(ROOT, "output", n)
-        out.append(dict(name=n, title=design_title(open(p).read()), mtime=os.path.getmtime(p),
+        out.append(dict(name=n, title=design_title(read_text(p)), mtime=os.path.getmtime(p),
                         outputs={"report": os.path.exists(os.path.join(o, "report", "report.html")),
                                  "readme": os.path.exists(os.path.join(o, "report", "README.md")),
                                  "build": os.path.exists(os.path.join(o, "report", "build.md")),
@@ -207,7 +223,7 @@ def repo_files():
     for d in ("lib", "designs", "airfoils"):
         for f in sorted(os.listdir(os.path.join(ROOT, d))):
             if f.endswith(".scad") and not f.startswith("_"):
-                files[f"{d}/{f}"] = open(os.path.join(ROOT, d, f)).read()
+                files[f"{d}/{f}"] = read_text(os.path.join(ROOT, d, f))
     return files
 
 
@@ -282,7 +298,7 @@ def make_handler(jobs, allowed_hosts):
                 if p in ("/", "/index.html", "/flyingwing.html"):
                     f = os.path.join(ROOT, "web", "dist", "flyingwing.html")
                     if not os.path.exists(f):
-                        return self.send(200, body=b"<p>web/dist/flyingwing.html is missing: run <code>make web</code>.</p>", ctype="text/html")
+                        return self.send(200, body=b"<p>web/dist/flyingwing.html is missing: run <code>make web</code>, or start the server with <code>start_server</code>.</p>", ctype="text/html")
                     return self.send(200, body=open(f, "rb").read(), ctype="text/html; charset=utf-8")
                 if p == "/api/info":
                     return self.send(200, dict(server="flyingwing", version=VERSION, root=os.path.basename(ROOT), tools=tools_found(),
@@ -297,7 +313,7 @@ def make_handler(jobs, allowed_hosts):
                     n = m.group(1)
                     if not NAME_RE.match(n) or not os.path.exists(design_path(n)):
                         return self.err(404, f"no design {n}")
-                    return self.send(200, dict(name=n, text=open(design_path(n)).read(), mtime=os.path.getmtime(design_path(n))))
+                    return self.send(200, dict(name=n, text=read_text(design_path(n)), mtime=os.path.getmtime(design_path(n))))
                 if p == "/api/jobs":
                     return self.send(200, [jobs.jobs[i].view() for i in jobs.order[:200]])
                 m = re.fullmatch(r"/api/jobs/([0-9a-f]+)", p)
@@ -313,7 +329,7 @@ def make_handler(jobs, allowed_hosts):
                     for dp, _, fs in os.walk(base):
                         for f in sorted(fs):
                             fp = os.path.join(dp, f)
-                            out.append(dict(path=os.path.relpath(fp, base), size=os.path.getsize(fp), mtime=os.path.getmtime(fp)))
+                            out.append(dict(path=os.path.relpath(fp, base).replace(os.sep, "/"), size=os.path.getsize(fp), mtime=os.path.getmtime(fp)))
                     return self.send(200, out)
                 m = re.fullmatch(r"/out/([^/]+)/(.+)", p)
                 if m:
@@ -353,7 +369,7 @@ def make_handler(jobs, allowed_hosts):
             if any(j.design == n and j.state == "running" for j in jobs.jobs.values()):
                 return self.err(409, f"a job is running on {n}")
             tmp = f + ".tmp"
-            open(tmp, "w").write(text if text.endswith("\n") else text + "\n")
+            open(tmp, "w", encoding="utf-8", newline="\n").write(text if text.endswith("\n") else text + "\n")
             os.replace(tmp, f)
             return self.send(200, dict(name=n, mtime=os.path.getmtime(f)))
 
@@ -393,6 +409,7 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--workers", type=int, default=1, help="jobs run at the same time (different designs)")
+    ap.add_argument("--open", action="store_true", help="open the page in the browser")
     a = ap.parse_args()
     jobs = Jobs(a.workers)
     hosts = {f"{h}:{a.port}" for h in ("127.0.0.1", "localhost", "[::1]", a.host)}
@@ -400,6 +417,9 @@ def main():
     srv.daemon_threads = True
     print(f"FlyingWing server on http://{'localhost' if a.host in ('127.0.0.1', '0.0.0.0', '') else a.host}:{a.port}/  "
           f"(designs in {os.path.join(ROOT, 'designs')}; Ctrl-C stops)", flush=True)
+    # (Linux without a desktop: a text browser would take over the terminal)
+    if a.open and (os.name == "nt" or sys.platform == "darwin" or os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        threading.Thread(target=webbrowser.open, args=(f"http://localhost:{a.port}/",), daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

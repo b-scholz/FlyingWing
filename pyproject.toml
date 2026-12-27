@@ -19,5 +19,8 @@ dependencies = [
     "PyNiteFEA>=3.2",
 ]
 
+[project.scripts]
+flyingwing-server = "tools.server:main"      # (after start_server.* or make venv: .venv/bin/flyingwing-server)
+
 [tool.setuptools]
 packages = ["tools"]

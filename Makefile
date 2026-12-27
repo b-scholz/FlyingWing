@@ -435,8 +435,7 @@ test: lint pytest-smoke unit server-test golden report-parity flight-check engin
 # ---------------------------------------------------------------- Python environment
 venv: $(VENV)/bin/python
 $(VENV)/bin/python: requirements.lock
-	python3 -m venv $(VENV)
-	$(VENV)/bin/pip install -q -r requirements.lock
+	python3 tools/start.py --setup-only --no-web --venv $(VENV)
 	@touch $@
 # re-resolve requirements.txt (ranges) in a scratch venv and lock the result
 lock:
