@@ -50,7 +50,12 @@ await sleep(1000);
 await js(`localStorage.setItem("fw-designer", JSON.stringify({ base: "designs/wing1m.scad", name: "rep_test", title: "Report test",
   overrides: { span: "1050" }, blocks: "" })); true`);
 await cdp("Page.reload");
+// the waiting symbols turn until the 3D view and the figures are there
+const shown = (id) => `(document.querySelector("${id}") && getComputedStyle(document.querySelector("${id}")).display !== "none")`;
+await until(`${shown("#viewWait")} && ${shown("#sumWait")}`, "waiting symbols at the start", 20);
 await until(`["ok", "warn"].includes(document.querySelector("#status")?.className)`, "first evaluation", 180);
+if (await js(shown("#viewWait"))) fail("the 3D view is there, its waiting symbol still turns");
+await until(`!${shown("#sumWait")} && document.querySelectorAll("#dash svg").length > 0`, "the Summary's waiting symbol goes", 60);
 // capture the downloads: every blob handed to an <a download>, as base64 by file name
 await js(`window.__dl = {}; HTMLAnchorElement.prototype.click = function () {
   const n = this.download; fetch(this.href).then((r) => r.arrayBuffer()).then((b) => { let s = ""; const u = new Uint8Array(b);
@@ -83,6 +88,7 @@ if (txt.split("\n").some((l) => [...l].length > 100)) fail("report text: a line 
 // the Report tab shows the same document
 await js(`document.querySelector('#tabs [data-tab="report"]').click(); true`);
 await until(`document.querySelector("#reportFrame").contentDocument?.querySelectorAll("svg").length === 16`, "report tab", 60);
+await until(`!${shown("#repWait")}`, "the report's waiting symbol goes", 5);
 await cdp("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
 await sleep(500);
 fs.writeFileSync(path.join(OUT, "tab.png"), Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64"));

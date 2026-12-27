@@ -33,8 +33,10 @@ def text_with_header(path, txt):
 
 
 def files():
-    out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.scad", "*.py"],
-                         capture_output=True, text=True, cwd=ROOT, check=True).stdout.split()
+    ls = lambda *o: subprocess.run(["git", "ls-files", *o, "--exclude-standard", "*.scad", "*.py"],
+                                   capture_output=True, text=True, cwd=ROOT, check=True).stdout.splitlines()
+    # (designs that are not in git are the user's own, e.g. saved from the designer: left as they are)
+    out = ls("--cached") + [f for f in ls("--others") if not f.startswith("designs/")]
     return [f for f in out if not f.startswith(SKIP) and os.path.isfile(os.path.join(ROOT, f))]
 
 

@@ -3,15 +3,17 @@
 // and compared with tests/golden/<design>.json. A change of lib/, a design or an airfoil that moves any of them
 // fails the test; when the change is intended, regenerate and commit the files with the change:
 //
-//   node tests/golden.mjs [design ...]            compare (make golden)
+//   node tests/golden.mjs [design ...]            compare (without names: every design in git) (make golden)
 //   node tests/golden.mjs --update [design ...]   rewrite tests/golden/*.json (make golden-update)
 //
 // numbers: relative 2e-5 (the echo's 6 digits, engine and platform rounding), counts exact; exit 1 on a difference or a missing file.
 import fs from "fs";
 import path from "path";
+import { spawnSync } from "child_process";
+import { fileURLToPath, pathToFileURL } from "url";
 import { loadDesign } from "../web/src/scad/engine.js";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = path.join(ROOT, "tests", "golden");
 const REL = 2e-5;                // (the echo prints 6 significant digits: one unit in the last of them may flip)
 const COUNT = /^(n_|report_|engine_)/;     // counts: exact
@@ -60,11 +62,15 @@ function close(k, a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   const update = args.includes("--update");
   const names = args.filter((a) => !a.startsWith("--"));
-  const designs = names.length ? names : fs.readdirSync(path.join(ROOT, "designs")).filter((f) => f.endsWith(".scad") && !f.startsWith("_")).map((f) => f.replace(".scad", ""));
+  const all = fs.readdirSync(path.join(ROOT, "designs")).filter((f) => f.endsWith(".scad") && !f.startsWith("_")).map((f) => f.replace(".scad", ""));
+  // without names: the supplied designs. Those that are not in git are the user's own (saved from the designer): no reference values
+  const git = spawnSync("git", ["ls-files", "--others", "designs"], { cwd: ROOT }).stdout?.toString().split("\n") ?? [];
+  const own = all.filter((d) => git.includes(`designs/${d}.scad`)), designs = names.length ? names : all.filter((d) => !own.includes(d));
+  if (!names.length && own.length) console.log(`not in git, left out: ${own.join(", ")}`);
   const files = readFiles();
   fs.mkdirSync(DIR, { recursive: true });
   let bad = 0;

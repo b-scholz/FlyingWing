@@ -29,7 +29,7 @@ library without installing anything: open it from disk (double-click), no server
   no VLM or FEM needed): what your changes did against the starting design, circling, wind and speed to fly, flight time
   and distance, take-off weight, battery position with the CG limits, load limits with gusts and the carbon rods'
   strength, servo torque. Their assumptions are those of the desktop tools and stand in the report. Below them all figures as a table and every check and
-  dimension by topic (`src/checks.js`).
+  dimension by topic (`src/checks.js`). A turning symbol shows where something is still being computed.
 * **Report**: the same document as `make report` writes (sections, tables, explanations, charts, pictures, bill of
   materials, all parameters), opened by a sheet of the key figures, as a standalone HTML page, a PDF (A4) or formatted
   plain text. Dynamic modes, structure, aeroelastics, propulsion, flight checks and service loads need the desktop tools
