@@ -55,6 +55,7 @@ jobs:
         working-directory: web
 
   # the launchers of the local server on each system: a fresh .venv, the page, the server's smoke test
+  # (no macOS: its runners are not available to this repository, the job waits until it is cancelled and fails the run)
   launchers:
     name: start_server on ${{ matrix.os }}
     strategy:
@@ -62,7 +63,6 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-24.04, start: ./start_server.sh, python: .venv/bin/python }
-          - { os: macos-latest, start: ./start_server.command, python: .venv/bin/python }
           - { os: windows-latest, start: .\start_server.bat, python: .venv\Scripts\python.exe }
     runs-on: ${{ matrix.os }}
     steps:
