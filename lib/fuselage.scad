@@ -43,7 +43,14 @@ BX = XS;                                                   // % chord sampling o
 function bs_node(e) = [e[0], e[3], e[3] + e[2],
   [for (x = BX) lookup(x, [for (r = e[1]) [r[0], r[1]]]) + te_thickness/2*x/e[2]],
   [for (x = BX) lookup(x, [for (r = e[1]) [r[0], r[2]]]) - te_thickness/2*x/e[2]]];
-BN   = concat([for (e = body_sections) bs_node(e)], [[bw, xle(0), xte(0), [for (x = BX) yu(x, 0)], [for (x = BX) yl(x, 0)]]]);
+// nose_ext: the centre section's LE moves that far forward, the others in proportion to how far they reach ahead of the wing
+// root's LE (X = 0); the TEs stay, so the part behind the wing root's LE keeps its plan form. Hatch front and camera go along.
+NX_K = nose_ext == 0 ? 0 : nose_ext/-body_sections[0][3];
+assert(nose_ext == 0 || body_sections[0][3] < 0, "nose_ext needs a nose ahead of the wing root (body_sections[0][3] < 0)");
+BODY_SECS = [for (e = body_sections) let(d = NX_K*max(0, -e[3])) [e[0], e[1], e[2] + d, e[3] - d]];
+HATCH_XF  = hatch_x[0] - nose_ext;                         // hatch slot front
+CAM_X     = cam_x - nose_ext;                              // camera case front
+BN   = concat([for (e = BODY_SECS) bs_node(e)], [[bw, xle(0), xte(0), [for (x = BX) yu(x, 0)], [for (x = BX) yl(x, 0)]]]);
 BN_Y = [for (n = BN) n[0]];
 assert(BN_Y[0] == 0, "body_sections must start at the centre line (Y = 0)");
 // Fritsch-Carlson slopes (end slopes given) and the cubic Hermite through the nodes
@@ -156,7 +163,7 @@ CAV_X0 = bisect(function(X) min(b_up(X, 0) - b_lo(X, 0) - 2*body_wall - 4, b_ye(
 GR_X  = [for (i = [0, 1]) spar_axis_pt(i, 0)[0] - joiner_groove_off];
 function gr_p(X) = joiner_groove_h <= 0 ? 0 : max([for (g = GR_X) min(joiner_groove_h, max(0, joiner_groove_h + joiner_groove_tip/2 - abs(X - g)))]);
 GR_BP = joiner_groove_h <= 0 ? [] : [for (g = GR_X, o = [-1, 1], w = [joiner_groove_tip/2, joiner_groove_tip/2 + joiner_groove_h]) g + o*w];
-CAV_BP = qsort(concat(GR_BP, [body_split, body_split + 2, body_split + 2 + LG_I, hatch_x[0], hatch_x[1], for (k = [1:6]) CAV_X0 + k*k*0.4]));
+CAV_BP = qsort(concat(GR_BP, [body_split, body_split + 2, body_split + 2 + LG_I, HATCH_XF, hatch_x[1], for (k = [1:6]) CAV_X0 + k*k*0.4]));
 function cav_i(X, tail) = tail ? cav_ins(X) : 0;
 module cav_loft(xa, xb, d = 0, tail = true)
   ring_loft(x_seq(xa, xb, 3, CAV_BP), function(X) let(Xc = min(max(X, CAV_X0), tail_x)) cav_ring(Xc, d + (tail ? gr_p(X) : 0), cav_i(X, tail)));

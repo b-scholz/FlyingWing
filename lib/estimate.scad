@@ -191,7 +191,7 @@ ITEMS = concat(
    [tail_ballast[0], tail_ballast[1]],                  // ballast (e.g. lead in the tail cone of a glider)
    [2*WL_M, WL_CG[0]]],                                  // winglets (winglet_root + winglet, both sides)
   drop_bay ? [DR_EST, [payload[0], payload[1]]] : [],   // drop door; payload (dropped in flight)
-  cam_mount ? [[CAM_M + cam_mass, cam_x + cam_size[1]/2]] : [],   // camera mount + camera
+  cam_mount ? [[CAM_M + cam_mass, CAM_X + cam_size[1]/2]] : [],   // camera mount + camera
   extra_items);                                          // further equipment [g, X] (video, GPS, release servo ...)
 // ITEMS indices for the VLM mass points (tools/vlm_wing.py): servo-side items, hinges, motor + mount, winglets
 IT_SERVO = [NWS + 6, NWS + 13]; IT_HINGE = NWS + 7; IT_MOTOR = [NWS + 5, NWS + 8]; IT_WL = NWS + 15;

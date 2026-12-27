@@ -139,7 +139,7 @@ export function parseAirfoils(expr) {
     if (!r.startsWith("[") || !r.endsWith("]")) return [];
     const f = splitTop(r.slice(1, -1));
     if (f.length !== 4) return [];
-    const m = f[1].match(/^airfoil_([A-Za-z0-9]+)_slice\(\)$/), q = f[2].match(/^airfoil_([A-Za-z0-9]+)_polar\(\)$/);
+    const m = f[1].match(/^airfoil_(\w+)_slice\(\)$/), q = f[2].match(/^airfoil_(\w+)_polar\(\)$/);
     if (!m || !q || m[1] !== q[1] || !/^[-0-9.eE+*/() ]+$/.test(f[0])) return [];
     let u;
     try { u = Function(`"use strict"; return (${f[0]});`)(); } catch { return []; }
@@ -154,10 +154,15 @@ export function airfoilsExpr(rows) {
 }
 
 // the airfoils an expression refers to
-export function airfoilRefs(text) { return [...new Set([...text.matchAll(/airfoil_([A-Za-z0-9]+)_(?:slice|polar)\s*\(/g)].map((m) => m[1]))]; }
+export function airfoilRefs(text) { return [...new Set([...text.matchAll(/airfoil_(\w+?)_(?:slice|polar|cm0)\s*\(/g)].map((m) => m[1]))]; }
 
 // names the Makefile reads from the design file itself (sed): repeated in derived designs
 export const MAKE_FLAGS = ["wing_sections", "elevon_root", "servo_place", "mid_count", "flaperon", "flaperon_sections", "winglet", "motor", "fin"];
+
+// the definitions of a designed airfoil in a design file: its functions, each up to the first line that ends in ";"
+function designedAirfoil(src, name) {
+  return [...src.matchAll(new RegExp(`^function airfoil_${name}_\\w+\\s*\\([^]*?;[ \\t]*$`, "gm"))].map((m) => m[0]).join("\n");
+}
 
 // the generated design file
 export function generateDesign({ name, base, title, notes, overrides, params, files, catalog, blocks }) {
@@ -174,11 +179,16 @@ export function generateDesign({ name, base, title, notes, overrides, params, fi
   lines.push(`include <${baseFile}>`);
   // airfoil files the overrides use that the chain does not include yet
   const chainText = designChain(files, base).map((p) => files[p]).join("\n");
-  const need = new Set();
+  const need = new Set(), copied = [];
   for (const v of Object.values(overrides)) for (const a of airfoilRefs(v)) need.add(a);
   for (const a of need) {
     const c = catalog[a];
-    if (!c || c.inline) continue;        // (a designed airfoil: in the base design's file or in the blocks below)
+    if (!c) continue;
+    if (c.inline) {        // a designed airfoil: in the base design's chain, in the kept blocks, or copied from its design
+      const def = `function airfoil_${a}_slice`;
+      if (!chainText.includes(def) && !(blocks || "").includes(def)) copied.push(designedAirfoil(files[c.file], a));
+      continue;
+    }
     for (const f of [c.file, c.polar]) if (!chainText.includes(`<../${f}>`)) lines.push(`include <../${f}>`);
   }
   lines.push("");
@@ -216,6 +226,7 @@ export function generateDesign({ name, base, title, notes, overrides, params, fi
   }
   // generated blocks of the design (designed airfoils ...), kept as they are
   if (blocks && blocks.trim()) lines.push(blocks.trim(), "");
+  if (copied.length) lines.push("// ==== generated: copied airfoils ====", ...copied, "// ==== end: copied airfoils ====", "");
   return lines.join("\n");
 }
 

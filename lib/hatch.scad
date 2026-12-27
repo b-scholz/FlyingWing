@@ -30,7 +30,7 @@
 // inner outline: hatch_w wide, narrowed to the cavity at the front, its sides 2 lines + 3 mm inside the cavity's
 // (also the battery bay check)
 function hatch_ho(X) = min(hatch_w/2, cav_a(X) - 2*body_lw - 3);
-HATCH_X0 = max(hatch_x[0], bisect(function(X) hatch_ho(X) - 1, CAV_X0, hatch_x[1], true, 16));
+HATCH_X0 = max(HATCH_XF, bisect(function(X) hatch_ho(X) - 1, CAV_X0, hatch_x[1], true, 16));
 HT_X1 = hatch_x[1];
 HT_W  = hatch_w/2;
 HT_E  = hatch_step[0];

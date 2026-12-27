@@ -30,8 +30,7 @@
   </aside>
   <section id="center">
     <div id="vtools">
-      <select id="view" title="what to show: the aircraft, the exploded view or one printable part in its print orientation"></select>
-      <select id="side" title="left / right part"><option>left</option><option>right</option></select>
+      <select id="view" title="what to show: the aircraft or an exploded view (the printed parts are in the Export STL tab)"></select>
       <span class="sep"></span>
       <button data-cam="iso">3D</button><button data-cam="top">Top</button><button data-cam="bottom">Bottom</button>
       <button data-cam="front">Front</button><button data-cam="left">Side</button><button data-cam="rear34">Rear ¾</button>
@@ -43,7 +42,7 @@
       <span id="vstat"></span>
     </div>
     <div id="viewer"></div>
-    <div class="vhint">drag: rotate · right-drag / shift: pan · wheel: zoom · preview shows outer shapes (slits, ribs and holes appear in the exported STLs)</div>
+    <div class="vhint">drag: rotate · right-drag / shift: pan · wheel: zoom · outer shapes only (slits, ribs and holes appear in the exported STLs)</div>
   </section>
   <aside id="right">
     <nav id="tabs">
@@ -52,10 +51,11 @@
     </nav>
     <div class="tab" id="t-summary">
       <div id="checks"></div>
+      <div id="dash"></div>
       <div id="figures"></div>
     </div>
     <div class="tab" id="t-report" hidden>
-      <div class="bar">Download: <button id="dlReportHtml" title="the report below as a standalone HTML page">HTML</button><button id="dlReportPdf" title="the report below as a PDF (A4)">PDF</button><button id="dlReport" title="the design checks and figures as plain text (as lib/report.scad echoes them)">Text</button><span id="reportStatus" class="hint"></span></div>
+      <div class="bar">Download: <button id="dlReportHtml" title="the report below as a standalone HTML page">HTML</button><button id="dlReportPdf" title="the report below as a PDF (A4)">PDF</button><button id="dlReport" title="the report below as formatted plain text">Text</button><span id="reportStatus" class="hint"></span></div>
       <iframe id="reportFrame" title="design report"></iframe>
       <pre id="reportText" hidden></pre>
     </div>
@@ -72,6 +72,8 @@
         <label><input type="checkbox" id="optShape"> vary the twist shape (prandtl_twist_k, Prandtl law)</label>
         <label>Static margins tried (%) <input id="optSms"></label>
         <label>Battery position <select id="optBay"><option value="design">in the design's bay</option><option value="hatch">X −125 … 0 (1.86 m hatch)</option><option value="any">anywhere (ballast)</option></select></label>
+        <label><input type="checkbox" id="optNose"> lengthen the nose (<code>nose_ext</code>) where the battery must sit ahead of its bay</label>
+        <label>Limits the start design misses <select id="optLimits"><option value="start">no worse than the start</option><option value="strict">keep them (strict)</option></select></label>
         <label>Yaw in a steady roll ≥ <input id="optYaw" type="number" step="0.005"></label>
         <label>Hinge slot depth ≥ (mm) <input id="optHinge" type="number" step="0.5"></label>
         <label>Rounds <input id="optRounds" type="number" min="1" max="10"></label>
@@ -90,14 +92,20 @@
       <pre id="optLog"></pre>
     </div>
     <div class="tab" id="t-export" hidden>
-      <p class="hint">Every part is evaluated to a CSG tree by the engine and rendered by OpenSCAD (WebAssembly, Manifold backend) in
-        this browser - no server, nothing uploaded. The reference mode lets OpenSCAD evaluate the design file itself (slow: minutes per part).</p>
-      <div class="bar">
-        <button id="expRun" class="primary">Export STL</button>
-        <label>OpenSCAD workers <input id="expWorkers" type="number" min="1" max="8" style="width:3.5em"></label>
-        <label title="OpenSCAD evaluates the design file itself instead of the engine's CSG (for verification; slow)"><input type="checkbox" id="expExact"> reference mode</label>
+      <div class="exphead">
+        <div class="bar">
+          <button id="expRun" class="primary">Export STL</button><button id="expZip" disabled>Download ZIP</button>
+          <label><input type="checkbox" id="expAll" checked> all parts</label>
+          <span id="expProg"></span>
+        </div>
+        <details class="hint"><summary>Options and how it works</summary>
+          <p>The previews show each part as it stands on the print bed: first its outer shape, after the export the STL itself with its slits, ribs
+            and holes. Drag to turn, click to enlarge. Every part is evaluated to a CSG tree by the engine and rendered by OpenSCAD
+            (WebAssembly, Manifold backend) in this browser - no server, nothing uploaded.</p>
+          <div class="bar"><label>OpenSCAD workers <input id="expWorkers" type="number" min="1" max="8" style="width:3.5em"></label>
+            <label title="OpenSCAD evaluates the design file itself instead of the engine's CSG (for verification; slow: minutes per part)"><input type="checkbox" id="expExact"> reference mode (slow)</label></div>
+        </details>
       </div>
-      <div class="bar"><button id="expZip" disabled>Download ZIP</button><button id="expShow" disabled>Show STLs in the viewer</button><span id="expProg"></span></div>
       <div id="expList"></div>
     </div>
     <div class="tab" id="t-scad" hidden>
@@ -145,14 +153,15 @@
           report matches desktop OpenSCAD line by line for every repository design.</li>
         <li><b>Preview</b>: the module tree drawn without CSG (the first child of a difference: outer shapes).</li>
         <li><b>Optimiser</b>: the lifting-line estimate of <code>lib/estimate.scad</code> on complete candidate designs, in parallel workers.</li>
-        <li><b>STL</b>: the engine evaluates each part to CSG (like <code>openscad -o part.csg</code>), OpenSCAD 2025.07 compiled to
+        <li><b>Export STL</b> shows a preview of every printed part (drag to turn, click to enlarge). The engine evaluates each part to CSG (like <code>openscad -o part.csg</code>), OpenSCAD 2025.07 compiled to
           WebAssembly builds the mesh with Manifold.</li>
       </ul>
       <h4>Tips</h4>
       <ul>
         <li>Hover a parameter name for its documentation and base value. Values are OpenSCAD expressions: <code>[40, 22]</code>,
           <code>span/2</code> … all work.</li>
-        <li>The <b>Report</b> tab has the design report as <code>make report</code> writes it, to download as HTML or PDF.</li>
+        <li>The <b>Summary</b> tab shows the key figures as pictures (hover for the numbers); the <b>Report</b> tab has the design report as
+          <code>make report</code> writes it, to download as HTML, PDF or text.</li>
         <li>Your work is kept in this browser (local storage) between sessions.</li>
         <li>The VLM analysis, FEM study, print checks, optimisers with designed airfoils and the build instructions need Python:
           start the local server in the repository (<code>make serve</code>), open <a href="http://localhost:8765/">http://localhost:8765/</a> and run them from its <b>Server</b> tab - or run
@@ -162,6 +171,13 @@
     </div>
   </aside>
 </main>
+<dialog id="partDlg">
+  <div class="bar"><b id="partName"></b><span id="partInfo" class="hint"></span><span style="flex:1"></span>
+    <button data-pcam="iso">3D</button><button data-pcam="top">Top</button><button data-pcam="bottom">Bottom</button><button data-pcam="front">Front</button><button data-pcam="left">Side</button>
+    <button id="partClose" class="primary">Close</button></div>
+  <div id="partView"></div>
+</dialog>
+<div id="tip" hidden></div>
 <script>/*__APP__*/</script>
 </body>
 </html>

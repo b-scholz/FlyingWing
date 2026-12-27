@@ -4,17 +4,19 @@
 //  A figure is a display list in points: lines, polygons, circles, texts. figSvg(fig) -> SVG text (HTML report);
 //  the PDF writer (report_doc.js) draws the same list.
 //  reportCharts(D, p) -> {"planform.png": fig, "mass.png": ..., "polar.png", "performance.png", "spanwise.png", "stability.png"}
-//  (the names of the images in the report's Markdown)
+//   "glance.png", "printfit.png" (dashboard.js)}   (the names of the images in the report's Markdown)
 // =====================================================================
 import { fx, sg, g, polarCol } from "./report_data.js";
+import { glance, printFitFig } from "./dashboard.js";
+import { printFit } from "./checks.js";
 
-const C1 = "#2a78d6", C2 = "#eb6834", C3 = "#1baf7a", INK = "#0b0b0b", INK2 = "#52514e", MUTED = "#8c8b86", GRID = "#e4e3df", SURF = "#fcfcfb";
+export const C1 = "#2a78d6", C2 = "#eb6834", C3 = "#1baf7a", INK = "#0b0b0b", INK2 = "#52514e", MUTED = "#8c8b86", GRID = "#e4e3df", SURF = "#fcfcfb";
 // a colour at opacity a on the chart surface (no transparency in the output: the PDF needs none)
-const mix = (c, a, bg = SURF) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("");
+export const mix = (c, a, bg = SURF) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("");
 const minus = (s) => String(s).replace(/^-/, "−");
 const max = (a) => a.reduce((m, v) => (v > m ? v : m), -Infinity), min = (a) => a.reduce((m, v) => (v < m ? v : m), Infinity);
 
-class Fig {
+export class Fig {
   constructor(w, h, title, note) {
     this.w = w; this.h = h; this.ops = []; this.title = title || "";
     if (title) this.text(8, 17, title, { size: 11, bold: true, color: INK });
@@ -22,6 +24,8 @@ class Fig {
   }
   line(pts, { color = INK2, w = 1, dash = null } = {}) { if (pts.length > 1) this.ops.push({ t: "line", pts, color, w, dash }); }
   poly(pts, fill) { this.ops.push({ t: "poly", pts, fill }); }
+  // a hover target with its text (screen only: the PDF skips it)
+  hit(x, y, w, h, tip) { this.ops.push({ t: "hit", x, y, w, h, tip }); }
   rect(x, y, w, h, fill) { this.poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], fill); }
   dot(x, y, r, fill, edge = SURF, ew = 1.5) { this.ops.push({ t: "dot", x, y, r, fill, edge, ew }); }
   text(x, y, s, { size = 8, color = INK2, anchor = "start", bold = false, rot = 0 } = {}) { this.ops.push({ t: "text", x, y, s: String(s), size, color, anchor, bold, rot }); }
@@ -53,7 +57,7 @@ function clipLine(pts, x0, x1, y0, y1) {
   return out;
 }
 
-class Axes {
+export class Axes {
   // box: [x, y, w, h] of the plot area in the figure; xlim, ylim in data units (ylim [top-down] when inverted)
   constructor(fig, box, { xlim, ylim, title, xlabel, ylabel, xticks, yticks, gridX = true, gridY = true, nx = 6, ny = 6, tick = 8, spines = true }) {
     Object.assign(this, { fig, box, xlim, ylim });
@@ -122,7 +126,7 @@ function planform(D) {
   const c = D.cone[D.cone.length - 1]; f.line([a.pt([-c[1], c[0]]), a.pt([c[1], c[0]])], L);
   if (sc.FIN_XLE) f.line([a.pt([0, sc.FIN_XLE]), a.pt([0, sc.FIN_XTE])], { color: INK, w: 3 });
   const ym = sc.span / 2 * 0.42; f.line([a.pt([ym, sc.MAC_X]), a.pt([ym, sc.MAC_X + sc.MAC])], { color: C3, w: 3 });
-  const cgs = [[sc.NP, `NP X ${fx(sc.NP)}`, null], [sc.CG_TGT, `CG for SM ${g(sc.target_sm)} %: X ${fx(sc.CG_TGT)}`, [4, 2]], [sc.CG_BUILT, `CG as built: X ${fx(sc.CG_BUILT)} (SM ${fx(sc.SM_BUILT, 1)} %)`, [1, 1.7]]];
+  const cgs = [[sc.NP + (sc.np_shift || 0), `NP X ${fx(sc.NP + (sc.np_shift || 0))}`, null], [sc.CG_TGT, `CG for SM ${g(sc.target_sm)} %: X ${fx(sc.CG_TGT)}`, [4, 2]], [sc.CG_BUILT, `CG as built: X ${fx(sc.CG_BUILT)} (SM ${fx(sc.SM_BUILT, 1)} %)`, [1, 1.7]]];
   for (const [x, , dash] of cgs) a.hline(x, { w: 1, dash });
   f.text(a.X(0) + 0.03 * bw + 14, a.Y((sc.BAY0 + sc.BAY1) / 2) - 2, "battery", { size: 7.5 }); f.text(a.X(0) + 0.03 * bw + 14, a.Y((sc.BAY0 + sc.BAY1) / 2) + 7, "bay", { size: 7.5 });
   const leg = [["elevon hinge line", { color: C2, w: 1.5 }], ...(sc.FIN_XLE ? [["fin (root)", { color: INK, w: 3 }]] : []), [`MAC ${fx(sc.MAC)} mm (position indicative)`, { color: C3, w: 3 }], ...cgs.map(([, s, dash]) => [s, { color: INK2, w: 1, dash }])];
@@ -195,20 +199,20 @@ function polar(D) {
 }
 
 function mass(D) {
-  const sc = D.sc, it = [...D.items, { name: "battery", mass: sc.m_batt, x: sc.X_BATT }].filter((q) => q.mass > 0).sort((a, b) => a.mass - b.mass), n = it.length;
+  const sc = D.sc, np = sc.NP + (sc.np_shift || 0), it = [...D.items, { name: "battery", mass: sc.m_batt, x: sc.X_BATT }].filter((q) => q.mass > 0).sort((a, b) => a.mass - b.mass), n = it.length;
   const f = new Fig(792, 416, `${D.name}: masses`, "shaded: battery bay; battery shown at its as-built position (clamped to the bay)"), yt = it.map((q, i) => [i, q.name]);
   const b1 = [150, 48, 220, 318], b2 = [530, 48, 246, 318], yl = [-0.6, n - 0.4];
   const m1 = max(it.map((q) => q.mass));
   let a = new Axes(f, b1, { xlim: [0, m1 * 1.08], ylim: yl, yticks: yt, gridY: false, xlabel: "mass (g)", title: `Mass breakdown, AUW ${fx(sc.AUW)} g`, nx: 5 }); a.frame();
   const h = 318 / n * 0.7;
   it.forEach((q, i) => { f.rect(a.X(0), a.Y(i) - h / 2, a.X(q.mass) - a.X(0), h, C1); f.text(a.X(q.mass) + 3, a.Y(i) + 2.7, fx(q.mass), { size: 7.5 }); });
-  const xs = [...it.map((q) => q.x), sc.NP, sc.CG_TGT, sc.CG_BUILT, sc.BAY0, sc.BAY1];
+  const xs = [...it.map((q) => q.x), np, sc.CG_TGT, sc.CG_BUILT, sc.BAY0, sc.BAY1];
   a = new Axes(f, b2, { xlim: range(xs, 0.08), ylim: yl, yticks: yt, gridY: false, xlabel: "X of the item's centre of mass (mm, aft +)", title: "Where the mass sits (area ∝ mass)" });
   a.shade(sc.BAY0, sc.BAY1, MUTED, 0.15); a.frame();
   it.forEach((q, i) => f.dot(a.X(q.x), a.Y(i), Math.sqrt(Math.max(q.mass, 5) * 2.5 / Math.PI), mix(C1, 0.55)));
   // CG and NP lie close together: their labels to the left (CGs) and to the right (NP) of the lines
-  a.vline(sc.NP); a.vline(sc.CG_TGT, { dash: [4, 2] }); a.vline(sc.CG_BUILT, { dash: [1, 1.7] });
-  f.text(a.X(sc.NP) + 3, 48 + 9, "NP", { size: 7.5 }); f.text(a.X(sc.CG_TGT) - 3, 48 + 9, `CG SM ${g(sc.target_sm)} %`, { size: 7.5, anchor: "end" }); f.text(a.X(sc.CG_BUILT) - 3, 48 + 318 - 4, "CG as built", { size: 7.5, anchor: "end" });
+  a.vline(np); a.vline(sc.CG_TGT, { dash: [4, 2] }); a.vline(sc.CG_BUILT, { dash: [1, 1.7] });
+  f.text(a.X(np) + 3, 48 + 9, "NP", { size: 7.5 }); f.text(a.X(sc.CG_TGT) - 3, 48 + 9, `CG SM ${g(sc.target_sm)} %`, { size: 7.5, anchor: "end" }); f.text(a.X(sc.CG_BUILT) - 3, 48 + 318 - 4, "CG as built", { size: 7.5, anchor: "end" });
   return f;
 }
 
@@ -254,20 +258,23 @@ function perf(D, p) {
   return f;
 }
 
-export function reportCharts(D, p) {
-  return { "planform.png": planform(D), "mass.png": mass(D), "polar.png": polar(D), "performance.png": perf(D, p), "spanwise.png": spanwise(D), "stability.png": stability(D) };
+// lines: the design checks (the print heights); without them that figure is left out
+export function reportCharts(D, p, lines = []) {
+  return { "glance.png": glance(D, p), ...(printFit(lines).length ? { "printfit.png": printFitFig(D, lines, 620) } : {}),
+     "planform.png": planform(D), "mass.png": mass(D), "polar.png": polar(D), "performance.png": perf(D, p), "spanwise.png": spanwise(D), "stability.png": stability(D) };
 }
 
 // ---------------------------------------------------------------- SVG
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const n2 = (v) => +v.toFixed(2), P = (pts) => pts.map(([x, y]) => `${n2(x)},${n2(y)}`).join(" ");
-export function figSvg(f, alt = "") {
+export function figSvg(f, alt = "", { titles = true, maxWidth = Math.round(f.w * 1.31) } = {}) {
   const body = f.ops.map((o) => {
     if (o.t === "line") return `<polyline points="${P(o.pts)}" fill="none" stroke="${o.color}" stroke-width="${o.w}"${o.dash ? ` stroke-dasharray="${o.dash.join(" ")}"` : o.w >= 1.5 && o.pts.length > 2 ? ' stroke-linecap="round" stroke-linejoin="round"' : ""}/>`;
     if (o.t === "poly") return `<polygon points="${P(o.pts)}" fill="${o.fill}"/>`;
+    if (o.t === "hit") return `<rect class="hit" x="${n2(o.x)}" y="${n2(o.y)}" width="${n2(o.w)}" height="${n2(o.h)}" fill="#000" fill-opacity="0"${titles ? `><title>${esc(o.tip)}</title></rect>` : ` data-tip="${esc(o.tip)}" tabindex="-1"/>`}`;
     if (o.t === "dot") return `<circle cx="${n2(o.x)}" cy="${n2(o.y)}" r="${n2(o.r)}" fill="${o.fill}" stroke="${o.edge}" stroke-width="${o.ew}"/>`;
     return `<text x="${n2(o.x)}" y="${n2(o.y)}" font-size="${o.size}" fill="${o.color}"${o.anchor === "start" ? "" : ` text-anchor="${o.anchor}"`}${o.bold ? ' font-weight="600"' : ""}${o.rot ? ` transform="rotate(${o.rot} ${n2(o.x)} ${n2(o.y)})"` : ""}>${esc(o.s)}</text>`;
   }).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n2(f.w)} ${n2(f.h)}" role="img" aria-label="${esc(alt)}" style="width:100%;max-width:${Math.round(f.w * 1.31)}px;height:auto" ` +
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n2(f.w)} ${n2(f.h)}" role="img" aria-label="${esc(alt)}" style="width:100%;max-width:${maxWidth}px;height:auto" ` +
     `font-family="-apple-system, 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif"><rect width="100%" height="100%" fill="${SURF}"/>${body}</svg>`;
 }

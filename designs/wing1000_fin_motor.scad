@@ -132,6 +132,8 @@ battery_mass  = 28;     // 2S 450 mAh
 battery_len   = 57;
 battery_size  = [57, 17, 14];
 cg_mark       = 0.4;
+np_shift      = 7.8;    // the VLM neutral point (X 73.2) lies 7.8 mm aft of the lifting line's (65.4): target CG, CG mark and
+                        // battery are placed on it
 
 // ==== generated: designed airfoils ====
 // tools/optimize_vlm.py --apply (2026-12-27): tools/airfoil_gen.py, NeuralFoil polars

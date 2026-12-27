@@ -1,38 +1,84 @@
-// Every combination the new-design wizard offers (src/wizard.js), evaluated on the JS engine: design errors and the
-// report's failed checks (as the wizard's badges).
-// usage: node test/wizard_combos.mjs [span ...] [--verbose]
+// Every combination the new-design wizard offers (src/wizard.js), evaluated on the JS engine: the balance step (nose_ext,
+// the glider's battery), design errors, the report's failed checks (the wizard's badges) and whether the optimiser has a
+// feasible start (src/optimizer.js: battery in its bay, trim, stability).
+// usage: node test/wizard_combos.mjs [span ...] [--verbose] [--jobs N] [--only regex] [--opt regex]
+//   --only: the combinations whose tag ("1860 plain motor fin wing") matches; --opt: also run one round of the optimiser
+//   (few candidates) on those that match
+// exit 1 on a design error or a combination without a feasible start for the optimiser
+import os from "os";
+import { fork } from "child_process";
 import { readFiles } from "./engine_vs_native.mjs";
-import { loadDesign } from "../src/scad/engine.js";
-import { designFeatures, resolveConfig, combos, PRINTERS } from "../src/wizard.js";
+import { loadDesign, NullBuilder } from "../src/scad/engine.js";
+import { designFeatures, templates, resolveConfig, combos, balance, BALANCE_VALUES, PRINTERS } from "../src/wizard.js";
 import { designParams, generateDesign, airfoilCatalog } from "../src/model.js";
+import { DEFAULTS, snippet, optimize, startState, stateOverrides } from "../src/optimizer.js";
 
 const REPORT_FAIL = /TOO TALL|DOES NOT FIT|TOO THIN|TOO SMALL|UNSTABLE|\bFAIL/;
-const files = readFiles();
-const catalog = airfoilCatalog(files);
-const designs = Object.keys(files).filter((f) => f.startsWith("designs/") && !/\/_/.test(f) && !/_opt\b|optimi[sz]ed/.test(f));
-const feats = designs.map((d) => designFeatures(files, d));
+class SkipReport extends NullBuilder { user(name, bg, fn) { if (name !== "report") fn(); } }
 const args = process.argv.slice(2);
+const opt = (n) => { const i = args.indexOf(n); return i < 0 ? undefined : args.splice(i, 2)[1]; };
+const jobs = +(opt("--jobs") ?? Math.max(1, Math.min(8, os.cpus().length - 2)));
+const optRe = opt("--opt"), only = new RegExp(opt("--only") ?? "");
+const tag = (c) => `${c.span} ${c.mission} ${c.motor ? "motor" : "glider"} ${c.stab} ${c.control}`;
 const verbose = args.includes("--verbose");
 const spans = args.filter((a) => /^\d+$/.test(a)).map(Number);
-const all = [...new Set(feats.map((f) => f.span))].filter((s) => !spans.length || spans.includes(s)).sort((a, b) => a - b);
-let nErr = 0, nFail = 0, n = 0;
-for (const span of all) {
-  for (const c of combos(feats, span)) {
-    const r = resolveConfig(feats, { ...c, bed: PRINTERS[0][1] });
-    const params = designParams(files, r.base).params;
-    const text = generateDesign({ name: "wizard", base: r.base, title: "", overrides: r.overrides, params, files, catalog });
-    const path = "designs/_wizard.scad";
-    let fails = [], err = null;
-    try {
-      const out = loadDesign({ ...files, [path]: text }, path, { part: '"none"' }).run();
-      fails = out.echo.filter((l) => REPORT_FAIL.test(l)).map((l) => l.replace(/^ECHO: "?|"$/g, ""));
-    } catch (e) { err = e.message; }
-    n++;
-    const tag = `${span} ${c.mission} ${c.motor ? "motor" : "glider"} ${c.stab} ${c.control}`;
-    if (err) { nErr++; console.log(`ERROR ${tag} (base ${r.base}): ${err.slice(0, 300)}`); }
-    else if (fails.length) { nFail++; console.log(`${fails.length} fail  ${tag} (base ${r.base.replace(/^designs\//, "")})`); if (verbose) for (const f of fails) console.log("      " + f.slice(0, 260)); }
-    else console.log(`ok      ${tag} (base ${r.base.replace(/^designs\//, "")})`);
-  }
+
+const files = readFiles();
+for (const f of Object.keys(files)) if (/\/_/.test(f)) delete files[f];
+const catalog = airfoilCatalog(files);
+const designs = templates(files, Object.keys(files).filter((f) => f.startsWith("designs/")));
+const feats = designs.map((d) => designFeatures(files, d));
+const all = [...new Set(feats.map((f) => f.span))].filter((s) => !spans.length || spans.includes(s)).sort((a, b) => a - b)
+  .flatMap((s) => combos(feats, s)).filter((c) => only.test(tag(c)));
+
+async function one(c) {
+  const r = resolveConfig(feats, { ...c, bed: PRINTERS[0][1] });
+  const params = designParams(files, r.base).params;
+  const design = (ov) => generateDesign({ name: "wizard", base: r.base, title: "", overrides: ov, params, files, catalog });
+  const path = "designs/_wizard.scad";
+  const run = (text, gb) => loadDesign({ ...files, [path]: text }, path, { part: '"none"' }).run({}, gb);
+  const res = { tag: tag(c), base: r.base.replace(/^designs\/|\.scad$/g, "") };
+  try {
+    const b = await balance(r, c.motor, async (base, ov) => {
+      const out = run(design(ov));
+      const unknown = out.warnings.find((w) => /unknown (function|variable|module)/.test(w));
+      if (unknown) throw new Error(unknown);
+      return { fails: out.echo.filter((l) => REPORT_FAIL.test(l)).map((l) => l.replace(/^ECHO: "?|"$/g, "")), values: Object.fromEntries(BALANCE_VALUES.map((n) => [n, out.G[n]])) };
+    });
+    Object.assign(res, { fails: b.fails, notes: b.notes });
+    const full = optRe !== undefined && new RegExp(optRe).test(tag(c));
+    const o = { ...DEFAULTS, rounds: full ? 1 : 0, twist: full ? "load" : "prandtl" };
+    const value = (n) => b.overrides[n] ?? params.find((p) => p.name === n)?.expr;
+    const snip = snippet(o), log = [];
+    const q = await optimize({ start: startState(value, o), cand: { af: full ? ["MH60", "MH45", "HS522", "EH2010"].filter((n) => catalog[n]) : [], sweeps: full ? [12, 15, 18, 20] : [], washouts: [], shapes: [], extra: {} },
+      o, evalState: async (s) => run(design({ ...b.overrides, ...stateOverrides(s) }) + "\n" + snip, new SkipReport()).G.__opt,
+      log: (l) => log.push(l), progress() {}, stopped: () => false });
+    res.opt = { ok: q.res.s > 0, why: q.res.why, ld0: q.history[0].res.s, ld: q.res.s, sm: q.res.r?.sm, nose: q.best.nose, log };
+  } catch (e) { res.err = String(e.message || e); }
+  return res;
 }
-console.log(`${n} combinations: ${n - nErr - nFail} pass, ${nFail} with failed checks, ${nErr} errors`);
-process.exit(nErr ? 1 : 0);
+
+if (process.send) {                      // a worker: combination numbers in, results out
+  process.on("message", async (i) => { process.send({ i, r: await one(all[i]) }); });
+} else {
+  const out = new Array(all.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(jobs, all.length) }, () => new Promise((resolve, reject) => {
+    const w = fork(new URL(import.meta.url).pathname, process.argv.slice(2));
+    const feed = () => { if (next < all.length) w.send(next++); else { w.kill(); resolve(); } };
+    w.on("message", (m) => { out[m.i] = m.r; feed(); });
+    w.on("error", reject);
+    w.on("exit", (code) => { if (code) reject(new Error(`worker ended (${code})`)); });
+    feed();
+  })));
+  let nErr = 0, nFail = 0, nOpt = 0;
+  for (const r of out) {
+    if (r.err) { nErr++; console.log(`ERROR   ${r.tag} (base ${r.base}): ${r.err.slice(0, 300)}`); continue; }
+    if (r.fails.length) nFail++;
+    if (!r.opt.ok) nOpt++;
+    console.log(`${r.fails.length ? `${r.fails.length} fail ` : "ok     "} ${r.tag} (base ${r.base}); optimiser: ${r.opt.ok ? `L/D ${r.opt.ld0.toFixed(2)}${r.opt.ld > r.opt.ld0 ? ` -> ${r.opt.ld.toFixed(2)}` : ""} at SM ${r.opt.sm.toFixed(0)} %` : `INFEASIBLE START: ${r.opt.why}`}${r.opt.nose ? `, nose +${r.opt.nose} mm` : ""}`);
+    if (verbose) for (const f of [...r.notes, ...r.fails, ...r.opt.log]) console.log("      " + f.slice(0, 260));
+  }
+  console.log(`${out.length} combinations: ${out.length - nErr - nFail} pass, ${nFail} with failed checks, ${nErr} errors; optimiser: ${out.length - nErr - nOpt} with a feasible start, ${nOpt} without`);
+  process.exit(nErr || nOpt ? 1 : 0);
+}

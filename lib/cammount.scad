@@ -17,12 +17,12 @@ CAM_S  = cam_size[0];                                      // case width = heigh
 CAM_D  = cam_size[1];                                      // case depth (lens excluded)
 CAM_Y0 = CAM_S/2 + cam_clear;                              // cheek inner face (|Y|)
 CAM_Y1 = CAM_Y0 + cam_wall;                                // cheek outer face
-CAM_XA = cam_x - 2;                                        // base from just ahead of the case front ...
-CAM_XB = cam_x + CAM_D + 2;                                // ... to just behind it
+CAM_XA = CAM_X - 2;                                        // base from just ahead of the case front ...
+CAM_XB = CAM_X + CAM_D + 2;                                // ... to just behind it
 // the camera's floor: cam_floor above the highest point of the skin under the base
 CAM_ZB = max([for (k = [0:8], j = [0:4]) b_up(lerp(CAM_XA, CAM_XB, k/8), CAM_Y1*j/4)]) + cam_floor;
 // pivot (the case's side screws, cam_hole[0] behind its front, at mid height): the case clears the floor up to cam_tilt
-CAM_P  = [cam_x + cam_hole[0], CAM_ZB + CAM_S/2 + 1 + cam_hole[0]*sin(max(0, cam_tilt))];
+CAM_P  = [CAM_X + cam_hole[0], CAM_ZB + CAM_S/2 + 1 + cam_hole[0]*sin(max(0, cam_tilt))];
 module cam_half() {                                         // the left half (Y <= 0), aircraft frame
   difference() {
     union() {
