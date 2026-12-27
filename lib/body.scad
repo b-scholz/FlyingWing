@@ -333,8 +333,16 @@ module rc_voids() { rf_pockets(); rc_bore_voids(); rc_slits(); }
 // lines on both sides of it butt-join, as at the rib slits; it stops short of the face, so the plate stays whole).
 function rc_sy0(k) = k == 2 && FS ? rc_y0(k) : min(RC_Y0, cav_a(rc_xf(k) - 0.5) - 1, cav_a(rc_xa(k)) - 1);
 // (none for an open bushing seat: open to the face, it is part of the loop already, and a slit to the cavity would part the layer)
+// body_tail prints nose up, so the slit begins at its aft end xb, over the whole side wall at once: a web from the cavity to
+// the face in one layer. Up to RC_BR that is a bridge; where the wall is wider (more sweep, a wide lifting body) the slit
+// starts further aft at the cavity and grows outward at 45 deg, until the rest is a bridge.
+RC_BR = 7;
+function rc_web(k) = bw - root_cap_t - cav_a(rc_xa(k)) - RC_BR;                              // the web's length beyond a bridge
 module rc_slits() both_sides() for (k = [0:RC_K]) if (!(k == 2 && TB_OPEN)) let(xa = rc_xf(k) - 0.5, xb = rc_xa(k), y1 = bw - root_cap_t)
 {
+  if (rc_web(k) > 0) let(xc = xb + rc_web(k) + 1, zf = function(y) rc_pt(k, y)[2])
+    hull() for (p = [[xb - 0.1, rc_sy0(k)], [xb - 0.1, y1 - RC_BR], [xb, y1 - RC_BR], [xc, min(cav_a(xc), cav_a(xb)) - 1.5]])
+      translate([p[0], p[1], zf(p[1])]) cube([0.01, 0.01, slit_w], center = true);
   hull() for (y = [rc_sy0(k), y1], x = [xa, xb]) let(p = rc_pt(k, y)) translate([x, y, p[2]]) cube([0.01, 0.01, slit_w], center = true);
   // ahead of the bore: the flange pocket's forward extension (rf_ext), from inside the cavity there
   if (rf_ext(k) > 0) let(xe = rc_xf(k) - rf_ext(k) + 0.3, y0 = min(rc_sy0(k), cav_a(xe) - 1))

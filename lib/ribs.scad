@@ -58,8 +58,19 @@ function stg_a(x, s, chs) = rib_stagger <= 0 || x <= 0 || x >= 100 ? 0 :
 function band_ring_st(s, sg, chs) = let(h = mm2n(bridge_h/2, s)) concat(
   [for (i = [N:-1:0]) let(x = XB[i]) [x, fc(x, s) + sg*mm2n(stg_a(x, s, chs), s) + h]],
   [for (i = [0:N])    let(x = XB[i]) [x, fc(x, s) + sg*mm2n(stg_a(x, s, chs), s) - h]]);
-// the band from sa to sb of a part printed on its station s0
-module stg_band(s0, sa, sb, chs) if (rib_stagger <= 0) loft([for (i = [0:16]) let(s = lerp(sa, sb, i/16)) ring3d(band_ring(s), s)]);
+// the band from sa to sb of a part printed on its station s0; ahead of the nose box's aft wall (nose_ribs: the ribs run on
+// through the box) there is none: there the ribs end on the forward spoke (lib/nosebox.scad: nose_rib_zone). Toward the
+// leading edge the camber line dips below that spoke, and a band there would cut the piece of slit between the two off
+// from both skins: a closed void that starts in mid-air.
+module stg_band(s0, sa, sb, chs, nose_ribs = false)
+  if (!nose_ribs) stg_band_full(s0, sa, sb, chs);
+  else difference() {
+    stg_band_full(s0, sa, sb, chs);
+    let(n = 32, zs = [for (i = [0:n]) lerp(sa - 1, sb + 1, i/n)])
+      rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
+        polygon(concat([for (z = zs) [xle(z) - 20, z]], [for (i = [n:-1:0]) [nose_x_mm(zs[i]), zs[i]]]));
+  }
+module stg_band_full(s0, sa, sb, chs) if (rib_stagger <= 0) loft([for (i = [0:16]) let(s = lerp(sa, sb, i/16)) ring3d(band_ring(s), s)]);
   else let(nc = max(2, ceil((sb - sa)/2.5)), cs = [for (j = [0:nc]) lerp(sa, sb, j/nc)],
            P = [for (s = cs) ring3d(band_ring_st(s, 1, chs), s)], M = [for (s = cs) ring3d(band_ring_st(s, -1, chs), s)])
     loft(stair_rings(cs, P, M, s0, 1));

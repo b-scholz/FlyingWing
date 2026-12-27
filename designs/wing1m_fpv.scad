@@ -82,7 +82,7 @@ motor_mass    = 27;
 motor_kv      = 2300;
 prop_pitch    = 4;
 battery_cells = 2;
-static_thrust = 270;
+static_thrust = 279;
 
 /* [Mass & CG] */
 battery_mass  = 100;    // 2S 3500 Li-ion (2 x 18650, ~47 g each + leads and wrap)

@@ -56,8 +56,14 @@ module nose_rib_zone(z0, z1, n = 32) {
   // nor closer to the LE than a bridge + 2 lines (+ an inset neck's 2 lines + joint_gap, = SL_D): there a rib slit runs along the steep nose skin
   // and the strip between them breaks off
   rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
-    polygon(concat([for (z = zs) [xle(z) - 20, z]], [for (i = [n:-1:0]) [xle(zs[i]) + bridge_h + 4*line_width + joint_gap, zs[i]]]));
+    polygon(concat([for (z = zs) [xle(z) - 20, z]],
+                   [for (i = [n:-1:0]) [max(xle(zs[i]) + bridge_h + 4*line_width + joint_gap, nose_spoke_x(zs[i])), zs[i]]]));
 }
+// where the forward spoke leaves the nose (it is level in the print, the nose droops with the twist and the camber: it comes out
+// through the upper skin a little behind the leading edge): x of the first point with a line between it and either skin, also in
+// a joint's neck (inset by 2 lines + joint_gap, = SL_D). Ahead of it a rib would run from skin to skin and cut the nose tip off.
+function nose_spoke_x(z) = let(y = to3d(nose_hub(z), z)[1])
+  bisect(function(x) min(skin3d(x, z, 1) - y, y - skin3d(x, z, -1)) - 3*line_width - joint_gap, xle(z) + 0.2, nose_x_mm(z), true);
 // removes the diagonal rib slits in front of the upright nose box aft wall
 // (+ slit_w/2 + bridge_h, so the rib ends fuse with the wall)
 module nose_rib_stop(z0, z1, n = 32)

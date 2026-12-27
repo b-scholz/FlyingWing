@@ -107,7 +107,7 @@ motor_mass    = 94;
 motor_kv      = 880;
 prop_pitch    = 4;
 battery_cells = 4;
-static_thrust = 1269;
+static_thrust = 1327;
 
 /* [Mass & CG] */
 battery_mass  = 290;    // 4S 2600
