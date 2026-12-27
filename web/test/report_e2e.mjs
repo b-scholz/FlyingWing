@@ -1,7 +1,7 @@
 // =====================================================================
 //  The designer's design report in headless Chrome: dist/flyingwing.html (file://, no server), wing1000_fin_motor with a changed
 //  span; the Report tab, its HTML and PDF buttons and the ZIP's report.html / report.pdf.
-//  Checks: the HTML has the sections of `make report`, eight charts, three pictures, the changed parameter and every
+//  Checks: the HTML has the sections of `make report`, sixteen charts, three pictures, the changed parameter and every
 //  line of the design checks (its details as checks.js formats them), and so has the text; the Summary tab its figures; the PDF is well formed (xref offsets point at their objects, %%EOF), has pages, fonts,
 //  the pictures and the text. Writes them to <tmp>/fw_report_e2e/ for a look. (The text against make_report.py's:
 //  report_parity.mjs.)
@@ -64,13 +64,13 @@ const html = buf("rep_test_report.html").toString("utf8"), pdf = buf("rep_test_r
 fs.writeFileSync(path.join(OUT, "report.html"), html); fs.writeFileSync(path.join(OUT, "report.pdf"), pdf);
 
 // HTML: the sections, tables, charts and pictures of `make report`, the changed parameter, the design checks' text
-for (const s of ["rep_test: design report", "At a glance", "Handling", "All design checks and dimensions", "Print heights", "1 Overview", "2 Configuration", "3 Weights and balance", "4 Performance", "5 Spanwise loading", "6 Stability", "8 Parts and checks", "Bill of materials",
+for (const s of ["rep_test: design report", "At a glance", "Handling", "All design checks and dimensions", "Print heights", "1 Overview", "2 Configuration", "3 Weights and balance", "4 Performance", "5 Spanwise loading", "6 Stability", "8 Parts and checks", "Flight and load estimates", "Compared with the starting design", "Circling flight", "Wind and speed to fly", "Flight time and distance", "Take-off weight", "Battery position and balance range", "Loads and spar strength", "Servo torque", "Bill of materials",
   "Appendix: all parameters", "Set by <code>rep_test.scad</code>", "<code>span</code>", "<code>1050</code>", "Report test", "Base design <code>designs/wing1000_fin_motor.scad</code>", "--accent: #2a78d6"]) if (!html.includes(s)) fail("html lacks " + s);
 const vis = await js(`[document.querySelectorAll("#dash .tile").length, document.querySelectorAll("#dash svg").length, document.querySelectorAll("#dash .hrow").length, document.querySelector("#checks .verdict")?.textContent].join()`);
-if (!/^6,7,6,(✓ All|✕ \d+) design check/.test(vis)) fail("Summary tab: " + vis);
+if (!/^6,16,6,(✓ All|✕ \d+) design check/.test(vis)) fail("Summary tab: " + vis);
 if (/not generated|undefined|NaN/.test(html.replace(/<style[^]*?<\/style>/, "").replace(/data:image[^"]*/g, ""))) fail("html: a missing figure or value");
 const count = (re) => (html.match(re) || []).length;
-if (count(/<svg /g) !== 8 || count(/data:image\/png;base64,/g) !== 3) fail(`html: ${count(/<svg /g)} charts, ${count(/data:image\/png;base64,/g)} pictures (8 and 3 expected)`);
+if (count(/<svg /g) !== 16 || count(/data:image\/png;base64,/g) !== 3) fail(`html: ${count(/<svg /g)} charts, ${count(/data:image\/png;base64,/g)} pictures (16 and 3 expected)`);
 const raw = (await js(`document.querySelector("#reportText").textContent`)).split("\n"), lines = raw.filter((l) => l && !/^(PARTS \[|BOM\||=== )/.test(l));
 const checks = parseChecks(raw), squash = (s) => s.replace(/\s+/g, "");
 if (checks.length !== lines.length) fail(`${checks.length} checks from ${lines.length} report lines`);
@@ -82,7 +82,7 @@ if (!/1050 mm/.test(txt) || !txt.includes("AT A GLANCE") || checks.some((c) => !
 if (txt.split("\n").some((l) => [...l].length > 100)) fail("report text: a line over 100 columns");
 // the Report tab shows the same document
 await js(`document.querySelector('#tabs [data-tab="report"]').click(); true`);
-await until(`document.querySelector("#reportFrame").contentDocument?.querySelectorAll("svg").length === 8`, "report tab", 60);
+await until(`document.querySelector("#reportFrame").contentDocument?.querySelectorAll("svg").length === 16`, "report tab", 60);
 await cdp("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
 await sleep(500);
 fs.writeFileSync(path.join(OUT, "tab.png"), Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64"));

@@ -10,6 +10,7 @@
 // =====================================================================
 import { parseChecks, bomRows, CHECK_GROUPS } from "./checks.js";
 import { handling } from "./dashboard.js";
+import { flightMarkdown } from "./flight_text.js";
 
 const G0 = 9.81;
 
@@ -59,10 +60,10 @@ function itemNames(n, sc) {
   return names.map((m) => ren[m] ?? m);
 }
 export function reportData(json, name) {
-  const [wing, body, cone, span, polar, it, scalars] = JSON.parse(json.replace(/undef/g, "null").replace(/\b(nan|-?inf)\b/g, "null"));
+  const [wing, body, cone, span, polar, it, scalars, tables] = JSON.parse(json.replace(/undef/g, "null").replace(/\b(nan|-?inf)\b/g, "null"));
   const sc = Object.fromEntries(scalars);
   const names = itemNames(it.length, sc);
-  return { name, wing, body, cone, span, polar, sc, items: it.map(([mass, x], i) => ({ name: names[i], mass, x })) };
+  return { name, wing, body, cone, span, polar, sc, tables: Object.fromEntries(tables || []), items: it.map(([mass, x], i) => ({ name: names[i], mass, x })) };
 }
 export const polarCol = (D, n) => { const k = POLAR_COLS.indexOf(n); return D.polar.map((r) => r[k]); };
 
@@ -131,14 +132,15 @@ function configSections(params, overridden) {
   return md;
 }
 
-function table(head, rows, align) {
+export function table(head, rows, align) {
   align = align || ["l", ...head.slice(1).map(() => "r")];
   return [`| ${head.join(" | ")} |`, `| ${align.map((a) => (a === "r" ? "---:" : a === "c" ? ":---:" : "---")).join(" | ")} |`,
     ...rows.map((r) => `| ${r.join(" | ")} |`)].join("\n");
 }
 
 // ---------------------------------------------------------------- the document
-// info: { stamp, design ("designs/x.scad"), text (its source), bases: [[path, source]] nearest first, fails, warns, lines (the design report's echo), parts: [names] }
+// info: { stamp, design ("designs/x.scad"), text (its source), bases: [[path, source]] nearest first, fails, warns, lines (the design report's echo), parts: [names],
+//         est: the flight and load estimates (flight.js), or none }
 export function reportMarkdown(D, info) {
   const sc = D.sc, name = D.name, p = performance(D);
   const WL = sc.AUW / (sc.AREA / 1e4);
@@ -165,6 +167,7 @@ export function reportMarkdown(D, info) {
   const md = [`# ${name}: design report`, "", info.stamp, "",
     "**Contents:** [At a glance](#at-a-glance) · [1 Overview](#1-overview) · [2 Configuration](#2-configuration) · [3 Weights and balance](#3-weights-and-balance) · [4 Performance](#4-performance) · " +
     "[5 Spanwise loading](#5-spanwise-loading) · [6 Stability](#6-stability) · [7 Dynamic modes](#7-dynamic-modes) · [8 Parts and checks](#8-parts-and-checks) · " +
+    (info.est ? "[Flight and load estimates](#flight-and-load-estimates) · " : "") +
     "[9–14 Structure to flight controller](#9-14-structure-to-flight-controller) · [Appendix: all parameters](#appendix-all-parameters)", ""];
   if (warn.length) md.push("> **Notes**", ">", ...warn.map((w) => `> * ${w}`), "");
 
@@ -301,6 +304,9 @@ export function reportMarkdown(D, info) {
     const rows = all.filter((c) => c.group === gr);
     if (rows.length) md.push(`#### ${gr}`, "", table(["item", "status", "details"], rows.map((c) => [bar(c.title), c.status === "failed" ? "**FAILED**" : c.status, bar(c.details.join("; "))]), ["l", "l", "l"]), "");
   }
+
+  // ================================================================ estimates
+  if (info.est) md.push(flightMarkdown(D, p, info.est));
 
   // ================================================================ 9-14
   md.push("## 9–14 Structure to flight controller", "",

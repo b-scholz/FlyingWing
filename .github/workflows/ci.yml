@@ -50,6 +50,9 @@ jobs:
         working-directory: web
         env:
           PYTHON: python
+      - name: The browser's flight and load estimates (web/test/flight_check.mjs)
+        run: node test/flight_check.mjs
+        working-directory: web
 
   golden:
     name: golden values

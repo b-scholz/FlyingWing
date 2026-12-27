@@ -68,7 +68,7 @@
 #                        writes the result into the design file); make optimize-vlm: tools/optimize_vlm.py likewise
 #   make serve           the local server (tools/server.py, http://localhost:8765): the browser designer runs the
 #                        reports, STLs, checks, optimisers and build instructions of any design through it
-#   make test            what CI runs: lint, Python smoke test, server smoke test, golden values, report-parity, engines
+#   make test            what CI runs: lint, Python smoke test, server smoke test, golden values, report-parity, flight-check, engines
 #   make golden          key figures of every design (geometry, mass, CG / NP, lifting line, stability, report checks)
 #                        against tests/golden/*.json; make golden-update rewrites them after an intended change
 #   make engines         every design's report: the JS engine against a fresh desktop OpenSCAD run
@@ -172,7 +172,7 @@ LROT_assembly      := 0
 LROT_exploded      := 270
 LROT_exploded_flap := 0
 
-.PHONY: printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm serve server-test server-e2e report-e2e parts-e2e wizard-e2e report-parity \
+.PHONY: printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm serve server-test server-e2e report-e2e parts-e2e wizard-e2e report-parity flight-check \
         clean clean-stl clean-reports distclean help
 .DELETE_ON_ERROR:
 
@@ -420,6 +420,9 @@ printtest-e2e: web/dist/printtest.html
 # the browser's design report against make_report.py on the same data: the same text and tables (~30 s)
 report-parity: web/node_modules | $(PY)
 	cd web && PYTHON="$(abspath $(PY))" node test/report_parity.mjs
+# the browser's flight and load estimates against closed forms and the desktop tools' results (~5 s)
+flight-check: web/node_modules
+	cd web && node test/flight_check.mjs
 report-e2e: web/dist/flyingwing.html
 	cd web && node test/report_e2e.mjs
 # the wizard's balance and the optimiser on its design, in headless Chrome
@@ -427,7 +430,7 @@ parts-e2e: web/dist/flyingwing.html
 	cd web && node test/parts_e2e.mjs
 wizard-e2e: web/dist/flyingwing.html
 	cd web && node test/wizard_e2e.mjs
-test: lint pytest-smoke unit server-test golden report-parity engines
+test: lint pytest-smoke unit server-test golden report-parity flight-check engines
 
 # ---------------------------------------------------------------- Python environment
 venv: $(VENV)/bin/python

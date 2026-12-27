@@ -14,7 +14,7 @@ const HERE = path.dirname(new URL(import.meta.url).pathname), ROOT = path.resolv
 const PY = process.env.PYTHON || (fs.existsSync(path.join(ROOT, ".venv/bin/python")) ? path.join(ROOT, ".venv/bin/python") : "python3");
 fs.mkdirSync(OUT, { recursive: true });
 const BUNDLE = path.join(OUT, `report_${process.pid}.mjs`);
-await esbuild.build({ stdin: { contents: 'export * from "./src/report_data.js"; export * from "./src/report_charts.js"; export * from "./src/report_doc.js"; export { designChain } from "./src/model.js";', resolveDir: path.join(HERE, "..") },
+await esbuild.build({ stdin: { contents: 'export * from "./src/report_data.js"; export * from "./src/report_charts.js"; export * from "./src/report_doc.js"; export * from "./src/flight.js"; export { designChain } from "./src/model.js";', resolveDir: path.join(HERE, "..") },
   bundle: true, format: "esm", outfile: BUNDLE, loader: { ".css": "text" }, logLevel: "warning" });
 const R = await import(BUNDLE);
 fs.rmSync(BUNDLE);
@@ -44,14 +44,15 @@ for (const name of designs) {
   const D = R.reportData(r.G.RD_TXT, name);
   const clean = r.echo.map((l) => l.replace(/^ECHO: /, "").replace(/^"|"$/g, ""));
   const bases = R.designChain(files, p).filter((q) => q !== p).reverse().map((q) => [q, files[q]]);
-  const md = R.reportMarkdown(D, { stamp: "Generated", design: p, text: files[p], bases, fails: [], warns: [], lines: clean, parts: r.G.ALL_PARTS.map((q) => q[0]) });
+  const P = R.performance(D), est = R.estimates(D, P, { texts: R.designChain(files, p).map((q) => files[q]), base: { D, P } });
+  const md = R.reportMarkdown(D, { est, stamp: "Generated", design: p, text: files[p], bases, fails: [], warns: [], lines: clean, parts: r.G.ALL_PARTS.map((q) => q[0]) });
   const dir = path.join(OUT, name); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "data.json"), JSON.stringify({ design: p, name, sc: D.sc, polar_cols: R.POLAR_COLS, polar: D.polar, items: D.items }));
   const q = spawnSync(PY, ["tools/make_report.py", p, "--out", dir, "--stl", dir], { cwd: ROOT });
   if (q.status !== 0) { console.log(q.stderr.toString()); process.exit(1); }
   const py = fs.readFileSync(path.join(dir, "README.md"), "utf8");
   fs.writeFileSync(path.join(dir, "web.md"), md);
-  const figs = R.reportCharts(D, R.performance(D), clean), o = { title: `${name}: design report`, name };
+  const figs = R.reportCharts(D, P, clean, est), o = { title: `${name}: design report`, name };
   fs.writeFileSync(path.join(dir, "web.html"), R.reportHtml(md, figs, o)); fs.writeFileSync(path.join(dir, "web.pdf"), R.reportPdf(md, figs, o)); fs.writeFileSync(path.join(dir, "web.txt"), R.reportText(md));
   // sections 1-6 and the appendix, without images and the lines that name files of the report folder
   const pick = (s) => ["1 Overview", "2 Configuration", "3 Weights and balance", "4 Performance", "5 Spanwise loading", "6 Stability", "Appendix: all parameters"].flatMap((h) => {

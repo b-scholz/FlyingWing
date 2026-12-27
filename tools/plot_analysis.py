@@ -79,7 +79,7 @@ def export(design):
     m = re.search(r"PLOTJSON (\[.*\])\"", txt)
     if not m:
         raise SystemExit(f"OpenSCAD export failed:\n{r.stderr[-3000:]}")
-    W, B, C, SP, P, IT, sc = json.loads(m.group(1).replace("undef", "null"))
+    W, B, C, SP, P, IT, sc = json.loads(m.group(1).replace("undef", "null"))[:7]      # (the tables after them: web/src/flight.js)
     return (np.array(W, float), np.array(B, float), np.array(C, float), np.array(SP, float), np.array(P, float),
             np.array(IT, float), dict(sc))
 
