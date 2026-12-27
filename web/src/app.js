@@ -294,6 +294,7 @@ async function runEval() {
   const text = designText();
   $("#scadText").textContent = text;
   setStatus("evaluating…", "busy");
+  waiting(true, "#viewWait", ...($("#dash").dataset.key === text ? [] : ["#sumWait"]), ...($("#reportFrame").dataset.key === text ? [] : ["#repWait"]));
   const t0 = performance.now();
   try {
     const r = await preview.run({ type: "eval", path: WORK_PATH, text, part: state.view, side: "left", mode: "capture", values: [...SUMMARY_NAMES, "ALL_PARTS", "bed"] });
@@ -301,6 +302,7 @@ async function runEval() {
     state.last = r;
     state.parts = r.parts || [];
     viewer.setMeshes(r.meshes, { keepView: state.keepView });
+    waiting(false, "#viewWait");
     state.keepView = true;
     renderSummary(r);
     renderReport(r);
@@ -311,13 +313,15 @@ async function runEval() {
     setStatus(fails ? `${fails} check${fails > 1 ? "s" : ""} failed` : `ok · ${((performance.now() - t0) / 1000).toFixed(1)} s`, fails ? "warn" : "ok");
   } catch (e) {
     if (e.message === "cancelled" || seq !== evalSeq) return;
-    setStatus("error", "err");
+    setStatus("error", "err"); waiting(false);
     $("#reportText").textContent = e.message;
     $("#checks").textContent = "";
     $("#checks").append(el("div", { class: "chk fail" }, "Design error: " + e.message));
     showTab("summary");
   }
 }
+// the turning symbols over the 3D view, the Summary's pictures and the report (index.html shows them from the start)
+function waiting(on, ...ids) { for (const id of ids.length ? ids : ["#viewWait", "#sumWait", "#repWait"]) $(id).hidden = !on; }
 function setStatus(t, cls) { const s = $("#status"); s.textContent = t; s.className = cls || ""; }
 
 // the Summary tab: the verdict of the design checks, the key figures as pictures (dashboard.js), every number and check below
@@ -359,9 +363,8 @@ const rodNote = (E) => { const L = E.loads, weak = L.worst.factor < ASSUME.sf; r
 async function showFigures() {
   if (!state.last || $("#t-summary").hidden) return;
   const text = designText(), box = $("#dash"), lines = cleanLines(state.last.echo);
-  if (box.dataset.key === text) return;
-  box.classList.add("old");
-  if (!box.childElementCount) box.append(el("p", { class: "hint" }, "computing the figures…"));
+  if (box.dataset.key === text) return waiting(false, "#sumWait");
+  box.classList.add("old"); waiting(true, "#sumWait");
   try {
     const { D, P, E } = await reportNumbers(text);
     if (designText() !== text) return;
@@ -377,8 +380,8 @@ async function showFigures() {
       group("flying", P.motor ? "Circling, wind and flight time" : "Circling and wind", fig(circleFig(D, P, E, W), "sink rate over the turn radius"), fig(windFig(P, W), "distance over ground in wind"), fig(enduranceFig(E, W), "flight time and distance over airspeed")),
       group("loads", "Loads and servos", fig(loadsFig(E, W), "load factor over airspeed"), rodNote(E), fig(servoFig(E, W), "servo torque over airspeed")),
       group("mass", "Weight and printing", fig(massFig(D, W), "masses"), fig(weightFig(D, P, W), "airspeeds over the all-up weight"), printFit(lines).length ? fig(printFitFig(D, lines, W), "print heights") : null));
-    box.dataset.key = text; box.classList.remove("old");
-  } catch (e) { if (e.message !== "cancelled" && designText() === text) { box.textContent = ""; box.append(el("p", { class: "hint" }, `no figures: ${e.message}`)); } }
+    box.dataset.key = text; box.classList.remove("old"); waiting(false, "#sumWait");
+  } catch (e) { if (e.message !== "cancelled" && designText() === text) { waiting(false, "#sumWait"); box.classList.remove("old"); box.textContent = ""; box.append(el("p", { class: "hint" }, `no figures: ${e.message}`)); } }
 }
 // hover texts of the figures (figSvg: data-tip)
 function initTips() {
@@ -446,13 +449,13 @@ function buildReport() {
 async function showReport() {
   if (!state.last || $("#t-report").hidden) return;
   const s = $("#reportStatus"), text = designText();
-  if ($("#reportFrame").dataset.key === text) return;
-  s.textContent = "writing the report…";
+  if ($("#reportFrame").dataset.key === text) return waiting(false, "#repWait");
+  s.textContent = ""; waiting(true, "#repWait");
   try {
     const r = await buildReport();
     if (designText() !== text) return;
-    $("#reportFrame").srcdoc = r.html; $("#reportFrame").dataset.key = text; s.textContent = "";
-  } catch (e) { if (e.message !== "cancelled") s.textContent = `no report: ${e.message}`; }
+    $("#reportFrame").srcdoc = r.html; $("#reportFrame").dataset.key = text; waiting(false, "#repWait");
+  } catch (e) { if (e.message !== "cancelled" && designText() === text) { s.textContent = `no report: ${e.message}`; waiting(false, "#repWait"); } }
 }
 async function downloadReport(kind) {
   if (!state.last) return;
@@ -659,14 +662,15 @@ function showExport() {
   partPool ??= new Pool(ENGINE_SRC, Math.max(1, Math.min(6, CORES - 2)), initFiles);
   jobs.sort((a, b) => (a.side === "right") - (b.side === "right"));
   Promise.all(jobs.map(async (j) => {
-    cell(j.name, "st").textContent = "preview…";
+    const card = $(`#x-${CSS.escape(j.name)}`), done = () => { if (previews.key === key) card.classList.remove("drawing"); };
+    cell(j.name, "st").textContent = "preview…"; card.classList.add("drawing");
     try {
       const r = await partPool.run({ type: "eval", path: WORK_PATH, text, part: j.part, side: j.side || "left", mode: "capture", values: [] });
       if (previews.key !== key) return;
       previews.src.set(j.name, { meshes: r.meshes });
       if (cell(j.name, "st")?.textContent === "preview…") cell(j.name, "st").textContent = "";
-      drawPart(j.name); previews.view.get(j.name)?.canvas.classList.remove("old");
-    } catch (e) { if (e.message !== "cancelled" && previews.key === key && cell(j.name, "st")) cell(j.name, "st").textContent = "no preview: " + e.message; }
+      drawPart(j.name); previews.view.get(j.name)?.canvas.classList.remove("old"); done();
+    } catch (e) { done(); if (e.message !== "cancelled" && previews.key === key && cell(j.name, "st")) cell(j.name, "st").textContent = "no preview: " + e.message; }
   })).then(() => { if (previews.key === key) previews.busy = false; });
 }
 function enlarge(name) {
