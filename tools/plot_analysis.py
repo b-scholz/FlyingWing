@@ -23,61 +23,29 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+DATA = os.path.join(ROOT, "tools", "report_data.scad")        # the exported numbers (shared with the browser designer)
 EXPORT = """
 include <{design}>
 part = "none";
-NW = 120;
-CLS = [for (c = [0.08:0.02:1.001]) c];
-WING = [for (i = [0:NW]) let(u = i/NW, s = S*(0.5*u + 0.5*sin(90*u))) [bw + s, xle(s), xte(s), hinge_x_mm(s), on_el(bw + s) ? 1 : 0]];
-BODY = [for (j = [0:16]) let(y = j*bw/16) [y, b_xle(y), b_xle(y) + b_c(y)]];
-CONE = [for (k = [0:16]) let(X = tail_x + cone_len*k/16) [X, max([for (p = cone_ring(X)) abs(p[0])])]];
-SPAN = [for (q = LL_G) let(re = V_CRUISE*q[2]/1000/NU_AIR)
-         [q[0], q[2], ll_tw(q[0]), ll_a0(q[0]), q[4], ll_cl(q, cl_design), sec_clmax(max(0, q[0] - bw), re), re,
-          let(t = ll_trim(cl_design, CG_BUILT)) q[7] + t[0]*q[6] + t[1]*q[8]]];
-POLAR = [for (c = CLS) let(t = ll_trim(c, CG_BUILT), tt = ll_trim(c, CG_TGT))
-          [c, v_at(c), cdi_at(c), cdp_at(c), CD_BASE, ld_at(c), ld_trim(c, CG_BUILT), ld_trim(c, CG_TGT),
-           t[1]*180/PI, tt[1]*180/PI, cl_margin(c)]];
-echo(str("PLOTJSON ", [WING, BODY, CONE, SPAN, POLAR, [for (i = ITEMS) [i[0], i[1]]],
-  [span, bw, S, AREA, AR, MAC, NP, CG, CG_TGT, CG_BUILT, X_BATT_BUILT, BAY[0], BAY[1], battery_mass, AUW,
-   cl_design, V_CRUISE, LL_E, target_sm, SM_BUILT, LD_BUILT, LD_TGT, CL_STALL, ETA_STALL, tail_x, CONE_X1,
-   fin ? FIN_XLE : 0, fin ? FIN_XTE : 0, CD_FIN, CD_CONE, CD_BASE - CD_FIN - CD_CONE, sweep, twist(S) - twist(0), MAC_X(),
-   ST_CLB_SW, ST_CLB_DH, ST_CLB_F, ST_CNB_W, ST_CNB_B, ST_CNB_F, ST_CLP, ST_CLR, ST_CNR, ST_CNP, ST_CLDA, ST_CNDA,
-   ST_CN_ROLL, ST_SPIRAL, ST_CMQ, LL_CLA, X_NOSE,
-   motor_mass, motor_kv, prop_pitch, battery_cells, static_thrust, prop_d, v_at(CL_STALL), M_EMPTY, cd_rough,
-   elevon_throw, dihedral, LD_BEST[0], LD_BEST[1], SM_PCT, X_BATT_TGT, bed[0], bed[1], bed[2],
-   FS ? 1 : 0, EL_TWO ? 1 : 0, HS_N, motor ? 1 : 0, np_shift, flaperon ? 1 : 0, mid_count]]));
+include <{data}>
+echo(str("PLOTJSON ", RD));
 """
-# X of the MAC's leading edge: the chord-weighted mean LE over the half span (wing panel + body strips)
-MAC_FN = """
-function MAC_X() = let(ws = [for (s = AERO_S) [chord(s), xle(s), AERO_DS]], bs = [for (z = B_YS) [b_c(z), b_xle(z), B_DY]])
-  (sumv([for (q = ws) q[0]*q[0]*q[1]*q[2]]) + sumv([for (q = bs) q[0]*q[0]*q[1]*q[2]]))
-  / (sumv([for (q = ws) q[0]*q[0]*q[2]]) + sumv([for (q = bs) q[0]*q[0]*q[2]]));
-"""
-SC = ["span", "bw", "S", "AREA", "AR", "MAC", "NP", "CG", "CG_TGT", "CG_BUILT", "X_BATT", "BAY0", "BAY1", "m_batt", "AUW",
-      "cl_design", "V", "E", "target_sm", "SM_BUILT", "LD_BUILT", "LD_TGT", "CL_STALL", "ETA_STALL", "tail_x", "CONE_X1",
-      "FIN_XLE", "FIN_XTE", "CD_FIN", "CD_CONE", "CD_BASE0", "sweep", "washout", "MAC_X",
-      "CLB_SW", "CLB_DH", "CLB_F", "CNB_W", "CNB_B", "CNB_F", "CLP", "CLR", "CNR", "CNP", "CLDA", "CNDA",
-      "CN_ROLL", "SPIRAL", "CMQ", "CLA", "X_NOSE",
-      "motor_mass", "motor_kv", "prop_pitch", "battery_cells", "static_thrust", "prop_d", "V_STALL", "M_EMPTY", "cd_rough",
-      "elevon_throw", "dihedral", "CL_LDBEST", "LD_BEST", "SM_ZERO", "X_BATT_TGT", "bed_x", "bed_y", "bed_z",
-      "fs", "el_two", "hs_n", "motor", "np_shift", "flaperon", "mid_count"]
 POLAR_COLS = ["CL", "V", "CDi", "CDp", "CD_base", "LD_untrimmed", "LD_built", "LD_target", "trim_built", "trim_target",
               "cl_clmax"]
 ITEM_REST = ["elevons", "fuselage + hatches",
              "main spar", "rear spar", "joiner", "tail cone, mount, fin", "servo boxes", "TPU hinges", "motor",
              "ESC", "receiver", "flight controller", "wiring", "servos", "ballast", "winglets"]
-# 4 wing sections (root, mid, flap, tip) or 2 (root, outer): told apart by the number of mass items
-ITEM_NAMES_4 = ["root sections", "mid sections", "flap sections", "tip sections"] + ITEM_REST
-ITEM_NAMES_2 = ["root sections", "outer sections"] + ITEM_REST
-ITEM_NAMES = ITEM_NAMES_4
 
 
-def item_names(n, fs=False, motor=True, flaperon=False):
-    # the wing section items come first: root, mid (mid_count of them), flap, tip; or root, outer
-    ns = n - len(ITEM_REST)
-    names = ITEM_NAMES_2 if ns == 2 else ITEM_NAMES_4 if ns == 4 else \
-        (["root sections"] + [f"mid sections {k + 1}" for k in range(ns - 3)] + ["flap sections", "tip sections"] + ITEM_REST
-         if ns > 4 else [f"item {i}" for i in range(n)])
+def item_names(n, sc):
+    """Names of the mass items (ITEMS, lib/estimate.scad): the wing sections (n_sec of them: root, mid ..., flap, tip or
+    root, outer), the fixed items, then the optional ones (drop bay, camera, extra_items)."""
+    ns, fs, motor, flaperon = int(sc["n_sec"]), sc["fs"], sc["motor"] > 0, sc["flaperon"] > 0
+    names = (["root sections", "outer sections"] if ns == 2 else
+             ["root sections", *(["mid sections"] if ns == 4 else [f"mid sections {k + 1}" for k in range(ns - 3)]),
+              "flap sections", "tip sections"]) + ITEM_REST
+    names += (["drop door", "payload"] if sc["drop_bay"] else []) + (["camera + mount"] if sc["cam_mount"] else [])
+    names += [f"further equipment {k + 1}" for k in range(n - len(names))]
     # servo_place = "fuselage": the servo-side item is the servo mounts and the torque rods;
     # glider (motor = false): no motor mount, and esc_mass is the BEC that feeds the receiver and the servos
     ren = {"servo boxes": "servo mounts, torque rods"} if fs else {}
@@ -105,7 +73,7 @@ def export(design):
     d = os.path.abspath(design)
     with tempfile.TemporaryDirectory() as t:
         scad, echo = os.path.join(t, "x.scad"), os.path.join(t, "x.echo")
-        open(scad, "w").write(EXPORT.format(design=d) + MAC_FN)
+        open(scad, "w").write(EXPORT.format(design=d, data=DATA))
         r = run(["openscad", "-o", echo, scad], capture_output=True, text=True)
         txt = open(echo).read() if os.path.exists(echo) else ""
     m = re.search(r"PLOTJSON (\[.*\])\"", txt)
@@ -113,7 +81,7 @@ def export(design):
         raise SystemExit(f"OpenSCAD export failed:\n{r.stderr[-3000:]}")
     W, B, C, SP, P, IT, sc = json.loads(m.group(1).replace("undef", "null"))
     return (np.array(W, float), np.array(B, float), np.array(C, float), np.array(SP, float), np.array(P, float),
-            np.array(IT, float), dict(zip(SC, sc)))
+            np.array(IT, float), dict(sc))
 
 
 def note(fig, text):
@@ -250,7 +218,7 @@ def polar(P, sc, out, name):
 
 
 def mass(IT, sc, out, name):
-    names = item_names(len(IT), sc.get("fs"), sc.get("motor", 1) > 0, sc.get("flaperon", 0) > 0) + ["battery"]
+    names = item_names(len(IT), sc) + ["battery"]
     m = np.append(IT[:, 0], sc["m_batt"]); x = np.append(IT[:, 1], sc["X_BATT"])
     keep = m > 0                                            # no zero-mass items (glider: motor; no ballast)
     names = [n for n, k in zip(names, keep) if k]; m, x = m[keep], x[keep]
@@ -316,7 +284,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     W, B, C, SP, P, IT, sc = export(a.design)
     name = os.path.splitext(os.path.basename(a.design))[0]
-    names = item_names(len(IT), sc.get("fs"), sc.get("motor", 1) > 0, sc.get("flaperon", 0) > 0)
+    names = item_names(len(IT), sc)
     json.dump({"design": a.design, "name": name, "sc": sc, "polar_cols": POLAR_COLS, "polar": P.tolist(),
                "items": [{"name": n, "mass": m, "x": x} for n, (m, x) in zip(names, IT.tolist())]},
               open(os.path.join(a.out, "data.json"), "w"), indent=1)

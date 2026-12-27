@@ -17,6 +17,7 @@ header button.primary { background: var(--accent); border-color: var(--accent); 
 #status { min-width: 140px; text-align: right; font-weight: 600; }
 #status.busy { color: #9fc3ff; } #status.ok { color: #7ee2a8; } #status.warn { color: #ffd27a; } #status.err { color: #ff9a8f; }
 main { display: grid; grid-template-columns: 360px 1fr 420px; height: calc(100% - 42px); min-height: 0; }
+main.wide { grid-template-columns: 300px 1fr minmax(420px, 46vw); }
 aside, section { min-height: 0; display: flex; flex-direction: column; }
 #params { background: var(--panel); border-right: 1px solid var(--line); }
 .ptools { display: flex; gap: 6px; align-items: center; padding: 8px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -75,7 +76,7 @@ table.exp { width: 100%; border-collapse: collapse; }
 table.exp td, table.exp th { padding: 2px 4px; border-bottom: 1px solid #f0f2f5; text-align: left; }
 table.exp td.st { color: var(--mute); }
 h4 { margin: 12px 0 6px; }
-@media (max-width: 1200px) { main { grid-template-columns: 300px 1fr 340px; } }
+@media (max-width: 1200px) { main { grid-template-columns: 300px 1fr 340px; } main.wide { grid-template-columns: 260px 1fr minmax(340px, 50vw); } }
 #baseInfo { color: #9fb0c3; font-size: 12px; }
 .pall > summary { padding: 8px 10px; cursor: pointer; font-weight: 600; color: var(--mute); border-bottom: 1px solid var(--line); }
 .pall .pgroup > summary { font-weight: 500; padding-left: 20px; }
@@ -107,3 +108,5 @@ p.wzb { display: inline-block; font-size: 12px; }
 #srvLog { background: #f7f9fb; border: 1px solid var(--line); padding: 6px; font: 11px/1.35 ui-monospace, Menlo, monospace; max-height: 320px; min-height: 60px; overflow: auto; white-space: pre-wrap; margin: 6px 0; }
 .srvjob { font-size: 12px; padding: 1px 0; } .srvjob.failed { color: var(--err); } .srvjob.running, .srvjob.queued { color: var(--accent); }
 .srvlinks a { white-space: nowrap; }
+#t-report:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+#reportFrame { flex: 1; min-height: 0; width: 100%; border: 1px solid #dde3e8; border-radius: 4px; background: #fff; }

@@ -66,9 +66,9 @@
 #                        balance, controls; make report adds build.html)
 #   make optimize        tools/optimize_wing.py on DESIGN with the design's optimize_args (+ OPT_ARGS; OPT_ARGS=--apply
 #                        writes the result into the design file); make optimize-vlm: tools/optimize_vlm.py likewise
-#   make serve           the local server (tools/server.py, http://127.0.0.1:8765): the browser designer runs the
+#   make serve           the local server (tools/server.py, http://localhost:8765): the browser designer runs the
 #                        reports, STLs, checks, optimisers and build instructions of any design through it
-#   make test            what CI runs: lint, Python smoke test, server smoke test, golden values, engines (below)
+#   make test            what CI runs: lint, Python smoke test, server smoke test, golden values, report-parity, engines
 #   make golden          key figures of every design (geometry, mass, CG / NP, lifting line, stability, report checks)
 #                        against tests/golden/*.json; make golden-update rewrites them after an intended change
 #   make engines         every design's report: the JS engine against a fresh desktop OpenSCAD run
@@ -172,7 +172,7 @@ LROT_assembly      := 0
 LROT_exploded      := 270
 LROT_exploded_flap := 0
 
-.PHONY: printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm serve server-test server-e2e report-e2e \
+.PHONY: printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm serve server-test server-e2e report-e2e report-parity \
         clean clean-stl clean-reports distclean help
 .DELETE_ON_ERROR:
 
@@ -212,7 +212,7 @@ $(OUT)/README.md: $(BUILD) $(OUT)/.diagrams $(OUT)/.vlm $(AVLCHK) $(XFCHK) $(ROB
 
 # lifting line of lib/estimate.scad: planform, spanwise solution, polars, masses, stability + data.json
 diagrams: $(DIAGRAMS)
-$(OUT)/.diagrams: $(SRC) tools/plot_analysis.py | $(PY)
+$(OUT)/.diagrams: $(SRC) tools/plot_analysis.py tools/report_data.scad | $(PY)
 	@mkdir -p $(OUT)
 	$(PY) tools/plot_analysis.py $(DESIGN) --out $(OUT)
 	@touch $@
@@ -417,9 +417,12 @@ server-e2e: web/dist/flyingwing.html
 # the designer's report downloads (HTML, PDF, in the ZIP) in headless Chrome, from the page on disk (no server)
 printtest-e2e: web/dist/printtest.html
 	cd web && node test/printtest_e2e.mjs
+# the browser's design report against make_report.py on the same data: the same text and tables (~30 s)
+report-parity: web/node_modules | $(PY)
+	cd web && PYTHON="$(abspath $(PY))" node test/report_parity.mjs
 report-e2e: web/dist/flyingwing.html
 	cd web && node test/report_e2e.mjs
-test: lint pytest-smoke unit server-test golden engines
+test: lint pytest-smoke unit server-test golden report-parity engines
 
 # ---------------------------------------------------------------- Python environment
 venv: $(VENV)/bin/python

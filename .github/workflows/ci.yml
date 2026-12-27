@@ -37,10 +37,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "lts/*"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Local server smoke test (make server-test)
         run: make server-test PY="$(command -v python)"
       - name: Unit tests, Python and OpenSCAD on the JS engine (make unit)
         run: make unit PY="$(command -v python)"
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - name: The browser's design report against make_report.py (web/test/report_parity.mjs)
+        run: node test/report_parity.mjs
+        working-directory: web
+        env:
+          PYTHON: python
 
   golden:
     name: golden values

@@ -1,9 +1,10 @@
 // =====================================================================
-//  The designer's report downloads in headless Chrome: dist/flyingwing.html (file://, no server), wing1m with a
-//  changed span; the Report tab's HTML and PDF buttons and the ZIP's report.html / report.pdf.
-//  Checks: the HTML has the key figures, the changed parameter, the 3D view and every report line's text; the PDF
-//  is well formed (xref offsets point at their objects, %%EOF), has pages, fonts, the view image and the report's
-//  text. Writes them to /tmp/fw_report_e2e/ for a look.
+//  The designer's design report in headless Chrome: dist/flyingwing.html (file://, no server), wing1m with a changed
+//  span; the Report tab, its HTML and PDF buttons and the ZIP's report.html / report.pdf.
+//  Checks: the HTML has the sections of `make report`, six charts, three pictures, the changed parameter and every
+//  line of the design checks; the PDF is well formed (xref offsets point at their objects, %%EOF), has pages, fonts,
+//  the pictures and the text. Writes them to <tmp>/fw_report_e2e/ for a look. (The text against make_report.py's:
+//  report_parity.mjs.)
 //  usage: node test/report_e2e.mjs   (after node build.mjs; CHROME=/path/to/chrome)
 // =====================================================================
 import { spawn } from "child_process";
@@ -53,21 +54,30 @@ await js(`window.__dl = {}; HTMLAnchorElement.prototype.click = function () {
   const n = this.download; fetch(this.href).then((r) => r.arrayBuffer()).then((b) => { let s = ""; const u = new Uint8Array(b);
     for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); window.__dl[n] = btoa(s); }); }; true`);
 await js(`document.querySelector("#dlReportHtml").click(); document.querySelector("#dlReportPdf").click(); document.querySelector("#dlReport").click(); true`);
-await until(`Object.keys(window.__dl).length >= 3`, "downloads", 30);
+await until(`Object.keys(window.__dl).length >= 3`, "downloads", 120);
 const got = await js(`window.__dl`);
 fs.mkdirSync(OUT, { recursive: true });
 const buf = (n) => { if (!got[n]) fail("no download " + n + " (" + Object.keys(got) + ")"); return Buffer.from(got[n], "base64"); };
 const html = buf("rep_test_report.html").toString("utf8"), pdf = buf("rep_test_report.pdf"), txt = buf("rep_test_report.txt").toString("utf8");
 fs.writeFileSync(path.join(OUT, "report.html"), html); fs.writeFileSync(path.join(OUT, "report.pdf"), pdf);
 
-// HTML: figures, the change, the view, the report's lines
-for (const s of ["Key figures", "Design checks", "Parameters changed from designs/wing1m.scad", "<code>span</code>", "data:image/png;base64,", "Report test"])
-  if (!html.includes(s)) fail("html lacks " + s);
-const lines = txt.split("\n").filter((l) => l && !l.startsWith("PARTS [") && !/^=== .* ===$/.test(l));
-const plain = html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/\s+/g, " ");
+// HTML: the sections, tables, charts and pictures of `make report`, the changed parameter, the design checks' text
+for (const s of ["rep_test: design report", "1 Overview", "2 Configuration", "3 Weights and balance", "4 Performance", "5 Spanwise loading", "6 Stability", "8 Parts and checks", "Bill of materials",
+  "Appendix: all parameters", "Set by <code>rep_test.scad</code>", "<code>span</code>", "<code>1050</code>", "Report test", "--accent: #2a78d6"]) if (!html.includes(s)) fail("html lacks " + s);
+if (/not generated|undefined|NaN/.test(html.replace(/<style[^]*?<\/style>/, "").replace(/data:image[^"]*/g, ""))) fail("html: a missing figure or value");
+const count = (re) => (html.match(re) || []).length;
+if (count(/<svg /g) !== 6 || count(/data:image\/png;base64,/g) !== 3) fail(`html: ${count(/<svg /g)} charts, ${count(/data:image\/png;base64,/g)} pictures (6 and 3 expected)`);
+const lines = txt.split("\n").filter((l) => l && !l.startsWith("PARTS [") && !l.startsWith("BOM|"));
+const plain = html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const missing = lines.filter((l) => !plain.includes(l.replace(/\s+/g, " ").trim()));
 if (missing.length) fail(`html lacks ${missing.length} report lines, e.g. ${missing[0]}`);
 if (!txt.includes("span 1050 mm")) fail("report text does not show the changed span");
+// the Report tab shows the same document
+await js(`document.querySelector('#tabs [data-tab="report"]').click(); true`);
+await until(`document.querySelector("#reportFrame").contentDocument?.querySelectorAll("svg").length === 6`, "report tab", 60);
+await cdp("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+await sleep(500);
+fs.writeFileSync(path.join(OUT, "tab.png"), Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64"));
 
 // PDF: structure (header, xref offsets, trailer), pages, fonts, image, text
 const ps = pdf.toString("latin1");
@@ -78,13 +88,14 @@ const xr = ps.slice(sx).split("\n"), n = +xr[1].split(" ")[1];
 for (let i = 1; i < n; i++) { const o = +xr[2 + i].slice(0, 10); if (!ps.slice(o).startsWith(`${i} 0 obj`)) fail(`xref entry ${i} -> ${o}`); }
 const pages = +ps.match(/\/Count (\d+)/)[1];
 if (pages < 2) fail("pdf pages " + pages);
-if (!/\/Subtype \/Image \/Width \d+ \/Height \d+ .*\/DCTDecode/.test(ps)) fail("pdf has no view image");
-for (const s of ["/Helvetica-Bold", "(Key figures)", "(Design checks)", "(span =)", "(Report)"]) if (!ps.includes(s)) fail("pdf lacks " + s);
-if (!/\(span 1050 mm, wing area/.test(ps)) fail("pdf lacks the report text");
+if ((ps.match(/\/Subtype \/Image \/Width \d+ \/Height \d+ .*\/DCTDecode/g) || []).length !== 3) fail("pdf: 3 pictures expected");
+const words = [...ps.matchAll(/\(((?:[^()\\]|\\.)*)\) Tj/g)].map((m) => m[1]).join(" ");
+for (const s of ["/Helvetica-Bold", "/Symbol"]) if (!ps.includes(s)) fail("pdf lacks " + s);
+for (const s of ["rep_test: design report", "1 Overview", "3 Weights and balance", "span 1050 mm, wing area", "rep_test: performance", "1 / " + pages]) if (!words.includes(s)) fail("pdf lacks " + s);
 
 // the ZIP carries both too
 await js(`window.__dl = {}; document.querySelector("#expZip").disabled = false; document.querySelector("#expZip").click(); true`);
-await until(`Object.keys(window.__dl).length >= 1`, "zip", 30);
+await until(`Object.keys(window.__dl).length >= 1`, "zip", 120);
 const zipb = Buffer.from((await js(`window.__dl`))["rep_test.zip"] || "", "base64").toString("latin1");
 for (const s of ["rep_test/report.html", "rep_test/report.pdf", "rep_test/report.txt"]) if (!zipb.includes(s)) fail("zip lacks " + s);
 

@@ -87,6 +87,17 @@ def includes(path):
             if "/" not in f]
 
 
+def base_chain(path):
+    """The designs a design is built on, the nearest first (each includes the next)."""
+    out = []
+    todo = includes(path)
+    while todo:
+        b = todo.pop(0)
+        if b not in out and os.path.basename(b) != os.path.basename(path) and os.path.exists(b):
+            out.append(b); todo += includes(b)
+    return out
+
+
 # ---------------------------------------------------------------- VLM text
 def parse_vlm(txt):
     if not txt:
@@ -190,13 +201,14 @@ COUNTS = {"root sections": 2, "mid sections": 2, "flap sections": 2, "tip sectio
 PRINTED = {"root sections": "root_left/right", "mid sections": "mid_left/right", "flap sections": "flap_left/right",
            "tip sections": "tip_left/right", "outer sections": "outer_left/right",
            "elevons": "elevon + elevon_tip, left/right",
-           "fuselage + hatches": "body_nose, body_tail, hatch_nose, hatch_tail (+ drop_door)", "joiner": "joiner left/right, joiner_base",
+           "fuselage + hatches": "body_nose, body_tail, hatch_nose, hatch_tail", "joiner": "joiner left/right, joiner_base",
            "tail cone, mount, fin": "body_end, motor_mount, fin", "tail cone, fin": "body_end, fin", "ballast": "lead / steel (tail_ballast)", "servo boxes": "servo_box, servo_cover, servo_horn",
            "servo mounts, torque rods": "servo_tray left/right (pushrod: servo_mount; + steel torque rods)",
            "TPU hinges": "hinges", "winglets": "winglet_root + winglet, left/right",
            "elevons + flaperons": "elevon + elevon_tip, flaperon + flaperon2 ..., left/right",
            "servo mounts, torque rods, servo boxes": "servo_tray (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right"}
 COUNTS |= {"elevons + flaperons": 2, "servo mounts, torque rods, servo boxes": 2}
+PRINTED |= {"drop door": "drop_door", "camera + mount": "cam_mount"}
 for _k in range(1, 9):                 # mid_count > 1: one item per mid section
     COUNTS[f"mid sections {_k}"] = 2; PRINTED[f"mid sections {_k}"] = f"{'mid' if _k == 1 else f'mid{_k}'}_left/right"
 
@@ -585,7 +597,7 @@ def main():
 
     # ================================================================ appendix
     own = parse_scad(a.design)
-    bases = [b for b in includes(a.design) if os.path.basename(b) != os.path.basename(a.design)]
+    bases = base_chain(a.design)
     # ================================================================ 9 structure (tools/fem_wing.py)
     fj = os.path.join(out, "fem.json")
     md += ["## 9 Structure", ""]
@@ -740,10 +752,12 @@ def main():
     if bases:
         md += [f"#### Set by `{os.path.basename(a.design)}` (override the base design)", "",
                table(["parameter", "value", "comment"],
-                     [(f"`{n}`", f"`{v if len(v) < 90 else v[:87] + '…'}`", c) for s_, n, v, c in own], ["l", "l", "l"]), ""]
+                     [(f"`{n}`", f"`{v if len(v) < 90 else v[:87] + '…'}`", c.replace("|", "\\|")) for s_, n, v, c in own], ["l", "l", "l"]), ""]
         names = {n for _, n, _, _ in own}
         for b in bases:
-            md += [f"#### Base design `{os.path.relpath(b)}`", ""] + config_sections(parse_scad(b), names)
+            pb = parse_scad(b)
+            md += [f"#### Base design `{os.path.relpath(b)}`", ""] + config_sections(pb, names)
+            names |= {n for _, n, _, _ in pb}
     else:
         md += config_sections(own, set())
     open(os.path.join(out, "README.md"), "w").write("\n".join(md))

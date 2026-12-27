@@ -161,7 +161,7 @@ You need the local server for the **full structural and aerodynamic report** and
    cd FlyingWing
    make serve
    ```
-3. Open **<http://127.0.0.1:8765/>**. Use this address, not the page on github.io: the server accepts only pages from your own computer.
+3. Open **<http://localhost:8765/>**. Use this address, not the page on github.io: the server accepts only pages from your own computer.
 4. Open the **Server** tab, press **Connect** if it is not connected yet, and **Save to the repository**. This writes your design to `designs/<name>.scad`.
 5. Start a task and follow its log in the tab:
 

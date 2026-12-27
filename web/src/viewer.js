@@ -147,16 +147,40 @@ export class Viewer {
   setWire(on) { this.wire = on; for (const m of this.group.children) m.material.wireframe = on; }
   setGrid(on) { if (this.grid) this.grid.visible = on; this.axes.visible = on; }
   screenshot() { return this.renderer.domElement.toDataURL("image/png"); }
-  // the view as JPEG bytes (the PDF report), with its pixel size
-  screenshotJpeg(q = 0.9) {
-    const c = this.renderer.domElement, b = atob(c.toDataURL("image/jpeg", q).split(",")[1]);
-    return { jpeg: Uint8Array.from(b, (ch) => ch.charCodeAt(0)), w: c.width, h: c.height };
-  }
   stats() {
     let t = 0;
     for (const m of this.group.children) t += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
     return { triangles: t };
   }
+}
+
+// a picture of meshes for the report: orthographic, fitted to the parts, seen as OpenSCAD's camera [rot x, rot z] (deg)
+// -> { dataUrl (PNG), jpeg (Uint8Array), w, h }
+let snap = null;
+export function snapshot(meshes, [rx, rz], width = 1800) {
+  snap ??= new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  const scene = new THREE.Scene(), group = new THREE.Group(), a = rx * Math.PI / 180, b = rz * Math.PI / 180;
+  const dir = new THREE.Vector3(Math.sin(b) * Math.sin(a), -Math.cos(b) * Math.sin(a), Math.cos(a)), up = new THREE.Vector3(-Math.sin(b) * Math.cos(a), Math.cos(b) * Math.cos(a), Math.sin(a));
+  const right = new THREE.Vector3().crossVectors(up, dir), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], v = new THREE.Vector3();
+  for (const m of meshes) {
+    if (!m.idx.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(m.pos, 3)); g.setIndex(new THREE.BufferAttribute(m.idx, 1)); g.computeVertexNormals();
+    group.add(new THREE.Mesh(g, Viewer.prototype.material.call({ wire: false }, m.color, m.alpha ?? 1)));
+    for (let i = 0; i < m.pos.length; i += 3) { v.set(m.pos[i], m.pos[i + 1], m.pos[i + 2]); [right, up, dir].forEach((e, k) => { const q = v.dot(e); if (q < lo[k]) lo[k] = q; if (q > hi[k]) hi[k] = q; }); }
+  }
+  if (!(hi[0] > lo[0])) return null;
+  const mg = 0.03 * Math.max(hi[0] - lo[0], hi[1] - lo[1]), W = hi[0] - lo[0] + 2 * mg, H = hi[1] - lo[1] + 2 * mg, s = Math.min(width / W, width * 0.7 / H);
+  const mid = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2), depth = hi[2] - lo[2] + 100;
+  const cam = new THREE.OrthographicCamera(-W / 2, W / 2, H / 2, -H / 2, 1, 2 * depth), at = new THREE.Vector3().addScaledVector(right, mid[0]).addScaledVector(up, mid[1]).addScaledVector(dir, mid[2]);
+  cam.position.copy(at).addScaledVector(dir, depth); cam.up.copy(up); cam.lookAt(at);
+  scene.add(group, new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.copy(dir).addScaledVector(up, 0.7).addScaledVector(right, -0.5); scene.add(sun);
+  snap.setPixelRatio(1); snap.setSize(Math.round(W * s), Math.round(H * s), false); snap.setClearColor(0xf8f8f8); snap.render(scene, cam);
+  const c = snap.domElement, bytes = atob(c.toDataURL("image/jpeg", 0.88).split(",")[1]);
+  const out = { dataUrl: c.toDataURL("image/png"), jpeg: Uint8Array.from(bytes, (ch) => ch.charCodeAt(0)), w: c.width, h: c.height };
+  for (const m of group.children) { m.geometry.dispose(); m.material.dispose(); }
+  return out;
 }
 
 export function parseStl(buf) {

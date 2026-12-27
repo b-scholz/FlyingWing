@@ -55,8 +55,9 @@
       <div id="figures"></div>
     </div>
     <div class="tab" id="t-report" hidden>
-      <div class="bar">Download report: <button id="dlReportHtml" title="a standalone HTML page: key figures, checks, the 3D view, the changed parameters and the report">HTML</button><button id="dlReportPdf" title="the same as a PDF (A4)">PDF</button><button id="dlReport" title="the plain report text (as lib/report.scad echoes it)">Text</button></div>
-      <pre id="reportText"></pre>
+      <div class="bar">Download: <button id="dlReportHtml" title="the report below as a standalone HTML page">HTML</button><button id="dlReportPdf" title="the report below as a PDF (A4)">PDF</button><button id="dlReport" title="the design checks and figures as plain text (as lib/report.scad echoes them)">Text</button><span id="reportStatus" class="hint"></span></div>
+      <iframe id="reportFrame" title="design report"></iframe>
+      <pre id="reportText" hidden></pre>
     </div>
     <div class="tab" id="t-opt" hidden>
       <p class="hint">Coordinate descent on the trimmed glide ratio of the lifting-line estimate (<code>lib/estimate.scad</code>, as

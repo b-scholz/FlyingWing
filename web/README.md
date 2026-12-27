@@ -35,7 +35,7 @@ library without installing anything: open it from disk (double-click), no server
   ...), the optimisers with designed airfoils, propulsion, the build instructions - with their logs live in the
   tab and their outputs a click away; an optimiser run with *apply* changes the design file, *Load result* brings it
   back. *Use the repository's files* reloads `lib/`, `designs/` and `airfoils/` from the repository; *Open* loads any
-  design file. The page can be opened from the server (http://127.0.0.1:8765/) or from disk (it finds the server).
+  design file. The page can be opened from the server (http://localhost:8765/) or from disk (it finds the server).
 
 Without the server, the downloaded `.scad` goes into `designs/` of the repository: `make DESIGN=designs/<name>.scad
 report` then adds what needs Python (VLM, FEM, print checks, renders, the report documents).

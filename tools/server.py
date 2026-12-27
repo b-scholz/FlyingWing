@@ -7,8 +7,8 @@ one file (designs/<name>.scad, its options included); everything else is derived
 
     python tools/server.py [--port 8765] [--host 127.0.0.1] [--workers 1]      (make serve)
 
-then open http://127.0.0.1:8765/ (the designer, served by this server) - or the flyingwing.html file itself: it finds
-the server on 127.0.0.1:8765.
+then open http://localhost:8765/ (the designer, served by this server) - or the flyingwing.html file itself: it finds
+the server on localhost:8765.
 
 Protocol (JSON bodies; errors: {"error": text} with a 4xx / 5xx status)
 
@@ -398,7 +398,7 @@ def main():
     hosts = {f"{h}:{a.port}" for h in ("127.0.0.1", "localhost", "[::1]", a.host)}
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(jobs, hosts))
     srv.daemon_threads = True
-    print(f"FlyingWing server on http://{'127.0.0.1' if a.host in ('0.0.0.0', '') else a.host}:{a.port}/  "
+    print(f"FlyingWing server on http://{'localhost' if a.host in ('127.0.0.1', '0.0.0.0', '') else a.host}:{a.port}/  "
           f"(designs in {os.path.join(ROOT, 'designs')}; Ctrl-C stops)", flush=True)
     try:
         srv.serve_forever()
