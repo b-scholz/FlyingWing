@@ -82,8 +82,11 @@ def main():
         check(s == 200 and b"1020 mm" in md, "build.md served, shows the design's span")
         s, _ = req("GET", f"/out/{NAME}/%2e%2e/%2e%2e/designs/wing1m.scad")
         check(s == 404, "path traversal refused")
-        s, j2 = req("POST", "/api/jobs", {"design": NAME, "task": "report-txt"})
-        time.sleep(1.5)
+        s, j2 = req("POST", "/api/jobs", {"design": NAME, "task": "optimize-vlm"})   # (starts slowly and needs no OpenSCAD to do so)
+        for _ in range(100):
+            if req("GET", f"/api/jobs/{j2['id']}")[1]["state"] != "queued": break
+            time.sleep(0.05)
+        time.sleep(0.3)
         s, j2 = req("POST", f"/api/jobs/{j2['id']}/cancel", {})
         for _ in range(40):
             s, j2 = req("GET", f"/api/jobs/{j2['id']}")
