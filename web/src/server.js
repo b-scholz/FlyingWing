@@ -74,13 +74,13 @@ export function initServer(ctx) {
     } catch (e) {
       info = null; $("#srvBody").hidden = true;
       if (hosted) return hostedHint("err");
-      status(quiet ? "not running (make serve)" : `no server at ${base}: ${e.message} - start it with make serve`, quiet ? "" : "err");
+      status(quiet ? "not running (start_server)" : `no server at ${base}: ${e.message} - start it with start_server.bat, .command or .sh (README)`, quiet ? "" : "err");
     }
   }
   // the page from the web: the server refuses it; the way there is the page the server itself delivers
   function hostedHint(cls) {
     status("", cls);
-    $("#srvStatus").append("the server answers only pages opened on this computer: run ", el("code", {}, "make serve"), ", then open ", el("a", { href: `${base}/` }, `${base}/`));
+    $("#srvStatus").append("the server answers only pages opened on this computer: start it with ", el("code", {}, "start_server"), ", then open ", el("a", { href: `${base}/` }, `${base}/`));
   }
   function renderTarget() {
     const t = target(), derived = t !== baseName();

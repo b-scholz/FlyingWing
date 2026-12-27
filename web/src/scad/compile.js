@@ -41,8 +41,9 @@ export function expand(files, mainPath, parsed = new Map()) {
     }
     return parsed.get(path);
   };
-  const resolve = (from, rel) => {
-    const cands = rel.startsWith("/") ? [normalize(rel)] : [normalize(dirname(from) + "/" + rel), normalize(rel), normalize("lib/" + rel)];
+  const resolve = (from, inc) => {
+    const drive = /^[A-Za-z]:[\\/]/.test(inc), rel = drive ? inc.replace(/\\/g, "/") : inc;      // (absolute on Windows)
+    const cands = drive || rel.startsWith("/") ? [normalize(rel)] : [normalize(dirname(from) + "/" + rel), normalize(rel), normalize("lib/" + rel)];
     for (const c of cands) if (files[c] !== undefined) return c;
     throw new ScadError(`${from}: include <${rel}> not found`);
   };
