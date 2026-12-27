@@ -59,7 +59,7 @@ usage: tools/optimize_wing.py [--design designs/x.scad] [--yaw-per-roll] [--stat
                               [--chord-stations ...] [--sweep-stations ...] [--twist-stations ...]
                               [--chord-k ...] [--sweep-dx ...] [--twist-dt ...] [--moves af,sweep,load,chord,dsw,dtw]
                               [--prandtl] [--load-terms 3] [--load-start -0.33,0,0]
---design: the design to optimise (default designs/wing1_8_default.scad); --stations: airfoil stations as fractions of the
+--design: the design to optimise (default designs/wing1860_fin_motor.scad); --stations: airfoil stations as fractions of the
 panel span (default: the default design's root face, three joints and tip); --hinge-min: smallest hinge slot depth
 (mm); --bay design: the battery must sit in the design's own bay (BAY) instead of anywhere in X -125 .. 0; --bay any:
 no battery window (a design trimmed with ballast).
@@ -75,7 +75,7 @@ import design_io as D           # the design file: its options, --apply
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = os.path.join(os.environ.get("TMPDIR", "/tmp"), "wingopt"); os.makedirs(TMP, exist_ok=True)
 U = [0, 225/850, 450/850, 675/850, 1]          # airfoil stations (default: root face, joints, tip of the default design)
-DESIGN = "designs/wing1_8_default.scad"
+DESIGN = "designs/wing1860_fin_motor.scad"
 YAW_PER_ROLL = False
 HINGE_MIN = 3.0
 BAY = ("-125", "0")                             # battery centre window (OpenSCAD expressions)
@@ -356,7 +356,7 @@ def main():
     ap.add_argument("--dihedral", type=float, default=None)
     ap.add_argument("--start", default=None, help="design (default: the design's own values), mh60 (MH60 everywhere, sweep 15, "
                     "the default washout), or a best.json of an earlier run")
-    ap.add_argument("--design", default="designs/wing1_8_default.scad")
+    ap.add_argument("--design", default="designs/wing1860_fin_motor.scad")
     ap.add_argument("--stations", default=None)
     ap.add_argument("--hinge-min", type=float, default=3.0)
     ap.add_argument("--bay", choices=["hatch", "design", "any"], default="hatch",

@@ -46,7 +46,7 @@ your LW-PLA's E, G, st_z and tau (printtest/material.json, loaded here); change 
 the wing sections print standing on their root face, so spanwise bending stresses in the skin act ACROSS the
 layers (interlayer strength); the section plane (LE impact) is the layer plane; the fuselage nose prints nose up.
 
-usage: .venv/bin/python tools/fem_wing.py designs/wing1m_winglet.scad [--out output/<name>/report]
+usage: .venv/bin/python tools/fem_wing.py designs/wing1000_fin_winglet.scad [--out output/<name>/report]
        [--nlim 5 --nneg 2.5 --sf 1.5 --vd 25 --gust 5 --clmin -0.35] [--quick]
 """
 import argparse, json, math, os, re, shutil, subprocess, sys, itertools

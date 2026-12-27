@@ -11,7 +11,7 @@ import propulsion as PR
 
 
 def test_static_coefficients_in_the_measured_range():
-    ct0, cp0, eta_max, j0 = PR.self_check()          # (UIUC: thin electric props CT0 0.09-0.12, CP0 0.04-0.06)
+    ct0, cp0, eta_max, j0 = PR.self_check()          # (asserts the measured range of CT0 and CP0)
     assert 0.6 < eta_max < 0.9
     assert 0.6 < j0 < 1.3                            # zero thrust near the geometric advance ratio P/D = 0.75
 
@@ -26,19 +26,29 @@ def test_thrust_falls_with_advance_ratio_beyond_the_low_speed_range():
     assert np.all(Q > 0)
 
 
-@pytest.mark.xfail(strict=True, reason="known model issue: the BEMT section model stalls the blades at J = 0, so CT "
-                   "rises to J ~ 0.16 (8x6: 0.088 -> 0.110) instead of falling as measured thin electric props do "
-                   "(UIUC 8x6: ~0.12 at J = 0); static thrust ~20 % low")
 def test_static_thrust_is_the_highest():
     p = PR.Prop(8, 6)
     assert p.ct[0] >= p.ct[p.J <= 0.3].max()
+
+
+# static CT, CP at the highest test rpm: UIUC Propeller Data Site, volume 3 (Aero-Naut CAM folding props) and volume 1
+# (GWS direct drive, not used in the calibration)
+@pytest.mark.parametrize("d, p, rpm, ct, cp", [(9, 4, 7447, 0.0876, 0.0306), (9, 6, 7453, 0.1157, 0.0506), (10, 4, 7960, 0.0806, 0.0231),
+                                               (10, 8, 7500, 0.1261, 0.0624), (12, 8, 7473, 0.1178, 0.0441),
+                                               (5, 3, 9477, 0.1125, 0.0447), (5, 4.3, 7897, 0.1493, 0.0743)])
+def test_static_coefficients_match_the_wind_tunnel(d, p, rpm, ct, cp):
+    D, n = d*0.0254, rpm/60
+    T, Q = PR.bemt(D, p*0.0254, 0.0, n)
+    assert T[0]/(PR.RHO*n**2*D**4) == pytest.approx(ct, rel=0.15)
+    assert 2*math.pi*Q[0]/(PR.RHO*n**2*D**5) == pytest.approx(cp, rel=0.25)
 
 
 def test_section_stalls_and_has_drag():
     cl_lin, cd_lin = PR.section(math.radians(2), 1e5)
     cl_st, cd_st = PR.section(math.radians(40), 1e5)
     assert cl_lin > 0 and cd_lin > 0.01
-    assert cd_st > 5*cd_lin and cl_st < PR.section(math.radians(12), 1e5)[0] + 0.5
+    slope = math.radians(4.14)                                             # the attached lift slope, per deg
+    assert cd_st > 5*cd_lin and cl_st < 0.6*(cl_lin + 38*slope)           # far below the attached line
 
 
 def power():

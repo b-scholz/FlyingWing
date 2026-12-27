@@ -192,7 +192,7 @@ slit_w         = 0.05;
 rib_taper_angle = 40;   // <= the measured overhang limit
 ```
 
-Put these into the design files (or once into `designs/wing1_8_default.scad`, the parameter base every design includes)
+Put these into the design files (or once into `designs/wing1860_fin_motor.scad`, the parameter base every design includes)
 and rebuild (`make DESIGN=designs/<design>.scad`): the masses, the balance and the FEM
 use `rho_wing`; the tubes, bands and sleeves follow `line_width`, `bridge_h`, `slit_w` and `spar_clearance`.
 

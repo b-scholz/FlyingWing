@@ -27,7 +27,7 @@ function repoFiles() {
 async function bundle(entry, extra = {}) {
   const r = await esbuild.build({
     entryPoints: [path.join(HERE, entry)], bundle: true, format: "iife", platform: "browser", target: "es2022",
-    minify, write: false, logLevel: "warning", legalComments: "none",
+    minify, write: false, loader: { ".css": "text", ".scad": "text" }, logLevel: "warning", legalComments: "none",
     // openscad-wasm carries a Node code path (fs, path, module) never taken in the browser
     external: ["fs", "path", "module", "url", "crypto", "worker_threads"],
     ...extra,

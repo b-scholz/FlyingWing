@@ -7,7 +7,7 @@ The layers shown are cut from a real wing part (as the slicer sees them: the lin
 inside the walls of every slit); the slits of the folding diagram, the side view of the rib seam and the sleeve
 joint are drawn from the design parameters.
 
-usage: tools/technique_diagrams.py [--stl output/wing1m_glider/stl/root_left.stl] [--z 70.1] [--out docs/images]
+usage: tools/technique_diagrams.py [--stl output/wing1000_fin/stl/root_left.stl] [--z 70.1] [--out docs/images]
 """
 import argparse, os, sys
 import numpy as np
@@ -223,7 +223,7 @@ def sleeve(out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--stl", default=os.path.join(ROOT, "output/wing1m_glider/stl/root_left.stl"))
+    ap.add_argument("--stl", default=os.path.join(ROOT, "output/wing1000_fin/stl/root_left.stl"))
     ap.add_argument("--z", type=float, default=70.1, help="print height of the layer shown (a mid-layer height)")
     ap.add_argument("--out", default=os.path.join(ROOT, "docs/images"))
     a = ap.parse_args()

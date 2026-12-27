@@ -21,7 +21,7 @@ def run(pair):
     r, t = pair
     inc = "".join(f"include <{ROOT}/airfoils/{n.lower()}.scad>\ninclude <{ROOT}/airfoils/{n.lower()}_polar.scad>\n" for n in set(pair))
     scad = os.path.join(TMP, f"{r}_{t}.scad")
-    open(scad, "w").write(inc + f"include <{ROOT}/designs/wing1_8_default.scad>\npart = \"report\";\n"
+    open(scad, "w").write(inc + f"include <{ROOT}/designs/wing1860_fin_motor.scad>\npart = \"report\";\n"
         f"airfoils = [[0, airfoil_{r}_slice(), airfoil_{r}_polar(), airfoil_{r}_polar()[1]],\n"
         f"            [1, airfoil_{t}_slice(), airfoil_{t}_polar(), airfoil_{t}_polar()[1]]];\n"
         f"echo(str(\"STUDY \", ld_at(0.3), \" \", ld_at(0.6), \" \", min([for (i = [0:HS_N-1]) hs_depth(\"elevon\", i)]), \" \", min([for (i = [0:HS_N-1]) hs_depth(\"wing\", i)])));\n")

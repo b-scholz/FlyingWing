@@ -1,7 +1,7 @@
 // =====================================================================
 //  Engine: compile a design and run it
 // =====================================================================
-//  const prog = loadDesign(files, "designs/wing1m.scad", {span: "1000"});
+//  const prog = loadDesign(files, "designs/wing1000_fin_motor.scad", {span: "1000"});
 //  const out = prog.run({part: '"report"'}) -> {echo: [lines], warnings, G (globals), F (functions)}
 //  `files` maps repository paths ("lib/util.scad", ...) to their text.
 // =====================================================================

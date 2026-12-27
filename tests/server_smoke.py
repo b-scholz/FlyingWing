@@ -47,9 +47,9 @@ def main():
             except Exception:
                 time.sleep(0.2)
         s, info = req("GET", "/api/info")
-        check(s == 200 and info["server"] == "flyingwing" and "wing1m" in info["designs"], "info")
+        check(s == 200 and info["server"] == "flyingwing" and "wing1000_fin_motor" in info["designs"], "info")
         s, files = req("GET", "/api/files")
-        check(s == 200 and "lib/flyingwing.scad" in files and "designs/wing1m.scad" in files, "files")
+        check(s == 200 and "lib/flyingwing.scad" in files and "designs/wing1000_fin_motor.scad" in files, "files")
         s, _ = req("GET", "/api/info", headers={"Host": f"evil.example:{PORT}"})
         check(s == 403, "foreign Host refused")
         s, _ = req("GET", "/api/info", headers={"Origin": "https://evil.example"})
@@ -58,7 +58,7 @@ def main():
         check(s in (400, 404), "bad design name refused")
         s, _ = req("PUT", f"/api/designs/{NAME}", {"text": f"include <{NAME}.scad>\n"})
         check(s == 400, "self-include refused")
-        text = f'// =====\n//  Design "{NAME}": smoke test\n// =====\ninclude <wing1m.scad>\nspan = 1020;\n'
+        text = f'// =====\n//  Design "{NAME}": smoke test\n// =====\ninclude <wing1000_fin_motor.scad>\nspan = 1020;\n'
         s, _ = req("PUT", f"/api/designs/{NAME}", {"text": text})
         check(s == 200 and os.path.exists(os.path.join(ROOT, "designs", NAME + ".scad")), "save design")
         s, _ = req("PUT", f"/api/designs/{NAME}", {"text": text})
@@ -80,7 +80,7 @@ def main():
         check(s == 200 and any(f["path"] == "report/build.md" for f in out), "build.md listed")
         s, md = req("GET", f"/out/{NAME}/report/build.md")
         check(s == 200 and b"1020 mm" in md, "build.md served, shows the design's span")
-        s, _ = req("GET", f"/out/{NAME}/%2e%2e/%2e%2e/designs/wing1m.scad")
+        s, _ = req("GET", f"/out/{NAME}/%2e%2e/%2e%2e/designs/wing1000_fin_motor.scad")
         check(s == 404, "path traversal refused")
         s, j2 = req("POST", "/api/jobs", {"design": NAME, "task": "optimize-vlm"})   # (starts slowly and needs no OpenSCAD to do so)
         for _ in range(100):

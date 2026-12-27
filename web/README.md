@@ -14,15 +14,16 @@ library without installing anything: open it from disk (double-click), no server
   checked in the background: each option shows how many combinations pass the design checks, the last step the
   failing checks of the exact choice. `node test/wizard_combos.mjs` checks all of them from the command line.
 * **Design**: edit the parameters - the essentials first (configuration, aerodynamics, weight & balance), every
-  parameter in its Customizer group (as in `designs/wing1_8_default.scad`, with their documentation) under "All
+  parameter in its Customizer group (as in `designs/wing1860_fin_motor.scad`, with their documentation) under "All
   parameters"; the search box searches all of them. Values are OpenSCAD expressions; an airfoil-station editor for
   `airfoils`. The work is kept in the browser's local storage.
 * **See**: the aircraft, the exploded view or any printable part in its print orientation in 3D (orbit, views
   from top / bottom / front / side, orthographic, wireframe, PNG). Key figures (geometry, mass, L/D, stability)
   and the design checks (TOO TALL, DOES NOT FIT, UNSTABLE, ...) update about 1–2 s after each change; the full
-  design report is one tab away, and downloads as a standalone HTML page or a PDF (A4) - key figures, the
-  checks, the parameters changed from the base design, the 3D view as it is on screen and every report line - or
-  as plain text.
+  design report is one tab away: the same document as `make report` writes (sections, tables, explanations, charts,
+  pictures, bill of materials, all parameters), as a standalone HTML page or a PDF (A4); the checks also as plain
+  text. Dynamic modes, structure, aeroelastics, propulsion, flight checks and service loads need the desktop tools
+  and are named there with their make target.
 * **Optimise**: the lifting-line optimiser of `tools/optimize_wing.py` (airfoil per station, sweep, washout,
   twist shape, plus any numeric parameter you add) on complete candidate designs, in parallel workers; "Apply
   best" writes the result into the design.
@@ -35,7 +36,8 @@ library without installing anything: open it from disk (double-click), no server
   ...), the optimisers with designed airfoils, propulsion, the build instructions - with their logs live in the
   tab and their outputs a click away; an optimiser run with *apply* changes the design file, *Load result* brings it
   back. *Use the repository's files* reloads `lib/`, `designs/` and `airfoils/` from the repository; *Open* loads any
-  design file. The page can be opened from the server (http://127.0.0.1:8765/) or from disk (it finds the server).
+  design file. Open the page from the server (http://localhost:8765/) or from disk (it finds the server there); the
+  server refuses the page on github.io.
 
 Without the server, the downloaded `.scad` goes into `designs/` of the repository: `make DESIGN=designs/<name>.scad
 report` then adds what needs Python (VLM, FEM, print checks, renders, the report documents).
@@ -47,7 +49,8 @@ make web          # = cd web && npm install && node build.mjs  ->  web/dist/flyi
 make web-test     # engine vs desktop OpenSCAD (needs `make reports` output to compare with)
 make engines      # engine vs a fresh desktop OpenSCAD run of every design (CI)
 make server-e2e   # the designer in headless Chrome driving the local server (save, build instructions, optimiser + apply, load)
-make report-e2e   # the report downloads (HTML, PDF, ZIP) in headless Chrome; checks their content and the PDF's structure
+make report-e2e   # the Report tab and its downloads (HTML, PDF, ZIP) in headless Chrome; checks their content and the PDF's structure
+make report-parity # the report's text against tools/make_report.py on the same data, every design (CI)
 ```
 
 Node.js 18+ is needed to build, not to use the page. `npm install` fetches esbuild, three.js and
@@ -83,7 +86,8 @@ variables; `[b : e]` with `b > e` is empty.
 
 Pages: `src/index.html`, `src/style.css`, `src/app.js` (UI), `src/viewer.js` (three.js), `src/model.js`
 (parameters from the design files, the generated `.scad`), `src/optimizer.js`, `src/pool.js` (workers from Blob
-URLs: they work from `file://`), `src/zip.js`. `build.mjs` bundles it all with esbuild into one HTML file.
+URLs: they work from `file://`), `src/zip.js`. The report: `src/report_data.js` (numbers of `tools/report_data.scad`, text as in
+`tools/make_report.py`), `src/report_charts.js` (charts), `src/report_doc.js` (HTML with `tools/report.css`, PDF). `build.mjs` bundles it all with esbuild into one HTML file.
 
 ## Command line
 
@@ -95,8 +99,8 @@ evaluate its candidates ~20x faster than desktop OpenSCAD.
 
 * `test/engine_vs_native.mjs`: the report of every design (`part="none"`, all ~70–90 lines) from the engine
   against `output/<design>/stl/report.txt` from desktop OpenSCAD: identical text, numbers to 2e-4 relative
-  (all 7 designs pass; the numbers are in fact identical at the 6 printed digits).
-* `test/csg_vs_native.mjs`: every part of every design (173 STLs): engine CSG rendered by desktop OpenSCAD
+  (all designs pass; the numbers are in fact identical at the 6 printed digits).
+* `test/csg_vs_native.mjs`: every part of every design: engine CSG rendered by desktop OpenSCAD
   vs the STL `make` built from the design file: volume to 1e-4, bounding box to 0.01 mm (all pass; surface
   areas are listed: Manifold's sliver faces make them scatter by up to ~1 % on the servo boxes, as much as
   desktop OpenSCAD rendering its own CSG export does).
@@ -109,7 +113,7 @@ evaluate its candidates ~20x faster than desktop OpenSCAD.
   the convex hull of the cutting shapes). The exported STLs are exact.
 * `text()` (labels of the exploded views) is not drawn in the preview; the parts have no text.
 * The VLM (`tools/vlm_wing.py`, AeroSandbox), the FEM study, the vase-mode and geometry checks of the STLs
-  and the report documents stay in the Python tool chain of the repository.
+  and the report sections built on them stay in the Python tool chain of the repository.
 * The engine implements the OpenSCAD language the library uses. Unknown functions give a warning and `undef`
   like OpenSCAD; built-in modules it does not know (`import()`, `surface()`, ...) are passed on to OpenSCAD in
   the CSG export but are not drawn in the preview.

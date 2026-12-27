@@ -18,7 +18,7 @@ fuselage channels) before --apply writes it into the design.
 
 Writes output/<design>/report/spars.md (+ spars.png, spars.json).
 
-usage: .venv/bin/python tools/spar_opt.py designs/wing2_5m.scad [--vd 25 --margin 1.2 --eff-min 0.3] [--apply]
+usage: .venv/bin/python tools/spar_opt.py designs/wing2500_winglet_motor_flaperon.scad [--vd 25 --margin 1.2 --eff-min 0.3] [--apply]
 """
 import argparse, copy, json, math, os, re, sys
 import numpy as np

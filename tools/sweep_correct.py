@@ -14,7 +14,7 @@ line use the corrected load. Fixed-point iteration on a temporary copy (designs/
   corr += relax * (cl_VLM - cl_LL) / a,  a = LL_A2 (per deg)
 until the RMS difference is below --tol.
 
-  python3 tools/sweep_correct.py designs/wing1m_winglet3.scad [--apply] [--iter 5] [--out output/<name>/report]
+  python3 tools/sweep_correct.py designs/wing1000_fin_winglet_rod3.scad [--apply] [--iter 5] [--out output/<name>/report]
 """
 import argparse, os, sys
 

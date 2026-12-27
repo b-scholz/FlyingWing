@@ -3,7 +3,7 @@
 // =====================================================================
 //  A design is a base design (one of designs/*.scad) plus overrides {name: OpenSCAD expression}.
 //  Parameters (name, expression, group, documentation, Customizer options) are read from the design
-//  files themselves: wing1_8_default.scad holds them all under /* [Group] */ headers, derived designs
+//  files themselves: wing1860_fin_motor.scad holds them all under /* [Group] */ headers, derived designs
 //  override values. The generated file has the repository's own design form:
 //      include <base.scad>          + the airfoil includes the new values need
 //      name = value;  // doc        (grouped like the base)
@@ -183,7 +183,7 @@ export function generateDesign({ name, base, title, notes, overrides, params, fi
   }
   lines.push("");
   // Makefile flags: the effective value of each (overridden or set in the chain) repeated here
-  const flags = MAKE_FLAGS.filter((f) => byName.has(f) && (overrides[f] !== undefined || byName.get(f).setIn !== "designs/wing1_8_default.scad"));
+  const flags = MAKE_FLAGS.filter((f) => byName.has(f) && (overrides[f] !== undefined || byName.get(f).setIn !== "designs/wing1860_fin_motor.scad"));
   if (flags.length) {
     for (const f of flags) {
       const v = overrides[f] ?? byName.get(f).expr;
@@ -219,15 +219,24 @@ export function generateDesign({ name, base, title, notes, overrides, params, fi
   return lines.join("\n");
 }
 
+// the designs' names before 0.1.1: saved work and downloaded files refer to them
+const OLD_NAMES = { wing1_8_default: "wing1860_fin_motor", wing1_8_optimized: "wing1860_fin_motor_opt", wing1m: "wing1000_fin_motor", wing1m_fs: "wing1000_fin_motor_bodyservo",
+  wing1m_glider: "wing1000_fin", wing1m_winglet: "wing1000_fin_winglet", wing1m_winglet3: "wing1000_fin_winglet_rod3", wing1m_fpv: "wing1000_fin_winglet_motor_fpv",
+  wing2_5m: "wing2500_winglet_motor_flaperon", sar2_2m: "wing2200_winglet_motor_sar" };
+const OLD_FILE = new RegExp(`\\b(${Object.keys(OLD_NAMES).join("|")})\\.scad\\b`, "g"), OLD_AF = new RegExp(`\\bairfoil_(${Object.keys(OLD_NAMES).map((n) => n.toUpperCase()).join("|")})_(?=\\d+_)`, "g");
+export const currentNames = (files, text) => String(text).replace(OLD_FILE, (m, n) => (files[`designs/${m}`] === undefined ? `${OLD_NAMES[n]}.scad` : m))
+  .replace(OLD_AF, (m, n) => `airfoil_${OLD_NAMES[n.toLowerCase()].toUpperCase()}_`);
+
 // a design file loaded by the user: its base (the design it includes) and its assignments as overrides
 export const BLOCK_RE = /\/\/ ==== generated: (.+?) ====\n[\s\S]*?\/\/ ==== end: \1 ====\n?/g;
 export function importDesign(files, path, text) {
+  text = currentNames(files, text);
   // generated blocks (tools/design_io.py set_block: designed airfoils, airfoil includes): kept verbatim
   const blocks = [...text.matchAll(BLOCK_RE)].map((m) => m[0].trim()).join("\n\n");
   text = text.replace(BLOCK_RE, "");
   const inc = [...text.matchAll(/^\s*include\s*<([^>]+)>/gm)].map((m) => m[1].trim());
   const baseInc = inc.find((i) => !i.includes("airfoils/") && files[`designs/${i.replace(/^\.\.\/designs\//, "")}`] !== undefined);
-  if (!baseInc) throw new Error("the design must include one of the repository designs (include <wing1_8_default.scad> ...)");
+  if (!baseInc) throw new Error("the design must include one of the repository designs (include <wing1860_fin_motor.scad> ...)");
   const base = `designs/${baseInc.replace(/^\.\.\/designs\//, "")}`;
   const overrides = {};
   for (const a of scanAssignments(text, path)) overrides[a.name] = a.expr;

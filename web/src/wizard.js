@@ -4,7 +4,7 @@
 //  Size, mission (plain, FPV camera, payload drop bay), propulsion, directional stability, control surfaces, printer. The repository design closest to
 //  the choice becomes the base (the size must match: everything else in a design is scaled to its span);
 //  the configuration flags that still differ are overridden, together with the values that go with them,
-//  taken from a design of the same size that has the feature (winglet_* from wing1m_winglet, ...).
+//  taken from a design of the same size that has the feature (winglet_* from wing1000_fin_winglet, ...).
 //  The features of each design are read from its own parameters, so new designs join automatically. A mission
 //  (cam_mount, drop_bay) at a size where a design has it starts from that design (its fuselage, battery and equipment
 //  are laid out for it); at any other size its values are adapted from the nearest design that has it (ADAPT: the
@@ -95,7 +95,7 @@ const ADAPT = {
     ov.drop_w = r1(nums(V.drop_w)[0]*k);
     ov.payload = vecs([pl[0]*k*k*k, pl[1]*k]);
     ov.payload_size = vecs(ps.map((x) => x*k));
-    // the donor's belly pod (sar2_2m: pod(profile, depth) per body section) round the base's sections: the payload hangs
+    // the donor's belly pod (wing2200_winglet_motor_sar: pod(profile, depth) per body section) round the base's sections: the payload hangs
     // below the joiner, which a plain fuselage has no room for. Inlined (an override cannot define functions).
     const pods = [...(V.body_sections || "").matchAll(/\[\s*([\d.]+)\s*,\s*pod\(.*?\),\s*([\d.]+)\)/g)].map((m) => [+m[1], +m[2]*Math.max(1, k)]);   // (not shallower on a smaller wing: the joiner and the floor do not shrink with it)
     if (pods.length) {
@@ -162,7 +162,7 @@ export function resolveConfig(feats, c) {
       ov.motor_mass = "0";
       notes.push("glider: motor_mass = 0; check the battery (battery_*)");
     } else if (x) {
-      notes.push(`${FLAG_PARAM[k]}: no design of this size has it - default values of wing1_8_default, check them`);
+      notes.push(`${FLAG_PARAM[k]}: no design of this size has it - default values of wing1860_fin_motor, check them`);
     }
   }
   if (c.bed && c.bed !== base.values.bed) ov.bed = c.bed;
@@ -187,7 +187,7 @@ const ckey = (c, bed) => `${c.span}|${c.mission}|${c.motor}|${c.stab}|${c.contro
 // evaluate(base, overrides) -> Promise<[failed check lines]>: the wizard checks every combination of the chosen
 // size in the background and marks each option with the result
 export function openWizard({ files, designs, el, current, onCreate, evaluate }) {
-  const feats = designs.filter((d) => !/optimi[sz]ed/.test(d)).map((d) => designFeatures(files, d));
+  const feats = designs.filter((d) => !/_opt\b|optimi[sz]ed/.test(d)).map((d) => designFeatures(files, d));
   const spans = [...new Set(feats.map((f) => f.span))].sort((a, b) => a - b);
   const cfg = {
     span: spans.includes(current?.span) ? current.span : spans[0], mission: "plain", motor: true, stab: "fin", control: "wing",

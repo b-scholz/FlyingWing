@@ -4,8 +4,8 @@
 desktop OpenSCAD) and write values / generated blocks back into it.
 
     import design_io as D
-    v, echo = D.evaluate("designs/wing1m.scad", {"span": "span", "cg": "CG_TGT"})   # -> {"span": 1000, "cg": 61.3}, [lines]
-    argv = D.tool_args("designs/wing1m.scad", "optimize_args") + sys.argv[1:]      # the design's options, then the CLI's
+    v, echo = D.evaluate("designs/wing1000_fin_motor.scad", {"span": "span", "cg": "CG_TGT"})   # -> {"span": 1000, "cg": 61.3}, [lines]
+    argv = D.tool_args("designs/wing1000_fin_motor.scad", "optimize_args") + sys.argv[1:]      # the design's options, then the CLI's
     D.set_values("designs/x.scad", {"sweep": "18", "load_shape": "[-0.3, 0, 0]"}, tag="tools/optimize_wing.py")
     D.set_block("designs/x.scad", "designed airfoils", text)                       # a generated block, replaced on rerun
 

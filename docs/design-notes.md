@@ -1,4 +1,4 @@
-# Design notes (default design)
+# Design notes (default design, `wing1860_fin_motor`)
 
 Hand-written notes on how the default design works and why, with the studies behind it. **The numbers describe the default design at the time each note was written and may be out of date**: the generated report of every design (`output/<design>/report/README.md`, `make reports`) has the current values.
 
@@ -6,14 +6,14 @@ Hand-written notes on how the default design works and why, with the studies beh
 
 | | default |
 |---|---|
-| span / area / AR | 1860 mm / 33.2 dm² (4.8 dm² of it fuselage) / **10.42** |
+| span / area / AR | 1860 mm / 33.4 dm² (fuselage included) / **10.37** |
 | planform | blended fuselage (160 mm wide, NACA 24112 centre section 480 mm cut at the motor firewall to 380 mm, pointed nose) + swept elliptic wing (`root_chord` 210 mm, c/4 `sweep` 15°) joined by a 100 mm **root fairing** (`root_fillet`), **no winglets**, closed vase-mode wingtip; an 80 mm tail cone to the motor and a small vase fin (40 cm², glued into the cone) for Dutch-roll damping |
 | lift distribution / washout | Prandtl (1933) bell distribution $\Gamma(\eta) \propto (1 - \eta^2)^{3/2}$, **10.6°** nonlinear washout (`prandtl_twist_k`), proverse yaw |
 | section lengths (print heights) | root 225 (+11 sleeve = 236), mid 236, flap 236, tip 175; body_nose 185, body_tail 205 (incl. the 10 mm ledge), hatch_nose 146, hatch_tail 146: all ≤ 250 mm (Bambu Lab X1C) |
 | airfoil | MH60 (reflexed, 10.1 %); root and tip airfoils can be set separately |
-| estimated glide ratio (L/D) | ≈ **19.0** trimmed at $C_L$ ≈ 0.5 (≈ 10 m/s, fin, battery at the aft end of its bay, SM ≈ 10 %, elevons ≈ 0.7° TE down): vortex lattice + elevon polars; the lifting line gives 18.9 at the front of the bay. See *Aerodynamic estimate* |
-| estimated AUW (LW-PLA, 3S 2200) | ≈ 885 g, ≈ 26.6 g/dm² |
-| CG | X ≈ 119 mm behind the wing-root LE for 10 % static margin on the VLM neutral point (X 139): battery centre at X ≈ −32, the aft end of its bay |
+| estimated glide ratio (L/D) | ≈ **19** trimmed as built at the design $C_L$ 0.44 (10.5 m/s; lifting line). See *Aerodynamic estimate* |
+| estimated AUW (LW-PLA, 3S 2200) | ≈ 1018 g, ≈ 30.5 g/dm² |
+| CG | target X ≈ 109 mm behind the wing-root LE (10 % static margin on the lifting line's neutral point, X 129); as built, with the battery at the front of its bay (X −63), X ≈ 122: the target needs nose weight, see the notes of the report |
 
 ## Parts in detail
 
@@ -63,7 +63,7 @@ Each wing half has four vase-mode sections joined by flush sleeve joints (no ext
   * Roll (strip theory on the lifting-line loading): dihedral effect $C_{l\beta}$ = −0.038 /rad, all from the 15° sweep (`dihedral` is an estimate-only parameter; the geometry has none), roll damping $C_{lp}$ −0.51, $C_{lr}$ +0.066, elevon roll power $C_{l\delta a}$ 0.31 /rad.
   * Yaw: $C_{n\beta}$ = +0.0048 /rad (wing 0.0035 from sweep, DATCOM; fuselage −0.0007; fin (`fin = true`) +0.0020: 137 mm arm on the tail cone, lift slope 2.3 /rad with the fuselage as end plate). $C_{nr}$ −0.0049, $C_{np}$ −0.036. The elevons alone yaw proverse (their extra lift sits partly in the bell's upwash, $C_{n\delta a}$ +0.003), but in a steady roll the rolling-rate term dominates: net mildly adverse (−0.018 per rad elevon). Spiral: $C_{l\beta}C_{nr} - C_{n\beta}C_{lr}$ ≈ 0 (neutral, very slowly divergent).
   * Stall: first strip at $C_L$ 0.90 (≈ 7.1 m/s) at η ≈ 0.08: the root stalls first (benign).
-  * Not modelled: inertias and dynamic modes (Dutch roll, short period), the full induced-drag interaction of antisymmetric loadings (the strip yaw terms are rough), sweep effects beyond the cos Λ slope correction.
+  * Not modelled in the lifting line: inertias and dynamic modes (Dutch roll, short period: `tools/vlm_wing.py`, `make vlm`), the full induced-drag interaction of antisymmetric loadings (the strip yaw terms are rough), sweep effects beyond the cos Λ slope correction.
 * **Stability study: sweep, dihedral, washout** (`tools/stability_study.py`, battery kept in its bay):
 
   | variant | L/D zero-trim | L/D trimmed as built | e | SM zero-trim | SM as built | trim | $C_{l\beta}$ | $C_{n\beta}$ | yaw in roll | spiral |
@@ -94,7 +94,7 @@ Each wing half has four vase-mode sections joined by flush sleeve joints (no ext
   * Washout is set by the adverse-yaw limit: the bell (≈ 10°) keeps the yaw in a roll at today's level, less washout concentrated at the tip (shape k₃ large) gains L/D but makes the yaw more adverse and needs more up-trim. Every optimum sits at the 8 % minimum static margin: stability margin costs glide.
   * The battery would sit at X ≈ −5 (the bay is at −71.5 … −51.5 today), largely because of the NeuralFoil cm_ac; with the published values the CG moves forward again. Coordinate descent finds a local optimum, and the gains (3–6 %) are of the order of the model uncertainty: confirm with a VLM / flight test before rebuilding the wing.
 * **Load design** (since Dec 2026, the optimiser's default): instead of washout + `prandtl_twist_k` the variables are the spanwise load itself, `load_shape` = [A3/A1, A5/A1, A7/A1] of the sine series at `cl_design` (elliptic 0, the bell −1/3); the twist follows by the inverse lifting line (`lib/planform.scad`, closed form; the lifting body is approximated, so the realised A3/A1 is ≈ 0.02 more negative than the target - the report prints both). The polynomial table above was a load *beyond* the bell: the default's 10.6° gives A3/A1 −0.415. Load only, MH60 at all stations, adverse-yaw limit −0.025: A3/A1 −0.415 → −0.258 (A5, A7 ≈ 0), trimmed L/D 18.29 → 18.76, span efficiency 0.64 → 0.81; it stops at the yaw-in-roll limit (−0.0247), i.e. the stability constraint, not the bell, now sets the load. `--prandtl` gives the old variables.
-* **Designed airfoils** (Dec 2026, the optimiser's default; `tools/airfoil_gen.py`): each station's airfoil is the design's library section reshaped - thickness scaled, a NACA mean line added (height, position), reflex added or removed as an S-tail from 60 % chord - with its NeuralFoil polar; the start is the library airfoil itself. Reflex is measured on the camber line (depth below the chord from 60 % to the trailing edge: E387 0, MH64 0.22, MH45 0.35, MH80 0.50, E186 0.73 % chord) and constrained: ≤ 0.1 % at the root, non-decreasing outboard, the tip ≥ 0.3 % above the root. wing1m_winglet3 (airfoils + load, 10 % SM, battery in its bay, yaw no worse than before in the lifting line): root MH45 with its reflex removed and +0.3 % camber, mid MH62 without reflex, tip MH80 with −0.6 % camber and 0.38 % reflex (cm_ac +0.002); VLM L/D 13.00 → 13.55, trim −0.6 → +0.1°, first stall CL 0.88 → 0.92; the VLM's yaw in a roll is 6 % more adverse (−0.0330 vs −0.0312 per roll rate). The load alone (VLM, same constraints) gave only 13.00 → 13.09: most of the gain is the root and mid sections shedding reflex they do not need, while the tips trim.
+* **Designed airfoils** (Dec 2026, the optimiser's default; `tools/airfoil_gen.py`): each station's airfoil is the design's library section reshaped - thickness scaled, a NACA mean line added (height, position), reflex added or removed as an S-tail from 60 % chord - with its NeuralFoil polar; the start is the library airfoil itself. Reflex is measured on the camber line (depth below the chord from 60 % to the trailing edge: E387 0, MH64 0.22, MH45 0.35, MH80 0.50, E186 0.73 % chord) and constrained: ≤ 0.1 % at the root, non-decreasing outboard, the tip ≥ 0.3 % above the root. wing1000_fin_winglet_rod3 (airfoils + load, 10 % SM, battery in its bay, yaw no worse than before in the lifting line): root MH45 with its reflex removed and +0.3 % camber, mid MH62 without reflex, tip MH80 with −0.6 % camber and 0.38 % reflex (cm_ac +0.002); VLM L/D 13.00 → 13.55, trim −0.6 → +0.1°, first stall CL 0.88 → 0.92; the VLM's yaw in a roll is 6 % more adverse (−0.0330 vs −0.0312 per roll rate). The load alone (VLM, same constraints) gave only 13.00 → 13.09: most of the gain is the root and mid sections shedding reflex they do not need, while the tips trim.
 * **Vortex-lattice analysis** (`tools/vlm_wing.py`, [AeroSandbox](https://github.com/peterdsharpe/AeroSandbox) VLM, open source): the exact geometry (chord, sweep, washout about the main spar, dihedral, blended sections and camber lines, lifting body, elevons with their hinge line) is exported from OpenSCAD and paneled 1440×. On top of the inviscid VLM: profile drag from the station polars with the VLM's strip cl and Re; the design's cm_ac instead of the thin-airfoil moment; induced drag in the Trefftz plane (the near-field VLM drag does not converge with span refinement on this swept, twisted wing); derivatives in stability axes.
   * **Elevon polars:** NeuralFoil (XFOIL surrogate) of the real elevon sections (5 span stations, hinge at 67–74 %) deflected −20…+20° at Re 50k–270k. The viscous lift change is **0.69–0.87 of thin-airfoil theory** (the VLM gets the effective deflection), the cm change and cl_max shift are taken from the polars, and every elevon strip's profile drag is scaled by cd(δ)/cd(0) — e.g. ×1.06 / ×1.24 / ×1.84 at +2.5 / +5 / +10° for the MH60 elevon, ×1.12 / ×1.29 / ×1.69 at −2.5 / −5 / −10° for the optimised wing's EH 2.0/10 / HS 520 elevon.
   * Results on the NeuralFoil cm basis at 8 % static margin, CL 0.44:
@@ -146,7 +146,7 @@ Each wing half has four vase-mode sections joined by flush sleeve joints (no ext
   * Other levers without winglets (VLM study, current wing SM 10 %): more sweep (20–25°: $C_{n\beta}$ 0.0027 → 0.0046, ζ at 15 m/s 0.105 → 0.11, spiral ≈ neutral, trimmed L/D +7–9 % from less up-trim; a redesign of spars, joints and battery position); a central fin on the dorsal pod ahead of the prop (now built in: 40 cm², see the table); differential elevon throw (the down-going elevon has ×1.84 drag at +10° vs ×1.31 at −10°: the source of the adverse yaw); a gyro / flight controller for the phugoid and the powered spiral. Washout (8–13°) barely changes the lateral modes; a forward CG lowers the Dutch-roll damping and costs ≈ 11 % L/D.
   * The dihedral, sweep and optimised-wing studies below were made with the previous lifting body (MH60 sections, dorsal motor pod, ESC in the pod); their conclusions (0° dihedral, 15–16° sweep, the current wing) carry over.
   * **Sweep 20–25° re-examined** (VLM grid, 0° dihedral, same airfoils): every degree moves the NP ≈ 6.5 mm aft (X 145 / 172 / 186 / 208 at 16 / 20 / 22 / 25°). The battery cannot follow (bay centre ≤ X −51.5, main-spar joiner at X 40–55), so the static margin grows to 20–27 % and the up-trim drag drops L/D to 14–15. Sweep only pays with the masses moved aft: body + motor 60 mm aft, ESC at the tail and 11° washout give L/D 19.98 at 20° and 8 % SM, but the battery (centre X −10) then crosses the body_front/body_mid joint and nearly touches the joiner; 22–25° need ≥ 100 mm. At the same SM sweep raises $C_{n\beta}$ ≈ 15 % and stabilises the glide spiral, but leaves the Dutch-roll damping unchanged (ζ 0.073 vs 0.071). Not pursued: 16° kept.
-  * **Buildable comparison** (NeuralFoil cm basis, ESC in the pod, battery at the aft end of today's bay): current wing SM 10.4 %, L/D **17.50** (15.60 with the ESC at X −2); optimised wing (16°, 0° dihedral, washout re-optimised in the VLM to 13°, `designs/wing1_8_optimized.scad`) SM 12 %, L/D **17.64 (+0.8 %)**, but Dutch roll ζ 0.064 at cruise and trimmed stall CL 0.76 (7.7 m/s vs 7.2). The ESC move is worth +12 %, the new wing < 1 %: build the current wing with the ESC in the pod.
+  * **Buildable comparison** (NeuralFoil cm basis, ESC in the pod, battery at the aft end of today's bay): current wing SM 10.4 %, L/D **17.50** (15.60 with the ESC at X −2); optimised wing (16°, 0° dihedral, washout re-optimised in the VLM to 13°, `designs/wing1860_fin_motor_opt.scad`) SM 12 %, L/D **17.64 (+0.8 %)**, but Dutch roll ζ 0.064 at cruise and trimmed stall CL 0.76 (7.7 m/s vs 7.2). The ESC move is worth +12 %, the new wing < 1 %: build the current wing with the ESC in the pod.
 
   ![VLM span loading](images/vlm_loading.png)
 
@@ -170,7 +170,7 @@ Each wing half has four vase-mode sections joined by flush sleeve joints (no ext
   ±45° double-wall ribs at 34 mm pitch (`ribgrid` = 48 mm), from the nose box aft wall to the trailing edge. Instead of cutting a wide 2D slot around `"tube"` spars, `tube_rib_cutter` replicates each circular spar tube + both vertical skin-connecting webs expanded outward by `bridge_h` (0.9 mm) and subtracts it in 3D from the rib grid, so every diagonal rib stops flush against and fuses directly to the spar tube and webs with zero overhangs (with a 40° hat-taper cap above mid-section spar ends).
 * **Crash-resistant nose box (`nose_box`).**
   The front `nose_box_pos` = 12 % of the chord is a small leading-edge box with a **3-spoke star** instead of a second skin layer: `nose_spokes` = 3 slits radiate from a hub on the camber line at the aft wall (up, forward to the LE, down) out through the skin, forming a T: the forward spoke carries a nose-in impact straight into the hub, and the up/down pair (the aft wall) spreads it into both skins and the rib grid.
-  Each slit prints as a 0.9 mm double-wall spoke. The spoke tips sit `bridge_h` apart, so their lines fuse into one hub, while the slits never touch, so every layer stays a single vase loop. The star is turned against the local twist so the aft wall stands upright in the print, parallel to the rib slits, where the diagonal ribs stop.
+  Each slit prints as a 0.9 mm double-wall spoke. The spoke tips sit `bridge_h` apart, so their lines fuse into one hub, while the slits never touch, so every layer stays a single vase loop. The star is turned against the local twist so the aft wall stands upright in the print, parallel to the rib slits, where the diagonal ribs stop (`ribs_nose = false`), or run on through the box: there they end on the forward spoke, not on the camber-line band (toward the leading edge the camber line dips below the spoke, and the piece of rib between the two would start in mid-air), and none lies ahead of where the spoke leaves through the skin.
   Why 12 %: energy absorbed scales with the crush stroke (forward spoke length L) while weight scales with L + aft wall height, so a longer box absorbs more per gram; but beyond L ≈ 28 × wall thickness (≈ 25 mm, 12 % of the root chord) the forward spoke buckles elastically sideways at low load instead of crushing progressively. 3 spokes are ≈ 40 % lighter than 5; the diagonal spokes mainly stiffened the nose skin against denting.
   Costs ≈ 26 g (both sides).
 * **Flush sleeve joints (no spacers).**
@@ -204,7 +204,7 @@ Each wing half has four vase-mode sections joined by flush sleeve joints (no ext
 ```sh
 openscad --render -D 'part="exploded"' -D label_rot=270 -D label_scale=1.6 \
   --camera=0,0,0,32,0,270,3400 --viewall --autocenter --projection=o \
-  --imgsize=4800,3000 --colorscheme=Tomorrow -o /tmp/exploded.png designs/wing1_8_default.scad
+  --imgsize=4800,3000 --colorscheme=Tomorrow -o /tmp/exploded.png designs/wing1860_fin_motor.scad
 sips -s format jpeg --cropToHeightWidth 1500 3000 /tmp/exploded.png --out exploded_view.jpg
 ```
 Use `explode` to scale the gaps and `label_scale` to resize the labels.
@@ -228,10 +228,10 @@ The 8 mm main spar and 4 mm rear spar run through from the root. The servo lead 
 Both images are generated with (preview mode keeps the transparency):
 ```sh
 openscad -D 'part="exploded_flap"' --camera=425,-280,95,50,0,0,1260 --projection=o \
-  --imgsize=3000,1700 -o /tmp/ef.png designs/wing1_8_default.scad
+  --imgsize=3000,1700 -o /tmp/ef.png designs/wing1860_fin_motor.scad
 sips -s format jpeg --cropToHeightWidth 1400 2960 --cropOffset 80 20 /tmp/ef.png --out exploded_flap.jpg
 openscad -D 'part="exploded_flap"' -D fv_legend=false --camera=500,-275,115,50,0,0,700 --projection=o \
-  --imgsize=2000,2500 -o /tmp/efd.png designs/wing1_8_default.scad
+  --imgsize=2000,2500 -o /tmp/efd.png designs/wing1860_fin_motor.scad
 sips -s format jpeg /tmp/efd.png --out exploded_flap_detail.jpg
 ```
 

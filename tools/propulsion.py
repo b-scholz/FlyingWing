@@ -9,8 +9,8 @@ design's battery (or --cells 2,3,4) is flown through the design's speed range:
   * propeller: blade-element momentum theory (BEMT, 2 blades, Prandtl tip loss, no swirl) of a generic folding
     blade (chord distribution of common folding blades, constant geometric pitch, a cambered thin section with
     low-Reynolds drag and post-stall); thrust and power coefficients CT(J), CP(J) at the operating Reynolds number,
-    an installation factor for the pusher behind the fuselage (--install). Checked on start against the static
-    coefficients of a typical 8x6 (CT0 ~ 0.10, CP0 ~ 0.045)
+    an installation factor for the pusher behind the fuselage (--install). The section is calibrated to the measured
+    CT, CP of 40 Aero-Naut CAM folding props (UIUC Propeller Data Site)
   * motor: the three-constant model (kV, winding resistance Rm, no-load current I0); battery: loaded cell voltage
     and internal resistance (from the capacity); ESC resistance; full throttle: motor torque = propeller torque
   * aircraft: the design's trimmed drag polar (lifting line, as built; data.json of `make diagrams`) at the new
@@ -32,7 +32,7 @@ Writes output/<design>/report/propulsion.md (+ propulsion*.png, propulsion.json)
 motor_mass, prop_d, prop_pitch, static_thrust, battery_cells, battery_mass (if the cells change), motor_bolts,
 motor_bolt_d, motor_shaft_d, esc_mass into the design file.
 
-usage: .venv/bin/python tools/propulsion.py designs/wing1_8_default.scad [--out output/<name>/report]
+usage: .venv/bin/python tools/propulsion.py designs/wing1860_fin_motor.scad [--out output/<name>/report]
        [--tw 0.6 --climb 3 --vtop-min 1.6 --vd 25 --cells 3 --capacity 2200 --c-rating 25 --install 0.92] [--apply]
 """
 import argparse, csv, json, math, os, re, shutil, subprocess, sys
@@ -50,22 +50,29 @@ INK, MUTE, GRID = "#1d2733", "#66727f", "#e3e7ec"
 
 # ---------------------------------------------------------------- propeller: BEMT of a generic folding blade
 XR = np.array([0.15, 0.25, 0.35, 0.5, 0.7, 0.85, 0.95, 1.0])          # r / R
-CR = np.array([0.110, 0.150, 0.165, 0.155, 0.125, 0.100, 0.075, 0.050])  # chord / R (folding blades, 2-blade)
+CR = 1.49*np.array([0.110, 0.150, 0.165, 0.155, 0.125, 0.100, 0.075, 0.050])  # chord / R (folding blades, 2-blade; effective)
+# The section constants below and the chord scale are fitted to the wind-tunnel data of 40 Aero-Naut CAM folding props, 9x4 -
+# 16x8 in (UIUC Propeller Data Site, volume 3, J.B. Brandt, R.W. Deters, G.K. Ananda, O.D. Dantsker, M.S. Selig,
+# https://m-selig.ae.illinois.edu/props/propDB.html): CT and CP from static to zero thrust, fitted on 10 props and checked on
+# the others. Error at full test rpm: static CT median +1 %, in flight CT +2 %, CP +3 %; +-10 % from prop to prop (one
+# standard deviation; the measured props scatter that much round a common trend). They are effective values: no swirl,
+# nominal pitch, one airfoil. Small props (5x3, 5x4.3: not in the fit) come out 5 - 12 % low in static thrust.
 NB = 2
 
 
 def section(alpha, re, x=0.75):
-    """cambered thin section (folding-prop blades ~ 8-10 % thick, ~ 4 % camber): cl, cd at alpha (rad); the stall is
-    delayed inboard by the rotation (Coriolis / centrifugal stall delay, Snel: ~ 3 (c/r)^2 more lift)"""
-    a0, cla = math.radians(-4.0), 5.8
-    als = math.radians(10.0) + math.radians(14.0)*np.clip(0.75 - x, 0, 0.6)/0.6   # 10 deg at the tip, up to 24 deg at the hub
+    """effective blade section of a folding prop: cl, cd at alpha (rad to the nominal pitch line). The stall is gradual and
+    delayed inboard by the rotation (Coriolis / centrifugal stall delay, Snel)"""
+    a0, cla = math.radians(-5.43), 4.14
+    als = math.radians(6.7) + math.radians(26.5)*np.clip(0.75 - x, 0, 0.6)/0.6    # stall: 6.7 deg at the tip, up to 33 deg at the hub
+    ws = math.radians(4.05)                                       # ... blended over +- this
     cl_lin = cla*(alpha - a0)
-    cl_ps = 2*np.sin(alpha)*np.cos(alpha)*1.1                     # flat plate after the stall
-    w = 1/(1 + np.exp(-(alpha - als)/math.radians(1.5)))           # smooth stall blend
+    cl_ps = 2*np.sin(alpha)*np.cos(alpha)*1.51                    # flat plate after the stall
+    w = 1/(1 + np.exp(-(alpha - als)/ws))                          # smooth stall blend
     wn = 1/(1 + np.exp((alpha + math.radians(8))/math.radians(1.5)))
     cl = (1 - w - wn)*cl_lin + (w + wn)*cl_ps
-    cd0 = 0.010 + 0.014*np.sqrt(1e5/np.maximum(re, 2e4))
-    cd = cd0 + 0.018*(cl_lin - 0.5)**2*(1 - w - wn) + (w + wn)*(cd0 + 1.8*np.sin(alpha)**2)
+    cd0 = 0.56*(0.010 + 0.014*np.sqrt(1e5/np.maximum(re, 2e4)))
+    cd = cd0 + 0.0187*(cl_lin - 0.5)**2*(1 - w - wn) + (w + wn)*(cd0 + 1.8*np.sin(alpha)**2)
     return cl, cd
 
 
@@ -110,7 +117,7 @@ class Prop:
         self.d_in, self.p_in = d_in, p_in
         self.D, self.P = d_in*IN, p_in*IN
         n_ref = n_ref or 0.55*self.rpm_max()/60                     # typical loaded rpm
-        key = os.path.join(TMP, f"prop_{d_in:g}x{p_in:g}_{n_ref:.0f}.npy")
+        key = os.path.join(TMP, f"prop2_{d_in:g}x{p_in:g}_{n_ref:.0f}.npy")
         self.J = np.linspace(0, 1.35*p_in/d_in + 0.25, 40)
         if os.path.exists(key):
             ct, cp = np.load(key)
@@ -313,10 +320,10 @@ def evaluate(mo, prop, cells, cap, ctx, args, own=False):
 
 
 def self_check():
-    """8x6 static coefficients in the range of measured thin electric props (UIUC: CT0 0.09-0.12, CP0 0.04-0.06)"""
+    """8x6 static coefficients in the range of the measured folding props of its P/D (UIUC: CT0 0.11-0.13, CP0 0.05-0.07)"""
     p = Prop(8, 6)
     ct, cp = p.coef(np.array([0.0]))
-    assert 0.08 < ct[0] < 0.14 and 0.03 < cp[0] < 0.07, (ct, cp)
+    assert 0.10 < ct[0] < 0.14 and 0.045 < cp[0] < 0.075, (ct, cp)
     eta = p.ct*p.J/np.maximum(p.cp, 1e-9)
     return float(ct[0]), float(cp[0]), float(eta[p.ct > 0].max()), float(p.J[np.argmax(p.ct < 0)] if (p.ct < 0).any() else p.J[-1])
 
@@ -557,11 +564,11 @@ def write(a, name, sc, ctx, res, ok, best, climber, light, own, cap0, flutter, c
     L += ["## The 12 longest-endurance combinations that meet the requirements", "", *H] + [row(str(i + 1), r) for i, r in enumerate(good)]
     L += ["", "## Closest misses", "", *H] + [row("", r) for r in near]
     L += ["", "## Method and assumptions", "",
-          f"* **Propeller**: BEMT, {NB} blades, 24 elements, Prandtl tip loss, no swirl; generic folding blade (chord 11-17 % of the "
-          "radius, tapering to 5 % at the tip), constant geometric pitch; section: cambered thin plate (α0 −4°, lift slope 5.8, stall at "
-          "10° into flat-plate post-stall), profile drag rising at low Reynolds number. Check, 8x6: static CT "
-          f"{chk[0]:.3f}, CP {chk[1]:.3f}, peak efficiency {chk[2]:.2f}, zero thrust at J = {chk[3]:.2f} (measured thin electric props: CT0 "
-          "0.09-0.12, CP0 0.04-0.06, peak 0.65-0.75). Real folding props differ by ±10 %: check the chosen one on a thrust stand.",
+          f"* **Propeller**: BEMT, {NB} blades, 24 elements, Prandtl tip loss, no swirl; generic folding blade, constant geometric "
+          "pitch. Its effective section (lift slope, gradual stall, drag rising at low Reynolds number) and chord are fitted to the "
+          "wind-tunnel data of 40 Aero-Naut CAM folding props (UIUC Propeller Data Site, 9x4 to 16x8). Check, 8x6: static CT "
+          f"{chk[0]:.3f}, CP {chk[1]:.3f}, peak efficiency {chk[2]:.2f}, zero thrust at J = {chk[3]:.2f} (measured folding props of "
+          "this P/D: CT0 0.11-0.13, CP0 0.05-0.07). Real folding props differ by ±10 %: check the chosen one on a thrust stand.",
           f"* **Installation** (ASSUMED): thrust × {a.install:g} (pusher in the fuselage wake, prop folding yoke and spinner).",
           f"* **Battery**: {'Li-ion cells' if a.li_ion else 'LiPo'}, {a.cell_v:g} V per cell under load, internal resistance "
           f"{'35 mΩ per cell at 3500 mAh' if a.li_ion else '12 mΩ per cell at 2200 mAh'} (scaled with the capacity), "

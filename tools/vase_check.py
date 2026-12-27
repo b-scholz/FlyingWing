@@ -15,7 +15,7 @@ import os, re, subprocess, sys, tempfile
 from fwrun import run          # subprocess.run that reports failed commands
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DESIGN = os.path.join(HERE, "..", "designs", "wing1_8_default.scad")
+DESIGN = os.path.join(HERE, "..", "designs", "wing1860_fin_motor.scad")
 
 def loops(svg):
     out = []

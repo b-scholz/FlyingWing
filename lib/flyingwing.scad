@@ -13,7 +13,7 @@
 //  solid make the single vase-mode perimeter fold inward, which produces
 //  double-wall ribs, spar webs and servo bays from ONE continuous line.
 //
-//  Usage: a design file sets every parameter (see designs/wing1_8_default.scad for
+//  Usage: a design file sets every parameter (see designs/wing1860_fin_motor.scad for
 //  the full list) and then includes this file LAST:
 //
 //      include <../lib/flyingwing.scad>

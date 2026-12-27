@@ -29,7 +29,7 @@ module ribbed(rf, s0, s1_, channels = [], origin = [0, 0], cell = undef,
     }
     below(s1_, sleeve) difference() {
       slits3d(xmin, xmax, s0, zr1, origin, channels, nose && nose_box);
-      stg_band(s0, bs[0], bs[len(bs) - 1], channels);
+      stg_band(s0, bs[0], bs[len(bs) - 1], channels, nose && RIBS_NOSE);
       for (H = hl) hole_shape(H);
       if (pad) horn_pad_zone();             // no rib slits where the horn pad is printed solid
       if (!is_undef(slots)) hinge_slot_zones(slots);   // ... nor around the hinge slots

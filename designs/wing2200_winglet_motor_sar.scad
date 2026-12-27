@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
-//  Design "sar2_2m": 2.2 m search-and-rescue flying wing with a payload drop bay
+//  Design "wing2200_winglet_motor_sar": 2.2 m search-and-rescue flying wing with a payload drop bay
 // =====================================================================
 //  Carries a 500 ml water bottle (Ø 66 x 205 mm, ~530 g full) inside the fuselage and drops it through a belly
 //  door (drop_bay, lib/dropbay.scad), plus FPV video gear and an ArduPilot flight controller with GPS.
-//  Airframe: the wing2_5m layout shortened to 2.2 m (at 2.5 m and 2.2 kg the printed wing met body-freedom flutter at
+//  Airframe: the wing2500_winglet_motor_flaperon layout shortened to 2.2 m (at 2.5 m and 2.2 kg the printed wing met body-freedom flutter at
 //  20 m/s and its glued root limited it to +3.9 g, tools/aeroelastic.py, tools/fem_wing.py), winglets, MH64 / EH2010,
 //  without flaperons
 //  (their fuselage servos and torque rods would sit where the bottle goes): elevons on the flap and tip
@@ -17,7 +17,7 @@
 //  Equipment (ArduPilot, e.g. a Matek H743-WING class FC with its power board): FC + Rx on the joiner plate,
 //  ESC and VTX at the base, GPS / compass on top of hatch_tail (away from both), FPV camera in the nose.
 // =====================================================================
-include <wing1_8_default.scad>
+include <wing1860_fin_motor.scad>
 include <../airfoils/mh64.scad>
 include <../airfoils/mh64_polar.scad>
 include <../airfoils/eh2010.scad>
@@ -28,7 +28,7 @@ span          = 2200;
 body_width    = 200;    // bw 100: S = 1000
 root_chord    = 250;
 root_fillet   = 120;
-sweep         = 15;     // a little less than wing2_5m (16): the shorter wing's CG stays where the battery bay reaches it
+sweep         = 15;     // a little less than wing2500_winglet_motor_flaperon (16): the shorter wing's CG stays where the battery bay reaches it
 ell_fill      = 0.90;
 washout       = 10;
 airfoils = [
@@ -99,7 +99,7 @@ winglet_ribgrid = 30;
 
 /* [Motor] */
 motor         = true;
-cone_len      = 110;    // longer than wing2_5m (90): the base is deep (belly pod)
+cone_len      = 110;    // longer than wing2500_winglet_motor_flaperon (90): the base is deep (belly pod)
 cone_d        = 36;
 motor_bolts   = [16, 19];
 prop_d        = 254;    // 10" folding
@@ -107,7 +107,7 @@ motor_mass    = 94;
 motor_kv      = 880;
 prop_pitch    = 4;
 battery_cells = 4;
-static_thrust = 1269;
+static_thrust = 1327;
 
 /* [Mass & CG] */
 battery_mass  = 290;    // 4S 2600

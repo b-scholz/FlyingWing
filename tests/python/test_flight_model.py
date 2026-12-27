@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Bernhard Scholz
-"""Flight-check helpers on the VLM model of designs/wing1m.scad (one model for the module, ~3 s): stall ratio
+"""Flight-check helpers on the VLM model of designs/wing1000_fin_motor.scad (one model for the module, ~3 s): stall ratio
 in level flight and in a turn, adverse yaw and aileron differential, the circling polar, the robustness metrics and
 the AVL check's tip stall and grading. Physical trends, not stored numbers."""
 import math
@@ -43,7 +43,7 @@ def test_lat_summary_picks_modes():
 def model(tmp_path_factory):
     mp = pytest.MonkeyPatch()
     mp.setattr(VW, "TMP", str(tmp_path_factory.mktemp("vlm")))
-    m = VW.Model("designs/wing1m.scad", 12, 40, loaded=False)
+    m = VW.Model("designs/wing1000_fin_motor.scad", 12, 40, loaded=False)
     yield m, m.sc["CG_TGT"]
     mp.undo()
 

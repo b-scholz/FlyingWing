@@ -14,7 +14,7 @@ vs. the rigid VLM: np_flex, added to NP_EFF so that target_sm is the loaded wing
 Body-freedom flutter: the symmetric flutter of the free aircraft (short period coupling with wing bending) from
 tools/aeroelastic.py (aeroelastic.json; `make aeroelastic`), against its margin x V_D, with its sensitivity cases.
 
-  python3 tools/loaded_shape.py designs/wing1m_fs.scad [--out output/wing1m_fs/report] [--apply] [--iter 2]
+  python3 tools/loaded_shape.py designs/wing1000_fin_motor_bodyservo.scad [--out output/wing1000_fin_motor_bodyservo/report] [--apply] [--iter 2]
     --apply: writes elastic_twist = [[eta, deg], ...] and np_flex into the design -> loaded.md in --out
 """
 import argparse, json, math, os, sys

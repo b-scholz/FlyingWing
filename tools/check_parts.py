@@ -21,7 +21,7 @@ vase       every vase-mode part: sliced every --step mm over its print height; e
                                off) are not checked
              unsupported island  a piece of the layer that touches nothing of the layer below (starts in the air)
 
-usage: python tools/check_parts.py [geometry] [vase] [--stl stl] [--design designs/wing1_8_default.scad]
+usage: python tools/check_parts.py [geometry] [vase] [--stl stl] [--design designs/wing1860_fin_motor.scad]
                                    [--report stl/report.txt] [--out analysis] [--step 0.5] [--jobs 8]
 Writes <out>/geometry_check.txt, <out>/vase_check.txt, <out>/checks.png and, for failing vase layers,
 <out>/vase_failures.png (the section with its islands); exit code 1 on any failure.
@@ -357,8 +357,8 @@ def plot(G, Vs, bed, out):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("what", nargs="*", default=["geometry", "vase"])
-    ap.add_argument("--stl", default="output/wing1_8_default/stl"); ap.add_argument("--design", default="designs/wing1_8_default.scad")
-    ap.add_argument("--report", default=None); ap.add_argument("--out", default="output/wing1_8_default/report")
+    ap.add_argument("--stl", default="output/wing1860_fin_motor/stl"); ap.add_argument("--design", default="designs/wing1860_fin_motor.scad")
+    ap.add_argument("--report", default=None); ap.add_argument("--out", default="output/wing1860_fin_motor/report")
     ap.add_argument("--step", type=float, default=0.5); ap.add_argument("--jobs", type=int, default=os.cpu_count())
     ap.add_argument("--overhang", type=float, default=OVERHANG_DEG, help="largest overhang from vertical (deg)")
     ap.add_argument("--overhang-area", type=float, default=None, help="unsupported line per layer that counts (mm2; default 2 line widths)")

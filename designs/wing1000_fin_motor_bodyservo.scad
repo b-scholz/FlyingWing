@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
-//  Design "wing1m_fs": the 1 m wing (wing1m) with the servos in the fuselage and
+//  Design "wing1000_fin_motor_bodyservo": the 1 m wing (wing1000_fin_motor) with the servos in the fuselage and
 //  elevons over the whole span
 // =====================================================================
 //  The elevon starts at the root face (elevon_root) and runs out to the tip; it is two
@@ -12,24 +12,24 @@
 //  elevon's root profile, is glued into a slot in the elevon's inboard end. No rod, coupler,
 //  crank or pushrod; no servo bay, cover or pod in the wing. The wing root is only ~3.5 mm
 //  thick at the axis, so each servo lies in a bay of a local, faired pod of the fuselage that
-//  reaches the root face. The fuselage's centre sections are 14 % thick (wing1m: 12 %) and the
+//  reaches the root face. The fuselage's centre sections are 14 % thick (wing1000_fin_motor: 12 %) and the
 //  outer section (Y 27) runs on to the firewall (chord 230, a blunt base there).
 // =====================================================================
-include <wing1m.scad>
+include <wing1000_fin_motor.scad>
 include <../airfoils/mh62.scad>
 include <../airfoils/mh62_polar.scad>
 
 /* [Wing (tools/optimize_vlm.py)] */
-// optimised on the vortex-lattice analysis: tools/optimize_vlm.py --design designs/wing1m_fs.scad --stations 0,0.5,1:
+// optimised on the vortex-lattice analysis: tools/optimize_vlm.py --design designs/wing1000_fin_motor_bodyservo.scad --stations 0,0.5,1:
 // best trimmed L/D with the CG at 10 % static margin on the VLM neutral point; |trim| <= 4 deg, first stall inboard at
 // CL >= 0.85, adverse yaw per unit roll rate within 5 % of the MH60 wing's, Dutch roll damped, spiral no worse, spars,
 // servo installation and hinge slots fit. VLM L/D 13.26 -> 13.56. Sweep (10 .. 25 deg), the washout distribution and
 // dihedral (0 .. 3 deg) stay. (The lifting-line optimum, MH62 / EH2010 / EH2010 with 8 deg, was worse in the VLM: 12.75,
 // with much more up-elevon trim.) cm_ac of every station is the NeuralFoil value (polar[1]), as in the optimisation.
 airfoils = [
-  [0, airfoil_WING1M_FS_0_slice(), airfoil_WING1M_FS_0_polar(), airfoil_WING1M_FS_0_polar()[1]],
-  [0.5, airfoil_WING1M_FS_1_slice(), airfoil_WING1M_FS_1_polar(), airfoil_WING1M_FS_1_polar()[1]],
-  [1, airfoil_WING1M_FS_2_slice(), airfoil_WING1M_FS_2_polar(), airfoil_WING1M_FS_2_polar()[1]]];
+  [0, airfoil_WING1000_FIN_MOTOR_BODYSERVO_0_slice(), airfoil_WING1000_FIN_MOTOR_BODYSERVO_0_polar(), airfoil_WING1000_FIN_MOTOR_BODYSERVO_0_polar()[1]],
+  [0.5, airfoil_WING1000_FIN_MOTOR_BODYSERVO_1_slice(), airfoil_WING1000_FIN_MOTOR_BODYSERVO_1_polar(), airfoil_WING1000_FIN_MOTOR_BODYSERVO_1_polar()[1]],
+  [1, airfoil_WING1000_FIN_MOTOR_BODYSERVO_2_slice(), airfoil_WING1000_FIN_MOTOR_BODYSERVO_2_polar(), airfoil_WING1000_FIN_MOTOR_BODYSERVO_2_polar()[1]]];
 sweep           = 15.0;
 washout         = 9;
 prandtl_twist_k = [0.8, -0.2, 0.4000];
@@ -77,7 +77,7 @@ rear_spar_root_pos = 50;   // ahead of the hinge face, which lies at ~59 % (base
 rear_spar_end_pos  = 48;   // (and ahead of the servo cases at the centre line)
 
 /* [Fuselage] */
-// centre sections 14 % instead of 12 % thick (wing1m); the outer section (Y 27) 12 % and 230 long (wing1m: 11 %, 190:
+// centre sections 14 % instead of 12 % thick (wing1000_fin_motor); the outer section (Y 27) 12 % and 230 long (wing1000_fin_motor: 11 %, 190:
 // it ended at X 126, now cut at the firewall): along the hinge axes the cavity is >= 6 mm in radius out to |Y| 28 (it
 // ended at |Y| ~26), the SG90 pods (lib/fservo.scad) bulge the root out locally
 body_sections = [
@@ -88,7 +88,7 @@ body_sections = [
 /* [Mass & CG] */
 servo_box_mass = 0;     // (wing servo hardware: none)
 // balance: the VLM puts the neutral point ~8 mm aft of the lifting line's, but the servos now sit far aft (on the hinge
-// axes, X ~80): the electronics stay forward as on wing1m (ESC ahead of the joiner, receiver and FC on the joiner plate)
+// axes, X ~80): the electronics stay forward as on wing1000_fin_motor (ESC ahead of the joiner, receiver and FC on the joiner plate)
 // and the battery goes where the 10 % CG needs it in its bay
 rx_mass       = 4;    rx_x  = 35;     // on the joiner plate
 fc_mass       = 3;    fc_x  = 45;
@@ -99,9 +99,9 @@ battery_pos   = "target";   // the battery where the 10 % CG needs it (in its ba
 
 // ==== generated: designed airfoils ====
 // tools/optimize_vlm.py --apply (2026-12-27): tools/airfoil_gen.py, NeuralFoil polars
-// WING1M_FS_0: designed airfoil (tools/airfoil_gen.py), MH62 reshaped: t 7.79 %, camber +0.2 % at 0.2, reflex -0.8 % -> reflex 0.00 %, turbulator at 40 %. Rows: [x%, upper y%, lower y%]
+// WING1000_FIN_MOTOR_BODYSERVO_0: designed airfoil (tools/airfoil_gen.py), MH62 reshaped: t 7.79 %, camber +0.2 % at 0.2, reflex -0.8 % -> reflex 0.00 %, turbulator at 40 %. Rows: [x%, upper y%, lower y%]
 // params {"base": "MH62", "t": 7.79, "m": 0.2, "p": 0.2, "r": -0.8, "xt": 0.4}
-function airfoil_WING1M_FS_0_slice () = [
+function airfoil_WING1000_FIN_MOTOR_BODYSERVO_0_slice () = [
      [ 0.000000, 0.014000, 0.014000 ]
     ,[ 0.038548, 0.164870, -0.117421 ]
     ,[ 0.154133, 0.400264, -0.229970 ]
@@ -184,10 +184,10 @@ function airfoil_WING1M_FS_0_slice () = [
     ,[ 99.961452, 0.004545, 0.002395 ]
     ,[ 100.000000, 0.000000, 0.000000 ]
 ];
-// WING1M_FS_0 polar table, NeuralFoil xlarge (XFOIL surrogate), n_crit 9, turbulator at 40 % (upper surface); generated by
+// WING1000_FIN_MOTOR_BODYSERVO_0 polar table, NeuralFoil xlarge (XFOIL surrogate), n_crit 9, turbulator at 40 % (upper surface); generated by
 // tools/airfoil_gen.py (MH62 reshaped: t 7.79 %, camber +0.2 % at 0.2, reflex -0.8 % -> reflex 0.00 %, turbulator at 40 %). Mean analysis confidence per Re: [0.96762, 0.89832, 0.84502, 0.81773, 0.79241, 0.78597, 0.776, 0.77445]
 // [t/c %, cm_ac, alpha0 deg, Re list, cl list, cd[Re][cl], cl_max per Re]
-function airfoil_WING1M_FS_0_polar () = [7.790, -0.04220, -1.711,
+function airfoil_WING1000_FIN_MOTOR_BODYSERVO_0_polar () = [7.790, -0.04220, -1.711,
   [30000, 50000, 75000, 1e+05, 1.5e+05, 2e+05, 3e+05, 5e+05],
   [-0.2, -0.15, -0.1, -0.05, -0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2],
   [
@@ -201,9 +201,9 @@ function airfoil_WING1M_FS_0_polar () = [7.790, -0.04220, -1.711,
    [0.015596, 0.013446, 0.012091, 0.011139, 0.0094718, 0.0077343, 0.0074691, 0.0074893, 0.0074815, 0.0074649, 0.0074603, 0.0074676, 0.0074853, 0.0075144, 0.0075618, 0.0076397, 0.0077794, 0.0080531, 0.008562, 0.0092204, 0.0098546, 0.01061, 0.012294, 0.014378, 0.016425, 0.018866, 0.021891, 0.025888, 0.032188]
   ],
   [0.99314, 1.077, 1.0946, 1.1072, 1.1279, 1.1438, 1.1715, 1.2211]];
-// WING1M_FS_1: designed airfoil (tools/airfoil_gen.py), MH60 reshaped: t 9.08 %, camber +0 % at 0.35, reflex -0.8 % -> reflex 0.00 %, turbulator at 75 %. Rows: [x%, upper y%, lower y%]
+// WING1000_FIN_MOTOR_BODYSERVO_1: designed airfoil (tools/airfoil_gen.py), MH60 reshaped: t 9.08 %, camber +0 % at 0.35, reflex -0.8 % -> reflex 0.00 %, turbulator at 75 %. Rows: [x%, upper y%, lower y%]
 // params {"base": "MH60", "t": 9.08, "m": 0.0, "p": 0.35, "r": -0.8, "xt": 0.75}
-function airfoil_WING1M_FS_1_slice () = [
+function airfoil_WING1000_FIN_MOTOR_BODYSERVO_1_slice () = [
      [ 0.000000, -0.007665, -0.007665 ]
     ,[ 0.038548, 0.206168, -0.143307 ]
     ,[ 0.154133, 0.473406, -0.287101 ]
@@ -286,10 +286,10 @@ function airfoil_WING1M_FS_1_slice () = [
     ,[ 99.961452, 0.003813, 0.001377 ]
     ,[ 100.000000, 0.000000, 0.000000 ]
 ];
-// WING1M_FS_1 polar table, NeuralFoil xlarge (XFOIL surrogate), n_crit 9, turbulator at 75 % (upper surface); generated by
+// WING1000_FIN_MOTOR_BODYSERVO_1 polar table, NeuralFoil xlarge (XFOIL surrogate), n_crit 9, turbulator at 75 % (upper surface); generated by
 // tools/airfoil_gen.py (MH60 reshaped: t 9.08 %, camber +0 % at 0.35, reflex -0.8 % -> reflex 0.00 %, turbulator at 75 %). Mean analysis confidence per Re: [0.95454, 0.96621, 0.88494, 0.88089, 0.86194, 0.84771, 0.84977, 0.86263]
 // [t/c %, cm_ac, alpha0 deg, Re list, cl list, cd[Re][cl], cl_max per Re]
-function airfoil_WING1M_FS_1_polar () = [9.080, -0.04080, -1.545,
+function airfoil_WING1000_FIN_MOTOR_BODYSERVO_1_polar () = [9.080, -0.04080, -1.545,
   [30000, 50000, 75000, 1e+05, 1.5e+05, 2e+05, 3e+05, 5e+05],
   [-0.2, -0.15, -0.1, -0.05, -0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2],
   [
@@ -303,9 +303,9 @@ function airfoil_WING1M_FS_1_polar () = [9.080, -0.04080, -1.545,
    [0.011623, 0.010638, 0.0095812, 0.0080867, 0.0072577, 0.0068037, 0.0067777, 0.0068668, 0.0069565, 0.0070392, 0.0071192, 0.0071946, 0.0072668, 0.0073483, 0.0074562, 0.0076093, 0.0078392, 0.0081926, 0.0087102, 0.0093376, 0.0099532, 0.010535, 0.011122, 0.011819, 0.013176, 0.015145, 0.017074, 0.019266, 0.021976]
   ],
   [0.84926, 1.1241, 1.1667, 1.1883, 1.2183, 1.2391, 1.2684, 1.318]];
-// WING1M_FS_2: designed airfoil (tools/airfoil_gen.py), MH62 reshaped: t 10.29 %, camber +0 % at 0.35, reflex +0.1 % -> reflex 0.38 %, turbulator at 50 %. Rows: [x%, upper y%, lower y%]
+// WING1000_FIN_MOTOR_BODYSERVO_2: designed airfoil (tools/airfoil_gen.py), MH62 reshaped: t 10.29 %, camber +0 % at 0.35, reflex +0.1 % -> reflex 0.38 %, turbulator at 50 %. Rows: [x%, upper y%, lower y%]
 // params {"base": "MH62", "t": 10.29, "m": 0.0, "p": 0.35, "r": 0.1, "xt": 0.5}
-function airfoil_WING1M_FS_2_slice () = [
+function airfoil_WING1000_FIN_MOTOR_BODYSERVO_2_slice () = [
      [ 0.000000, 0.014000, 0.014000 ]
     ,[ 0.038548, 0.209396, -0.163489 ]
     ,[ 0.154133, 0.498322, -0.334170 ]
@@ -388,10 +388,10 @@ function airfoil_WING1M_FS_2_slice () = [
     ,[ 99.961452, -0.001146, -0.003986 ]
     ,[ 100.000000, 0.000000, 0.000000 ]
 ];
-// WING1M_FS_2 polar table, NeuralFoil xlarge (XFOIL surrogate), n_crit 9, turbulator at 50 % (upper surface); generated by
+// WING1000_FIN_MOTOR_BODYSERVO_2 polar table, NeuralFoil xlarge (XFOIL surrogate), n_crit 9, turbulator at 50 % (upper surface); generated by
 // tools/airfoil_gen.py (MH62 reshaped: t 10.29 %, camber +0 % at 0.35, reflex +0.1 % -> reflex 0.38 %, turbulator at 50 %). Mean analysis confidence per Re: [0.98025, 0.98041, 0.96785, 0.95704, 0.92996, 0.92336, 0.91605, 0.9235]
 // [t/c %, cm_ac, alpha0 deg, Re list, cl list, cd[Re][cl], cl_max per Re]
-function airfoil_WING1M_FS_2_polar () = [10.290, -0.01308, -0.986,
+function airfoil_WING1000_FIN_MOTOR_BODYSERVO_2_polar () = [10.290, -0.01308, -0.986,
   [30000, 50000, 75000, 1e+05, 1.5e+05, 2e+05, 3e+05, 5e+05],
   [-0.2, -0.15, -0.1, -0.05, -0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2],
   [

@@ -18,7 +18,7 @@ Targets: INAV 7 / 8, ArduPilot Plane 4.5+, PX4 1.14+. Only parameters whose name
 versions are set; the rate PIDs (P, I, D) are left at the firmware defaults for its autotune (INAV AUTOTUNE mode,
 ArduPilot AUTOTUNE, PX4 fixed-wing autotune).
 
-usage: .venv/bin/python tools/fc_params.py designs/wing1_8_default.scad [--out output/<name>/report]
+usage: .venv/bin/python tools/fc_params.py designs/wing1860_fin_motor.scad [--out output/<name>/report]
 """
 import argparse, json, math, os, sys
 import numpy as np

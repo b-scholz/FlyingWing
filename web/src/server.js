@@ -7,6 +7,17 @@
 //  An optimiser run with "apply" writes its result into the design file: "Load result" brings it back here.
 // =====================================================================
 
+const DEFAULT_SERVER = "http://localhost:8765";        // make serve (tools/server.py)
+const isLocal = (host) => ["localhost", "127.0.0.1", "[::1]"].includes(host);
+// the page's own server (opened from make serve), else the address used last, else the default; the server answers
+// only pages of this computer, so a page from the web (github.io) is never its own server
+const hosted = location.protocol.startsWith("http") && !isLocal(location.hostname);
+function serverAddress() {
+  if (location.protocol.startsWith("http") && !hosted) return location.origin;
+  const s = localStorage.getItem("fw-server");
+  try { return s && isLocal(new URL(s).hostname) && s !== "http://127.0.0.1:8765" ? s : DEFAULT_SERVER; } catch { return DEFAULT_SERVER; }
+}
+
 const TASKS = [
   ["report-txt", "Design report", "the OpenSCAD report (report.txt), as in this browser but from desktop OpenSCAD"],
   ["stl", "STLs", "every printable part with desktop OpenSCAD (output/<name>/stl/)"],
@@ -32,7 +43,7 @@ const DOCS = [["report/report.html", "report"], ["report/build.html", "build ins
 
 export function initServer(ctx) {
   const { $, el, state } = ctx;
-  let base = localStorage.getItem("fw-server") || (location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:8765");
+  let base = serverAddress();
   let info = null, current = null, since = 0, pollTimer = null;
   const api = async (path, opts = {}) => {
     const r = await fetch(base + path, { ...opts, headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
@@ -62,8 +73,14 @@ export function initServer(ctx) {
       renderTarget(); listJobs(); outputs();
     } catch (e) {
       info = null; $("#srvBody").hidden = true;
+      if (hosted) return hostedHint("err");
       status(quiet ? "not running (make serve)" : `no server at ${base}: ${e.message} - start it with make serve`, quiet ? "" : "err");
     }
+  }
+  // the page from the web: the server refuses it; the way there is the page the server itself delivers
+  function hostedHint(cls) {
+    status("", cls);
+    $("#srvStatus").append("the server answers only pages opened on this computer: run ", el("code", {}, "make serve"), ", then open ", el("a", { href: `${base}/` }, `${base}/`));
   }
   function renderTarget() {
     const t = target(), derived = t !== baseName();
@@ -174,6 +191,6 @@ export function initServer(ctx) {
     .catch((e) => status(e.message, "err"));
   const tb = $("#srvTasks");
   for (const [task, label, title] of TASKS) tb.append(el("button", { title, onclick: () => run(task) }, label));
-  connect(true);
+  if (hosted) hostedHint(""); else connect(true);      // (no request to this computer from a web page unasked)
   return { renderTarget, connected: () => !!info };
 }

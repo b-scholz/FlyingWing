@@ -8,11 +8,14 @@
 //  OpenSCAD compiled to WebAssembly (Manifold) in a pool of STL workers.
 // =====================================================================
 import { ENGINE_SRC, STL_SRC, FILES, BUILD_INFO } from "virtual:bundle";
-import { Viewer } from "./viewer.js";
+import { Viewer, snapshot } from "./viewer.js";
 import { Pool } from "./pool.js";
-import { designParams, airfoilCatalog, parseAirfoils, airfoilsExpr, generateDesign, importDesign } from "./model.js";
+import { designParams, designChain, airfoilCatalog, parseAirfoils, airfoilsExpr, generateDesign, importDesign, currentNames } from "./model.js";
 import { DEFAULTS as OPT_DEFAULTS, snippet, interpret, feasible, optimize, stateOverrides } from "./optimizer.js";
 import { zip } from "./zip.js";
+import REPORT_SCAD from "../../tools/report_data.scad";
+import { reportData, performance as flightPerformance, reportMarkdown } from "./report_data.js";
+import { reportCharts } from "./report_charts.js";
 import { reportHtml, reportPdf } from "./report_doc.js";
 import { openWizard } from "./wizard.js";
 import { initServer } from "./server.js";
@@ -65,9 +68,9 @@ const SUMMARY_NAMES = SUMMARY.flatMap(([, rows]) => rows.map((r) => r[0])).filte
 // ---------------------------------------------------------------- state
 const designs = Object.keys(FILES).filter((p) => p.startsWith("designs/") && !p.startsWith("designs/_")).sort();
 const catalog = airfoilCatalog(FILES);
-const saved = JSON.parse(localStorage.getItem("fw-designer") || "null");
+const saved = JSON.parse(currentNames(FILES, localStorage.getItem("fw-designer") || "null"));
 const state = {
-  base: saved?.base && FILES[saved.base] ? saved.base : designs.includes("designs/wing1m_winglet.scad") ? "designs/wing1m_winglet.scad" : designs[0],
+  base: saved?.base && FILES[saved.base] ? saved.base : designs.includes("designs/wing1000_fin_winglet.scad") ? "designs/wing1000_fin_winglet.scad" : designs[0],
   name: saved?.name || "my_wing",
   title: saved?.title || "",
   overrides: saved?.overrides || {},
@@ -99,6 +102,7 @@ function replaceFiles(nf) {
   Object.assign(catalog, cat);
   designs.splice(0, designs.length, ...Object.keys(FILES).filter((p) => p.startsWith("designs/") && !p.startsWith("designs/_")).sort());
   preview.terminate(); preview = new Pool(ENGINE_SRC, 1, initFiles);
+  repPool?.terminate(); repPool = null; repDoc = null;
   optPool?.terminate(); optPool = null;
   if (!FILES[state.base]) state.base = designs[0];
   loadBase(); renderParams(); renderOpt(); state.keepView = true; scheduleEval(0);
@@ -339,28 +343,59 @@ function renderSummary(r) {
     if (w.length) ch.append(el("details", {}, el("summary", {}, `${w.length} OpenSCAD warnings`), el("pre", {}, w.join("\n"))));
   }
 }
-// the report as a document (report_doc.js): key figures as in the summary, the checks, the changed parameters, the lines;
-// view: with the 3D view as it is on screen
-function reportDoc(view) {
-  const r = state.last, V = r.values, clean = (l) => l.replace(/^ECHO: /, "").replace(/^"|"$/g, "");
-  const figures = SUMMARY.map(([g, rows]) => [g, rows.map(([n, label, unit, f]) => {
-    let v = n === "@load" ? V.AUW / (V.AREA / 1e4) : V[n];
-    if (f && typeof v === "number") v = f(v);
-    return [label, fmt(v), unit || ""];
-  })]);
-  let image = null;
-  if (view) try { image = { dataUrl: viewer.screenshot(), ...viewer.screenshotJpeg() }; } catch { image = null; }
-  return {
-    name: state.name, base: state.base, title: state.title, build: BUILD_INFO,
-    date: ((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${d.toTimeString().slice(0, 5)}`)(new Date()), image, figures,
-    fails: r.echo.filter((l) => REPORT_FAIL.test(l)).map(clean),
-    warns: r.echo.filter((l) => REPORT_WARN.test(l) && !REPORT_FAIL.test(l)).map(clean),
-    overrides: Object.entries(state.overrides).filter(([n]) => !HIDDEN.has(n)),
-    lines: r.echo.map(clean),
+// The report as a document in the form of `make report` (report_data.js, report_charts.js, report_doc.js): the numbers of
+// tools/report_data.scad and the three pictures come from the engine, in workers of their own; kept until the design changes.
+const REPORT_VIEWS = [["assembly", [55, 215]], ["exploded", [20, 270]], ["exploded_flap", [20, 0]]];     // OpenSCAD cameras (Makefile CAM_*)
+let repPool = null, repDoc = null;
+function buildReport() {
+  const text = designText(), last = state.last;
+  if (repDoc?.text === text) return repDoc.promise;
+  const name = state.name, design = `designs/${name}.scad`, parts = state.parts.map((p) => p[0]);
+  repPool ??= new Pool(ENGINE_SRC, Math.min(3, CORES - 1), initFiles);
+  repPool.cancel();
+  const bases = designChain(FILES, state.base).reverse().map((p) => [p, FILES[p]]);
+  const run = async () => {
+    const [rd, ...pics] = await Promise.all([repPool.run({ type: "opt", path: WORK_PATH, text, snippet: `${REPORT_SCAD}\nRD_TXT = str(RD);`, values: ["RD_TXT"] }),
+      ...REPORT_VIEWS.map(([part]) => repPool.run({ type: "eval", path: WORK_PATH, text, part, side: "left", mode: "capture", values: [] }))]);
+    const D = reportData(rd.values.RD_TXT, name), clean = (l) => l.replace(/^ECHO: /, "").replace(/^"|"$/g, ""), d = new Date(), two = (n) => String(n).padStart(2, "0");
+    const md = reportMarkdown(D, { design, text, bases, parts, lines: last.echo.map(clean),
+      stamp: `Generated ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} from \`${design}\`${state.title ? ` (${state.title})` : ""} by the web designer (${BUILD_INFO}).`,
+      fails: last.echo.filter((l) => REPORT_FAIL.test(l)).map(clean), warns: last.echo.filter((l) => REPORT_WARN.test(l) && !REPORT_FAIL.test(l)).map(clean) });
+    const figs = reportCharts(D, flightPerformance(D));
+    REPORT_VIEWS.forEach(([part, cam], i) => { const p = snapshot(pics[i].meshes, cam); if (p) figs[`${part}.png`] = p; });
+    return { html: reportHtml(md, figs, { title: `${name}: design report` }), pdf: () => reportPdf(md, figs, { name }) };
   };
+  const doc = { text, promise: run() };
+  repDoc = doc;
+  doc.promise.catch(() => { if (repDoc === doc) repDoc = null; });
+  return doc.promise;
+}
+// the Report tab: the document, made when the tab is open
+async function showReport() {
+  if (!state.last || $("#t-report").hidden) return;
+  const s = $("#reportStatus"), text = designText();
+  if ($("#reportFrame").dataset.key === text) return;
+  s.textContent = "writing the report…";
+  try {
+    const r = await buildReport();
+    if (designText() !== text) return;
+    $("#reportFrame").srcdoc = r.html; $("#reportFrame").dataset.key = text; s.textContent = "";
+  } catch (e) { if (e.message !== "cancelled") s.textContent = `no report: ${e.message}`; }
+}
+async function downloadReport(kind) {
+  if (!state.last) return;
+  const s = $("#reportStatus"), name = state.name;
+  s.textContent = "writing the report…";
+  try {
+    const r = await buildReport();
+    if (kind === "html") download(`${name}_report.html`, r.html, "text/html");
+    else download(`${name}_report.pdf`, new Blob([r.pdf()], { type: "application/pdf" }));
+    s.textContent = "";
+  } catch (e) { s.textContent = `no report: ${e.message}`; }
 }
 function renderReport(r) {
   $("#reportText").textContent = r.echo.map((l) => l.replace(/^ECHO: /, "").replace(/^"|"$/g, "")).join("\n");
+  showReport();
 }
 
 // ---------------------------------------------------------------- view selection
@@ -571,20 +606,23 @@ async function exportStl() {
   $("#expShow").disabled = state.stls.size === 0;
   $("#expProg").textContent = `${done} / ${jobs.length} parts in ${((performance.now() - t0) / 1000).toFixed(0)} s`;
 }
-function downloadZip() {
+async function downloadZip() {
   const files = [];
   const name = state.name;
   for (const [n, buf] of state.stls) files.push({ name: `${name}/stl/${n}.stl`, data: new Uint8Array(buf) });
   files.push({ name: `${name}/${name}.scad`, data: designText() });
   if (state.last) files.push({ name: `${name}/report.txt`, data: state.last.echo.map((l) => l.replace(/^ECHO: /, "").replace(/"/g, "")).join("\n") + "\n" });
-  if (state.last) files.push({ name: `${name}/report.html`, data: reportHtml(reportDoc(true)) }, { name: `${name}/report.pdf`, data: reportPdf(reportDoc(true)) });
+  if (state.last) try {
+    const r = await buildReport();
+    files.push({ name: `${name}/report.html`, data: r.html }, { name: `${name}/report.pdf`, data: r.pdf() });
+  } catch (e) { $("#expProg").textContent = `ZIP without report.html / report.pdf: ${e.message}`; }
   files.push({ name: `${name}/README.txt`, data:
     `Design "${name}" from the FlyingWing web designer (${BUILD_INFO}).\n\n` +
     `${name}.scad  the design: put it into designs/ of the repository (it includes ${state.base.replace("designs/", "")})\n` +
     `             and build it there:  make DESIGN=designs/${name}.scad\n` +
     `stl/         the printable parts (OpenSCAD ${"2025.07"} WebAssembly, Manifold backend)\n` +
-    `report.txt   the design report (lib/report.scad)\n` +
-    `report.html  the same with the key figures, checks, changed parameters and the 3D view (also report.pdf)\n` });
+    `report.txt   the design checks and figures as text (lib/report.scad)\n` +
+    `report.html  the design report: weights, performance, stability, charts, parts, all parameters (also report.pdf)\n` });
   download(`${name}.zip`, zip(files));
 }
 
@@ -594,6 +632,8 @@ function showTab(name) {
   if (name === "server") server?.renderTarget();
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.tab === name);
   for (const t of document.querySelectorAll(".tab")) t.hidden = t.id !== `t-${name}`;
+  document.querySelector("main").classList.toggle("wide", name === "report");      // the report needs the room
+  if (name === "report") showReport();
 }
 function init() {
   $("#buildInfo").textContent = BUILD_INFO;
@@ -650,8 +690,8 @@ function init() {
   $("#copyScad").onclick = () => navigator.clipboard.writeText(designText());
   $("#dlScad").onclick = () => download(`${state.name}.scad`, designText());
   $("#dlReport").onclick = () => state.last && download(`${state.name}_report.txt`, $("#reportText").textContent);
-  $("#dlReportHtml").onclick = () => state.last && download(`${state.name}_report.html`, reportHtml(reportDoc(true)), "text/html");
-  $("#dlReportPdf").onclick = () => state.last && download(`${state.name}_report.pdf`, new Blob([reportPdf(reportDoc(true))], { type: "application/pdf" }));
+  $("#dlReportHtml").onclick = () => downloadReport("html");
+  $("#dlReportPdf").onclick = () => downloadReport("pdf");
   $("#optRun").onclick = startOpt;
   $("#optStop").onclick = () => { if (optRun) optRun.stop = true; };
   $("#optApply").onclick = applyOpt;

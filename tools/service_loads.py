@@ -25,7 +25,7 @@ mount, heat.
 
 Writes output/<design>/report/service.md (+ service_*.png, service.json).
 
-usage: .venv/bin/python tools/service_loads.py designs/wing1_8_default.scad [--land-stop 10 --launch-g 4]
+usage: .venv/bin/python tools/service_loads.py designs/wing1860_fin_motor.scad [--land-stop 10 --launch-g 4]
 """
 import argparse, json, math, os, re, sys
 import numpy as np
