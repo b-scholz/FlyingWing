@@ -30,17 +30,17 @@ jobs:
       - name: Install the locked dependencies
         run: pip install -r requirements.lock
       - name: Library layering (make lint)
-        run: make lint PY=python
+        run: make lint PY="$(command -v python)"
       - name: Compile + import the tools package (make pytest-smoke)
-        run: make pytest-smoke PY=python
+        run: make pytest-smoke PY="$(command -v python)"
       # the server's jobs evaluate designs with the JS engine (web/cli.mjs: Node, no packages)
       - uses: actions/setup-node@v4
         with:
           node-version: "lts/*"
       - name: Local server smoke test (make server-test)
-        run: make server-test PY=python
+        run: make server-test PY="$(command -v python)"
       - name: Unit tests, Python and OpenSCAD on the JS engine (make unit)
-        run: make unit PY=python
+        run: make unit PY="$(command -v python)"
 
   golden:
     name: golden values
