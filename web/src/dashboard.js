@@ -4,7 +4,7 @@
 //  Every figure is a display list (report_charts.js Fig) of a given width, so the Summary tab (narrow, with hover
 //  texts), the HTML report and the PDF draw the same ones.
 //  tiles(D, p), handling(D)            the numbers: [{label, value, unit, sub, level}], [{axis, verdict, level, value, note}]
-//  balanceFig, marginFig, speedFig, glideFig, stallFig, massFig (D[, p], W), printFitFig(D, lines, W)
+//  balanceFig, marginFig, speedFig, polarFig, glideFig, stallFig, massFig (D[, p], W), printFitFig(D, lines, W)
 //  glance(D, p)                        the report's first figure: tiles and charts on one sheet
 //  D, p: reportData / performance (report_data.js). The CG figures use the design neutral point (lifting line + np_shift),
 //  the one the static margin is measured from.
@@ -13,21 +13,21 @@ import { Fig, Axes, mix, C1, C2, C3 } from "./report_charts.js";
 import { fx, g } from "./report_data.js";
 import { printFit } from "./checks.js";
 
-const INK = "#0b0b0b", INK2 = "#52514e", MUTED = "#8c8b86", GRID = "#e4e3df", SURF = "#fcfcfb";
+export const INK = "#0b0b0b", INK2 = "#52514e", MUTED = "#8c8b86", GRID = "#e4e3df", SURF = "#fcfcfb";
 export const LEVELS = { ok: "#188038", warn: "#a86200", fail: "#c5221f" };       // (text and marks on light surfaces)
-const max = (a) => a.reduce((m, v) => (v > m ? v : m), -Infinity), min = (a) => a.reduce((m, v) => (v < m ? v : m), Infinity);
-const minus = (s) => String(s).replace(/^-/, "−");
+export const max = (a) => a.reduce((m, v) => (v > m ? v : m), -Infinity), min = (a) => a.reduce((m, v) => (v < m ? v : m), Infinity);
+export const minus = (s) => String(s).replace(/^-/, "−");
 const npDesign = (sc) => sc.NP + (sc.np_shift || 0);
-const width = (s, size) => String(s).length * size * 0.53;                       // (about: the fonts differ)
+export const width = (s, size) => String(s).length * size * 0.53;                       // (about: the fonts differ)
 
 // a horizontal bar, its data end rounded
-function bar(f, x, y, w, h, fill) {
+export function bar(f, x, y, w, h, fill) {
   const r = Math.min(4, w, h / 2), a = [[x, y]];
   for (let k = 0; k <= 5; k++) { const t = Math.PI / 2 * (k / 5); a.push([x + w - r + r * Math.sin(t), y + r - r * Math.cos(t)]); }
   for (let k = 0; k <= 5; k++) { const t = Math.PI / 2 * (k / 5); a.push([x + w - r + r * Math.cos(t), y + h - r + r * Math.sin(t)]); }
   f.poly([...a, [x, y + h]], fill);
 }
-const head = (f, title, sub) => { f.text(8, 15, title, { size: 11, bold: true, color: INK }); if (sub) f.text(8, 28, sub, { size: 9, color: MUTED }); };
+export const head = (f, title, sub) => { f.text(8, 15, title, { size: 11, bold: true, color: INK }); if (sub) f.text(8, 28, sub, { size: 9, color: MUTED }); };
 
 // ---------------------------------------------------------------- numbers
 const marginLevel = (sm) => (sm < 0 ? "fail" : sm < 5 ? "warn" : "ok");
@@ -122,11 +122,33 @@ export function glideFig(D, p, W = 396) {
   const box = [32, 42, W - 46, 108], a = new Axes(f, box, { xlim: [p.V[0], p.V[n - 1]], ylim: [0, top], xlabel: "airspeed (m/s)", nx: 6, ny: 4, tick: 8.5 }); a.frame();
   a.plot(p.V, p.LD, { color: C1 });
   const bx = a.X(p.v_bestld), dx = a.X(p.v_cruise), dl = p.LD[p.V.reduce((k, v, i) => (Math.abs(v - p.v_cruise) < Math.abs(p.V[k] - p.v_cruise) ? i : k), 0)];
-  const bs = `best ${fx(p.bestld, 1)}`;
+  const bs = `max L/D ${fx(p.bestld, 1)}`;
   f.dot(bx, a.Y(p.bestld), 4.5, C1, SURF, 2); f.text(Math.max(box[0] + 2 + width(bs, 9.5) / 2, bx), a.Y(p.bestld) - 9, bs, { size: 9.5, color: INK, bold: true, anchor: "middle" });
   if (Math.abs(dx - bx) > 12) { f.dot(dx, a.Y(dl), 4.5, INK2, SURF, 2); f.text(Math.max(box[0] + 50, dx), a.Y(dl) + 26, `design point ${fx(dl, 1)}`, { size: 9.5, anchor: "middle" }); }
   const K = 40;
   for (let k = 0; k < K; k++) { const i = Math.round((k + 0.5) / K * (n - 1)); f.hit(box[0] + k * box[2] / K, box[1], box[2] / K, box[3], `${fx(p.V[i], 1)} m/s\nglide ratio ${fx(p.LD[i], 1)}\nsink ${fx(p.sink[i], 2)} m/s\nCL ${fx(p.CL[i], 2)}`); }
+  return f;
+}
+
+// the speed polar: sink rate over airspeed; best glide is where the line from the origin touches it
+export function polarFig(D, p, W = 396) {
+  const f = new Fig(W, 232), n = p.V.length, v1 = Math.min(p.V[n - 1], Math.max(p.v_bestld * 1.9, p.v_cruise * 1.35)), deep = p.V.reduce((m, v, i) => (v <= v1 ? Math.max(m, p.sink[i]) : m), 0);
+  head(f, "Speed polar", `sink rate over airspeed, motor off; ${fx(D.sc.AUW)} g, trimmed as built`);
+  const box = [32, 52, W - 46, 138], a = new Axes(f, box, { xlim: [0, v1], ylim: [-deep * 1.05, 0], xlabel: "airspeed (m/s)", nx: 6, ny: 5, tick: 8.5 }); a.frame();
+  f.text(8, 43, "vertical speed (m/s)", { size: 8.5, color: MUTED });
+  const k = Math.min(1.7, v1 / p.v_bestld, deep * 1.05 / p.sink_bestld);
+  a.plot([0, p.v_bestld * k], [0, -p.sink_bestld * k], { color: MUTED, w: 1.2, dash: [4, 2] });
+  a.plot(p.V, p.sink.map((v) => -v), { color: C1 });
+  const mx = a.X(p.v_minsink), my = a.Y(-p.minsink), gx = a.X(p.v_bestld), gy = a.Y(-p.sink_bestld), ly = Math.max(my, gy) + 34;
+  // labels under the curve's top, each with a leader to its point
+  const s1 = `min sink ${fx(p.minsink, 2)} m/s`, s2 = `max L/D ${fx(p.bestld, 1)}`;
+  const x1 = Math.max(box[0] + 4 + width(s1, 9.5), mx - 6), x2 = Math.max(x1 + 14, gx - 8), t2 = ly + 20;
+  f.line([[mx, my], [x1 - 14, ly - 9]], { color: MUTED, w: 0.8 }); f.line([[gx, gy], [x2 + 8, t2 - 9]], { color: MUTED, w: 0.8 });
+  f.text(x1, ly, s1, { size: 9.5, color: INK, bold: true, anchor: "end" }); f.text(x1, ly + 11, `at ${fx(p.v_minsink, 1)} m/s`, { size: 9, anchor: "end" });
+  f.text(x2, t2, s2, { size: 9.5, color: INK, bold: true }); f.text(x2, t2 + 11, `at ${fx(p.v_bestld, 1)} m/s`, { size: 9 });
+  f.dot(mx, my, 4.5, C3, SURF, 2); f.dot(gx, gy, 4.5, C1, SURF, 2);
+  const K = 40;
+  for (let q = 0; q < K; q++) { const v = (q + 0.5) / K * v1, i = p.V.findIndex((u) => u >= v); if (i > 0) f.hit(box[0] + q * box[2] / K, box[1], box[2] / K, box[3], `${fx(p.V[i], 1)} m/s\nsink ${fx(p.sink[i], 2)} m/s\nglide ratio ${fx(p.LD[i], 1)}\nCL ${fx(p.CL[i], 2)}`); }
   return f;
 }
 

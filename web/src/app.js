@@ -16,8 +16,10 @@ import { zip } from "./zip.js";
 import REPORT_SCAD from "../../tools/report_data.scad";
 import { reportData, performance as flightPerformance, reportMarkdown } from "./report_data.js";
 import { reportCharts, figSvg } from "./report_charts.js";
+import { ASSUME, estimates } from "./flight.js";
+import { circleFig, windFig, enduranceFig, weightFig, rangeFig, loadsFig, servoFig, changeFig } from "./flight_figs.js";
 import { reportHtml, reportPdf, reportText } from "./report_doc.js";
-import { tiles, handling, balanceFig, marginFig, speedFig, glideFig, stallFig, massFig, printFitFig } from "./dashboard.js";
+import { tiles, handling, balanceFig, marginFig, speedFig, polarFig, glideFig, stallFig, massFig, printFitFig } from "./dashboard.js";
 import { CHECK_GROUPS, cleanLines, isFail, isWarn, parseChecks, printFit } from "./checks.js";
 import { BALANCE_VALUES, openWizard } from "./wizard.js";
 import { initServer } from "./server.js";
@@ -351,6 +353,8 @@ function renderSummary(r) {
   if (w.length) box.append(el("details", { "data-k": "warnings", open: open.has("warnings") }, el("summary", {}, `${w.length} OpenSCAD warnings`), el("pre", {}, w.join("\n"))));
   showFigures();
 }
+// the carbon rods' strength, with what it leaves out
+const rodNote = (E) => { const L = E.loads, weak = L.worst.factor < ASSUME.sf; return el("p", { class: "hint" }, el("b", {}, `${weak ? "! " : ""}The carbon rods hold the hardest case with a factor of ${L.worst.factor.toFixed(1)}`), ` (${ASSUME.sf} is needed; ${L.worst.name}, simple beam theory). Joints and the printed shell usually fail earlier: check them with the FEM (Local server tab).`); };
 // the pictures: the numbers of the report's data, computed in their own worker; the last ones stay (dimmed) meanwhile
 async function showFigures() {
   if (!state.last || $("#t-summary").hidden) return;
@@ -359,15 +363,20 @@ async function showFigures() {
   box.classList.add("old");
   if (!box.childElementCount) box.append(el("p", { class: "hint" }, "computing the figures…"));
   try {
-    const { D, P } = await reportNumbers(text);
+    const { D, P, E } = await reportNumbers(text);
     if (designText() !== text) return;
-    const W = 345, fig = (f, alt) => el("div", { class: "figure", html: figSvg(f, alt, { titles: false, maxWidth: 560 }) });
+    const W = 345, fig = (f, alt) => f && el("div", { class: "figure", html: figSvg(f, alt, { titles: false, maxWidth: 560 }) });
+    const shut = new Set([...box.querySelectorAll("details:not([open])")].map((d) => d.dataset.k));      // groups closed by the user stay closed
+    const group = (k, title, ...c) => { const has = c.filter(Boolean); return has.length ? el("details", { "data-k": k, open: !shut.has(k) }, el("summary", {}, title), has) : ""; };
     box.textContent = "";
     box.append(el("div", { class: "tiles" }, tiles(D, P).map((t) => el("div", { class: `tile ${t.level || ""}` }, el("small", {}, t.label), el("div", {}, el("b", {}, t.value), t.unit ? ` ${t.unit}` : ""), el("span", {}, t.sub)))),
-      fig(balanceFig(D, W), "balance: battery, centre of gravity and neutral point"), fig(marginFig(D, W), "static margin"),
-      el("div", { class: "figure handling" }, el("h5", {}, "Handling"), handling(D).map((h) => el("div", { class: "hrow", title: h.value }, el("span", {}, h.axis), el("span", { class: `pill ${h.level}` }, `${{ ok: "✓", warn: "!", fail: "✕" }[h.level]} ${h.verdict}`), el("small", {}, h.note)))),
-      fig(speedFig(D, P, W), "airspeeds"), fig(glideFig(D, P, W), "glide ratio over airspeed"), fig(stallFig(D, W), "lift along the wing"), fig(massFig(D, W), "masses"));
-    if (printFit(lines).length) box.append(fig(printFitFig(D, lines, W), "print heights"));
+      group("changes", "What your changes did", fig(changeFig(E, W), "changes against the starting design")),
+      group("balance", "Balance and handling", fig(balanceFig(D, W), "balance: battery, centre of gravity and neutral point"), fig(marginFig(D, W), "static margin"), fig(rangeFig(D, E, W), "static margin over the battery position"),
+        el("div", { class: "figure handling" }, el("h5", {}, "Handling"), handling(D).map((h) => el("div", { class: "hrow", title: h.value }, el("span", {}, h.axis), el("span", { class: `pill ${h.level}` }, `${{ ok: "✓", warn: "!", fail: "✕" }[h.level]} ${h.verdict}`), el("small", {}, h.note))))),
+      group("speed", "Speed and glide", fig(speedFig(D, P, W), "airspeeds"), fig(polarFig(D, P, W), "speed polar with minimum sink and best glide"), fig(glideFig(D, P, W), "glide ratio over airspeed"), fig(stallFig(D, W), "lift along the wing")),
+      group("flying", P.motor ? "Circling, wind and flight time" : "Circling and wind", fig(circleFig(D, P, E, W), "sink rate over the turn radius"), fig(windFig(P, W), "distance over ground in wind"), fig(enduranceFig(E, W), "flight time and distance over airspeed")),
+      group("loads", "Loads and servos", fig(loadsFig(E, W), "load factor over airspeed"), rodNote(E), fig(servoFig(E, W), "servo torque over airspeed")),
+      group("mass", "Weight and printing", fig(massFig(D, W), "masses"), fig(weightFig(D, P, W), "airspeeds over the all-up weight"), printFit(lines).length ? fig(printFitFig(D, lines, W), "print heights") : null));
     box.dataset.key = text; box.classList.remove("old");
   } catch (e) { if (e.message !== "cancelled" && designText() === text) { box.textContent = ""; box.append(el("p", { class: "hint" }, `no figures: ${e.message}`)); } }
 }
@@ -387,14 +396,26 @@ function initTips() {
 // tools/report_data.scad and the three pictures come from the engine, in workers of their own; kept until the design changes.
 const REPORT_VIEWS = [["assembly", [55, 215]], ["exploded", [20, 270]], ["exploded_flap", [20, 0]]];     // OpenSCAD cameras (Makefile CAM_*)
 let repPool = null, repDoc = null, repNum = null;
-// the numbers of the report (also the Summary's pictures) for a design text: { D, P }; a new text drops the old jobs
+// the numbers of the report (also the Summary's pictures) for a design text: { D, P, E }; a new text drops the old jobs.
+// E: the flight and load estimates, compared with the unchanged base design once a value was changed
+const readNumbers = (path, text, name) => repPool.run({ type: "opt", path, text, snippet: `${REPORT_SCAD}\nRD_TXT = str(RD);`, values: ["RD_TXT"] })
+  .then((r) => { const D = reportData(r.values.RD_TXT, name); return { D, P: flightPerformance(D) }; });
+let baseNum = null;                                         // { key, value }: the last base design's numbers
+async function baseNumbers() {
+  if (!Object.keys(state.overrides).length && !state.blocks) return null;
+  const base = state.base, key = filesRev + "\n" + base;
+  if (baseNum?.key === key) return baseNum.value;
+  const value = await readNumbers(base, FILES[base], base.replace(/^designs\/|\.scad$/g, ""));
+  baseNum = { key, value };
+  return value;
+}
 function reportNumbers(text) {
   if (repNum?.text === text) return repNum.promise;
-  const name = state.name;
   repPool ??= new Pool(ENGINE_SRC, Math.min(3, CORES - 1), initFiles);
   repPool.cancel(); repDoc = null;
-  const num = { text, promise: repPool.run({ type: "opt", path: WORK_PATH, text, snippet: `${REPORT_SCAD}\nRD_TXT = str(RD);`, values: ["RD_TXT"] })
-    .then((r) => { const D = reportData(r.values.RD_TXT, name); return { D, P: flightPerformance(D) }; }) };
+  const texts = [...designChain(FILES, state.base).map((p) => FILES[p]), text];
+  const base = baseNumbers().catch((e) => { if (e.message === "cancelled") throw e; return null; });     // (a broken base: no comparison)
+  const num = { text, promise: Promise.all([readNumbers(WORK_PATH, text, state.name), base]).then(([n, b]) => ({ ...n, E: estimates(n.D, n.P, { texts, base: b }) })) };
   repNum = num;
   num.promise.catch(() => { if (repNum === num) repNum = null; });
   return num.promise;
@@ -406,13 +427,13 @@ function buildReport() {
   const numbers = reportNumbers(text);
   const bases = designChain(FILES, state.base).reverse().map((p) => [p, FILES[p]]);
   const run = async () => {
-    const [{ D, P }, ...pics] = await Promise.all([numbers,
+    const [{ D, P, E }, ...pics] = await Promise.all([numbers,
       ...REPORT_VIEWS.map(([part]) => repPool.run({ type: "eval", path: WORK_PATH, text, part, side: "left", mode: "capture", values: [] }))]);
     const lines = cleanLines(last.echo), d = new Date(), two = (n) => String(n).padStart(2, "0");
-    const md = reportMarkdown(D, { design, text, bases, parts, lines,
+    const md = reportMarkdown(D, { design, text, bases, parts, lines, est: E,
       stamp: `Generated ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} from \`${design}\`${state.title ? ` (${state.title})` : ""} by the web designer (${BUILD_INFO}).`,
       fails: lines.filter(isFail), warns: lines.filter(isWarn) });
-    const figs = reportCharts(D, P, lines);
+    const figs = reportCharts(D, P, lines, E);
     REPORT_VIEWS.forEach(([part, cam], i) => { const p = snapshot(pics[i].meshes, cam); if (p) figs[`${part}.png`] = p; });
     return { html: reportHtml(md, figs, { title: `${name}: design report` }), pdf: () => reportPdf(md, figs, { name }), text: () => reportText(md) };
   };

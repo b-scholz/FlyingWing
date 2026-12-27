@@ -5,7 +5,13 @@
 // =====================================================================
 //  Appended to a design: by tools/plot_analysis.py (make report) and by the browser designer (web/src/report_data.js),
 //  so both reports show the same data. RD = [wing outline, body outline, tail cone, spanwise solution, polar,
-//  mass items [g, X], scalars [name, value]]; read as str(RD).
+//  mass items [g, X], scalars [name, value], tables [name, rows]]; read as str(RD). The tables feed the browser's flight
+//  and load estimates (web/src/flight.js):
+//   "trim"  over the static margin (%, on the design neutral point): elevon (deg) at cl_design and at 0.85 x CL_STALL,
+//           L/D at cl_design. ll_trim balances about the lifting line's own neutral point: the CG goes in moved by the
+//           same np_shift + np_flex, so the margin (and with it the trim moment) is the design's
+//   "load"  the half span's strips [y, dy, chord, section cl at cl_design, d cl / d CL]
+//   "elevon", "flaperon"   strips of one side [chord, chord behind the hinge, width]
 // =====================================================================
 NW = 120;
 CLS = [for (c = [0.08:0.02:1.001]) c];
@@ -21,6 +27,9 @@ POLAR = [for (c = CLS) let(t = ll_trim(c, CG_BUILT), tt = ll_trim(c, CG_TGT))
 function MAC_X() = let(ws = [for (s = AERO_S) [chord(s), xle(s), AERO_DS]], bs = [for (z = B_YS) [b_c(z), b_xle(z), B_DY]])
   (sumv([for (q = ws) q[0]*q[0]*q[1]*q[2]]) + sumv([for (q = bs) q[0]*q[0]*q[1]*q[2]]))
   / (sumv([for (q = ws) q[0]*q[0]*q[2]]) + sumv([for (q = bs) q[0]*q[0]*q[2]]));
+TRIM_T = [for (m = [0:2:30]) let(x = NP - m/100*MAC) [m, ll_trim(cl_design, x)[1]*180/PI, ll_trim(0.85*CL_STALL, x)[1]*180/PI, ld_trim(cl_design, x)]];
+LOAD_T = [for (q = LL_G) [q[0], q[1], q[2], ll_cl(q, cl_design), q[6]/CL_A]];
+function cs_strips(a, b) = [for (i = [0:15]) let(s = lerp(a, b, (i + 0.5)/16)) [chord(s), xte(s) - hinge_x_mm(s), (b - a)/16]];
 RD = [WING, BODY, CONE, SPAN, POLAR, [for (i = ITEMS) [i[0], i[1]]], [
   ["span", span], ["bw", bw], ["S", S], ["AREA", AREA], ["AR", AR], ["MAC", MAC], ["NP", NP], ["CG", CG],
   ["CG_TGT", CG_TGT], ["CG_BUILT", CG_BUILT], ["X_BATT", X_BATT_BUILT], ["BAY0", BAY[0]], ["BAY1", BAY[1]],
@@ -38,4 +47,7 @@ RD = [WING, BODY, CONE, SPAN, POLAR, [for (i = ITEMS) [i[0], i[1]]], [
   ["LD_BEST", LD_BEST[1]], ["SM_ZERO", SM_PCT], ["X_BATT_TGT", X_BATT_TGT], ["bed_x", bed[0]], ["bed_y", bed[1]],
   ["bed_z", bed[2]], ["fs", FS ? 1 : 0], ["el_two", EL_TWO ? 1 : 0], ["hs_n", HS_N], ["motor", motor ? 1 : 0],
   ["np_shift", np_shift], ["flaperon", flaperon ? 1 : 0], ["mid_count", mid_count],
-  ["n_sec", NWS], ["drop_bay", drop_bay ? 1 : 0], ["cam_mount", cam_mount ? 1 : 0]]];
+  ["n_sec", NWS], ["drop_bay", drop_bay ? 1 : 0], ["cam_mount", cam_mount ? 1 : 0],
+  ["np_flex", np_flex], ["WING_M", WING_M], ["main_d", main_spar_d], ["rear_d", rear_spar_d], ["main_gpm", main_spar_gpm],
+  ["rear_gpm", rear_spar_gpm], ["main_end", main_spar_end], ["rear_end", rear_spar_end], ["servo_mass", servo_mass]],
+  [["trim", TRIM_T], ["load", LOAD_T], ["elevon", cs_strips(EL_S0, EL_S1)], ["flaperon", flaperon ? cs_strips(FP_S0, FP_S1) : []]]];

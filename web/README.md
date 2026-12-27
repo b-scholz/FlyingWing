@@ -24,8 +24,11 @@ library without installing anything: open it from disk (double-click), no server
 * **See**: the aircraft, the exploded view or the exploded flap section in 3D (orbit, views from top / bottom / front /
   side, orthographic, wireframe, PNG). The **Summary** tab updates about 2–4 s after each change: the verdict of the
   design checks (TOO TALL, DOES NOT FIT, UNSTABLE, ...) with the failed ones spelled out, and the key figures as pictures
-  (`src/dashboard.js`) - balance with battery, CG and neutral point, static margin, handling, airspeeds, glide ratio, lift
-  along the wing, masses, print heights; hover for the numbers. Below them all figures as a table and every check and
+  (`src/dashboard.js`) - balance with battery, CG and neutral point, static margin, handling, airspeeds, speed polar with minimum sink and maximum L/D, glide ratio, lift
+  along the wing, masses, print heights; hover for the numbers. With them the flight and load estimates (`src/flight.js`,
+  no VLM or FEM needed): what your changes did against the starting design, circling, wind and speed to fly, flight time
+  and distance, take-off weight, battery position with the CG limits, load limits with gusts and the carbon rods'
+  strength, servo torque. Their assumptions are those of the desktop tools and stand in the report. Below them all figures as a table and every check and
   dimension by topic (`src/checks.js`).
 * **Report**: the same document as `make report` writes (sections, tables, explanations, charts, pictures, bill of
   materials, all parameters), opened by a sheet of the key figures, as a standalone HTML page, a PDF (A4) or formatted
@@ -61,6 +64,7 @@ make web-test     # engine vs desktop OpenSCAD (needs `make reports` output to c
 make engines      # engine vs a fresh desktop OpenSCAD run of every design (CI)
 make server-e2e   # the designer in headless Chrome driving the local server (save, build instructions, optimiser + apply, load)
 make report-e2e   # the Report tab and its downloads (HTML, PDF, ZIP) in headless Chrome; checks their content and the PDF's structure
+make flight-check # the flight and load estimates against closed forms and the desktop tools' results (CI)
 make parts-e2e    # the view menu and the part previews of the Export STL tab (turn, enlarge, export, design change) in headless Chrome
 make wizard-e2e   # the wizard's balance (longer nose), the optimiser and Apply on its design, and loading the file again, in headless Chrome
 make report-parity # the report's text against tools/make_report.py on the same data, every design (CI)
@@ -100,7 +104,8 @@ variables; `[b : e]` with `b > e` is empty.
 Pages: `src/index.html`, `src/style.css`, `src/app.js` (UI), `src/viewer.js` (three.js), `src/model.js`
 (parameters from the design files, the generated `.scad`), `src/optimizer.js`, `src/pool.js` (workers from Blob
 URLs: they work from `file://`), `src/zip.js`. The report: `src/report_data.js` (numbers of `tools/report_data.scad`, text as in
-`tools/make_report.py`), `src/report_charts.js` (charts), `src/report_doc.js` (HTML with `tools/report.css`, PDF). `build.mjs` bundles it all with esbuild into one HTML file.
+`tools/make_report.py`), `src/report_charts.js` (charts), `src/flight.js`, `flight_figs.js`, `flight_text.js` (flight and load estimates: numbers,
+pictures, text), `src/report_doc.js` (HTML with `tools/report.css`, PDF). `build.mjs` bundles it all with esbuild into one HTML file.
 
 ## Command line
 

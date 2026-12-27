@@ -4,10 +4,11 @@
 //  A figure is a display list in points: lines, polygons, circles, texts. figSvg(fig) -> SVG text (HTML report);
 //  the PDF writer (report_doc.js) draws the same list.
 //  reportCharts(D, p) -> {"planform.png": fig, "mass.png": ..., "polar.png", "performance.png", "spanwise.png", "stability.png"}
-//   "glance.png", "printfit.png" (dashboard.js)}   (the names of the images in the report's Markdown)
+//   "glance.png", "printfit.png" (dashboard.js), "circle.png" ... "changes.png" (flight_figs.js)}   (the names of the images in the report's Markdown)
 // =====================================================================
 import { fx, sg, g, polarCol } from "./report_data.js";
 import { glance, printFitFig } from "./dashboard.js";
+import { flightFigs } from "./flight_text.js";
 import { printFit } from "./checks.js";
 
 export const C1 = "#2a78d6", C2 = "#eb6834", C3 = "#1baf7a", INK = "#0b0b0b", INK2 = "#52514e", MUTED = "#8c8b86", GRID = "#e4e3df", SURF = "#fcfcfb";
@@ -258,9 +259,9 @@ function perf(D, p) {
   return f;
 }
 
-// lines: the design checks (the print heights); without them that figure is left out
-export function reportCharts(D, p, lines = []) {
-  return { "glance.png": glance(D, p), ...(printFit(lines).length ? { "printfit.png": printFitFig(D, lines, 620) } : {}),
+// lines: the design checks (the print heights), est: the estimates (flight.js); without them their figures are left out
+export function reportCharts(D, p, lines = [], est = null) {
+  return { ...(est ? flightFigs(D, p, est) : {}), "glance.png": glance(D, p), ...(printFit(lines).length ? { "printfit.png": printFitFig(D, lines, 620) } : {}),
      "planform.png": planform(D), "mass.png": mass(D), "polar.png": polar(D), "performance.png": perf(D, p), "spanwise.png": spanwise(D), "stability.png": stability(D) };
 }
 
