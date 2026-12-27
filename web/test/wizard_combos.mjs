@@ -9,7 +9,7 @@ import os from "os";
 import { fork } from "child_process";
 import { readFiles } from "./engine_vs_native.mjs";
 import { loadDesign, NullBuilder } from "../src/scad/engine.js";
-import { designFeatures, resolveConfig, combos, balance, BALANCE_VALUES, PRINTERS } from "../src/wizard.js";
+import { designFeatures, templates, resolveConfig, combos, balance, BALANCE_VALUES, PRINTERS } from "../src/wizard.js";
 import { designParams, generateDesign, airfoilCatalog } from "../src/model.js";
 import { DEFAULTS, snippet, optimize, startState, stateOverrides } from "../src/optimizer.js";
 
@@ -24,9 +24,9 @@ const verbose = args.includes("--verbose");
 const spans = args.filter((a) => /^\d+$/.test(a)).map(Number);
 
 const files = readFiles();
-for (const f of Object.keys(files)) if (/\/_|designs\/test\.scad/.test(f)) delete files[f];
+for (const f of Object.keys(files)) if (/\/_/.test(f)) delete files[f];
 const catalog = airfoilCatalog(files);
-const designs = Object.keys(files).filter((f) => f.startsWith("designs/") && !/_opt\b|optimi[sz]ed/.test(f));
+const designs = templates(files, Object.keys(files).filter((f) => f.startsWith("designs/")));
 const feats = designs.map((d) => designFeatures(files, d));
 const all = [...new Set(feats.map((f) => f.span))].filter((s) => !spans.length || spans.includes(s)).sort((a, b) => a - b)
   .flatMap((s) => combos(feats, s)).filter((c) => only.test(tag(c)));

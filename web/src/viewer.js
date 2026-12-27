@@ -39,10 +39,11 @@ export class Viewer {
     this.center = new THREE.Vector3();
     new ResizeObserver(() => this.resize()).observe(el);
     this.resize();
-    const loop = () => { this.controls.update(); this.renderer.render(this.scene, this.camera); requestAnimationFrame(loop); };
+    const loop = () => { if (el.clientWidth) { this.controls.update(); this.renderer.render(this.scene, this.camera); } requestAnimationFrame(loop); };   // (hidden: idle)
     loop();
   }
   resize() {
+    if (!this.el.clientWidth) return;
     const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1;
     this.renderer.setSize(w, h);
     this.persp.aspect = w / h;
@@ -181,6 +182,74 @@ export function snapshot(meshes, [rx, rz], width = 1800) {
   const out = { dataUrl: c.toDataURL("image/png"), jpeg: Uint8Array.from(bytes, (ch) => ch.charCodeAt(0)), w: c.width, h: c.height };
   for (const m of group.children) { m.geometry.dispose(); m.material.dispose(); }
   return out;
+}
+
+// ---------------------------------------------------------------- part previews
+// A small picture of a part on a 2D canvas, turned by dragging. All previews share one WebGL renderer (browsers allow
+// only a few contexts) and build their geometry only while it is drawn or dragged.
+// source: { meshes: [{color, alpha, pos, idx}] } (the engine's outer shapes) or { stl: ArrayBuffer }
+let mini = null;
+export class PartPreview {
+  constructor(canvas) {
+    this.canvas = canvas; this.source = null; this.yaw = -0.5; this.pitch = 0.45; this.group = null;
+    let from = null;
+    canvas.addEventListener("pointerdown", (e) => { if (!this.source) return; from = [e.clientX, e.clientY]; this.moved = false; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!from) return;
+      const dx = e.clientX - from[0], dy = e.clientY - from[1];
+      if (!this.moved && Math.hypot(dx, dy) < 4) return;
+      this.moved = true; from = [e.clientX, e.clientY];
+      this.yaw -= dx * 0.012; this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch + dy * 0.012));
+      this.queue ??= requestAnimationFrame(() => { this.queue = null; this.draw(true); });
+    });
+    const end = () => { if (from) { from = null; if (!this.queue) this.release(); } };
+    canvas.addEventListener("pointerup", end); canvas.addEventListener("pointercancel", end);
+  }
+  set(source) { this.release(); this.source = source; this.draw(); }
+  release() { if (this.group) for (const m of this.group.children) { m.geometry.dispose(); m.material.dispose(); } this.group = null; }
+  build() {
+    this.group = new THREE.Group();
+    const mat = (c, a) => Viewer.prototype.material.call({ wire: false }, c, a);
+    if (this.source.stl) this.group.add(new THREE.Mesh(parseStl(this.source.stl), mat("#c9d3dd", 1)));
+    else for (const m of this.source.meshes) {
+      if (!m.idx.length) continue;
+      const q = new THREE.BufferGeometry();
+      q.setAttribute("position", new THREE.BufferAttribute(m.pos, 3)); q.setIndex(new THREE.BufferAttribute(m.idx, 1)); q.computeVertexNormals();
+      this.group.add(new THREE.Mesh(q, mat(m.color, m.alpha ?? 1)));
+    }
+    const box = new THREE.Box3().setFromObject(this.group);
+    this.center = box.getCenter(new THREE.Vector3()); this.size = box.getSize(new THREE.Vector3()); this.radius = Math.max(1, this.size.length() / 2);
+  }
+  draw(keep = false) {
+    const c = this.canvas, w = c.clientWidth, h = c.clientHeight;
+    if (!this.source || !w) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * dpr), H = Math.round(h * dpr);
+    if (!mini) {
+      mini = { gl: new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }), scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(), sun: new THREE.DirectionalLight(0xffffff, 1.7) };
+      mini.gl.setPixelRatio(1); mini.gl.setClearColor(0xf4f6f8); mini.scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.2), mini.sun); mini.w = mini.h = 0;
+    }
+    if (mini.w !== W || mini.h !== H) { mini.gl.setSize(W, H, false); mini.w = W; mini.h = H; }
+    if (!this.group) this.build();
+    const { cam, scene, sun, gl } = mini, cp = Math.cos(this.pitch), dir = new THREE.Vector3(Math.sin(this.yaw) * cp, -Math.cos(this.yaw) * cp, Math.sin(this.pitch));
+    const up = new THREE.Vector3(-Math.sin(this.yaw) * Math.sin(this.pitch), Math.cos(this.yaw) * Math.sin(this.pitch), cp), right = new THREE.Vector3().crossVectors(up, dir);
+    // the box seen from here fills the picture (turning by hand keeps the scale)
+    const ext = (e) => (Math.abs(e.x) * this.size.x + Math.abs(e.y) * this.size.y + Math.abs(e.z) * this.size.z) / 2;
+    if (!keep || !this.zoom) this.zoom = Math.max(ext(up), ext(right) * H / W, 0.5) * 1.12;
+    const v = this.zoom; Object.assign(cam, { left: -v * W / H, right: v * W / H, top: v, bottom: -v, near: 0.1, far: 6 * this.radius }); cam.updateProjectionMatrix();
+    cam.position.copy(this.center).addScaledVector(dir, 3 * this.radius); cam.up.copy(up); cam.lookAt(this.center);
+    sun.position.copy(dir).addScaledVector(up, 0.5).addScaledVector(right, 0.7);
+    scene.add(this.group); gl.render(scene, cam); scene.remove(this.group);
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    c.getContext("2d").drawImage(gl.domElement, 0, 0);
+    if (!keep) this.release();
+  }
+}
+// the size of a part as it stands on the bed: [x, y, z] mm
+export function partSize(source) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], add = (p, i) => { for (let k = 0; k < 3; k++) { const v = p[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } };
+  if (source.stl) { const q = parseStl(source.stl), p = q.getAttribute("position").array; for (let i = 0; i < p.length; i += 3) add(p, i); q.dispose(); }
+  else for (const m of source.meshes) for (const i of m.idx) add(m.pos, 3 * i);
+  return hi[0] > lo[0] ? hi.map((v, k) => v - lo[k]) : null;
 }
 
 export function parseStl(buf) {

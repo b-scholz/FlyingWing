@@ -8,15 +8,17 @@
 //  OpenSCAD compiled to WebAssembly (Manifold) in a pool of STL workers.
 // =====================================================================
 import { ENGINE_SRC, STL_SRC, FILES, BUILD_INFO } from "virtual:bundle";
-import { Viewer, snapshot } from "./viewer.js";
+import { Viewer, PartPreview, partSize, snapshot } from "./viewer.js";
 import { Pool } from "./pool.js";
 import { designParams, designChain, airfoilCatalog, parseAirfoils, airfoilsExpr, generateDesign, importDesign, currentNames } from "./model.js";
 import { DEFAULTS as OPT_DEFAULTS, snippet, interpret, feasible, optimize, stateOverrides, startState } from "./optimizer.js";
 import { zip } from "./zip.js";
 import REPORT_SCAD from "../../tools/report_data.scad";
 import { reportData, performance as flightPerformance, reportMarkdown } from "./report_data.js";
-import { reportCharts } from "./report_charts.js";
-import { reportHtml, reportPdf } from "./report_doc.js";
+import { reportCharts, figSvg } from "./report_charts.js";
+import { reportHtml, reportPdf, reportText } from "./report_doc.js";
+import { tiles, handling, balanceFig, marginFig, speedFig, glideFig, stallFig, massFig, printFitFig } from "./dashboard.js";
+import { CHECK_GROUPS, cleanLines, isFail, isWarn, parseChecks, printFit } from "./checks.js";
 import { BALANCE_VALUES, openWizard } from "./wizard.js";
 import { initServer } from "./server.js";
 
@@ -42,9 +44,8 @@ const download = (name, data, type = "text/plain") => {
 
 const WORK_PATH = "designs/_web.scad";
 const CORES = Math.max(2, navigator.hardwareConcurrency || 4);
-const REPORT_FAIL = /TOO [A-Z]+|DOES NOT FIT|TOUCHES|OVERLAPS|UNSTABLE|\bFAIL/;
-const REPORT_WARN = /OUTSIDE/;
-const HIDDEN = new Set(["part", "side"]);      // set by the viewer
+const HIDDEN = new Set(["part", "side"]);      // set by the viewer and the export
+const VIEWS = [["assembly", "Assembly"], ["exploded", "Exploded view"], ["exploded_flap", "Flap section (exploded)"]];
 // the parameter panel shows these first; every parameter (these too) is in its group under "All parameters"
 const ESSENTIALS = [
   ["Configuration", ["span", "wing_sections", "mid_count", "motor", "fin", "winglet", "servo_place", "elevon_root", "flaperon", "bed"]],
@@ -75,8 +76,7 @@ const state = {
   title: saved?.title || "",
   overrides: saved?.overrides || {},
   blocks: saved?.blocks || "",          // generated blocks of an imported design (designed airfoils), kept verbatim
-  view: saved?.view || "assembly",
-  side: saved?.side || "left",
+  view: VIEWS.some(([v]) => v === saved?.view) ? saved.view : "assembly",
   opt: { ...OPT_DEFAULTS, ...(saved?.opt || {}) },
   optExtra: saved?.optExtra || {},
   params: [], chain: [],
@@ -86,7 +86,7 @@ const state = {
 };
 function persist() {
   localStorage.setItem("fw-designer", JSON.stringify({ base: state.base, name: state.name, title: state.title, overrides: state.overrides, blocks: state.blocks,
-    view: state.view, side: state.side, opt: state.opt, optExtra: state.optExtra }));
+    view: state.view, opt: state.opt, optExtra: state.optExtra }));
 }
 function designText(extra = {}) {
   return generateDesign({ name: state.name, base: state.base, title: state.title, overrides: { ...state.overrides, ...extra },
@@ -102,7 +102,8 @@ function replaceFiles(nf) {
   Object.assign(catalog, cat);
   designs.splice(0, designs.length, ...Object.keys(FILES).filter((p) => p.startsWith("designs/") && !p.startsWith("designs/_")).sort());
   preview.terminate(); preview = new Pool(ENGINE_SRC, 1, initFiles);
-  repPool?.terminate(); repPool = null; repDoc = null;
+  repPool?.terminate(); repPool = null; repDoc = null; repNum = null;
+  partPool?.terminate(); partPool = null; filesRev++;
   optPool?.terminate(); optPool = null;
   if (!FILES[state.base]) state.base = designs[0];
   loadBase(); renderParams(); renderOpt(); state.keepView = true; scheduleEval(0);
@@ -293,7 +294,7 @@ async function runEval() {
   setStatus("evaluating…", "busy");
   const t0 = performance.now();
   try {
-    const r = await preview.run({ type: "eval", path: WORK_PATH, text, part: state.view, side: state.side, mode: "capture", values: [...SUMMARY_NAMES, "ALL_PARTS"] });
+    const r = await preview.run({ type: "eval", path: WORK_PATH, text, part: state.view, side: "left", mode: "capture", values: [...SUMMARY_NAMES, "ALL_PARTS", "bed"] });
     if (seq !== evalSeq) return;
     state.last = r;
     state.parts = r.parts || [];
@@ -301,27 +302,35 @@ async function runEval() {
     state.keepView = true;
     renderSummary(r);
     renderReport(r);
-    renderViewSelect();
-    renderExportList();
+    showExport();
     const st = viewer.stats();
     $("#vstat").textContent = `${(st.triangles / 1000).toFixed(0)}k triangles · engine ${(r.ms / 1000).toFixed(1)} s`;
-    const fails = r.echo.filter((l) => REPORT_FAIL.test(l)).length;
+    const fails = r.echo.filter(isFail).length;
     setStatus(fails ? `${fails} check${fails > 1 ? "s" : ""} failed` : `ok · ${((performance.now() - t0) / 1000).toFixed(1)} s`, fails ? "warn" : "ok");
   } catch (e) {
     if (e.message === "cancelled" || seq !== evalSeq) return;
     setStatus("error", "err");
     $("#reportText").textContent = e.message;
     $("#checks").textContent = "";
-    $("#checks").append(el("div", { class: "fail" }, "Design error: " + e.message));
+    $("#checks").append(el("div", { class: "chk fail" }, "Design error: " + e.message));
     showTab("summary");
   }
 }
 function setStatus(t, cls) { const s = $("#status"); s.textContent = t; s.className = cls || ""; }
 
+// the Summary tab: the verdict of the design checks, the key figures as pictures (dashboard.js), every number and check below
 function renderSummary(r) {
-  const box = $("#figures");
+  const lines = cleanLines(r.echo), checks = parseChecks(lines), by = (s) => checks.filter((c) => c.status === s), bad = by("failed"), warn = by("warning"), good = by("ok");
+  const card = (c, cls, icon) => el("div", { class: `chk ${cls}` }, el("b", {}, `${icon} ${c.title}`), el("ul", {}, c.details.map((d) => el("li", { class: isFail(d) || isWarn(d) ? "hot" : null }, d))));
+  const ch = $("#checks");
+  ch.textContent = "";
+  ch.append(el("div", { class: `verdict ${bad.length ? "bad" : "good"}` }, el("b", {}, bad.length ? `✕ ${bad.length} design check${bad.length > 1 ? "s" : ""} failed` : "✓ All design checks pass"),
+    el("span", {}, `${good.length} passed${warn.length ? `, ${warn.length} warning${warn.length > 1 ? "s" : ""}` : ""}`)));
+  for (const c of bad) ch.append(card(c, "fail", "✕"));
+  for (const c of warn) ch.append(card(c, "warnl", "!"));
+  const V = r.values, box = $("#figures"), open = new Set([...box.querySelectorAll("details[open]")].map((d) => d.dataset.k));
   box.textContent = "";
-  const V = r.values;
+  const values = el("details", { "data-k": "values", open: open.has("values") }, el("summary", {}, "All key figures as a table"));
   for (const [g, rows] of SUMMARY) {
     const t = el("table", { class: "fig" }, el("tr", {}, el("th", { colspan: 3 }, g)));
     for (const [n, label, unit, f] of rows) {
@@ -329,41 +338,83 @@ function renderSummary(r) {
       if (f && typeof v === "number") v = f(v);
       t.append(el("tr", {}, el("td", {}, label), el("td", { class: "num" }, fmt(v)), el("td", { class: "unit" }, unit || "")));
     }
-    box.append(t);
+    values.append(t);
   }
-  const ch = $("#checks");
-  ch.textContent = "";
-  const fails = r.echo.filter((l) => REPORT_FAIL.test(l)), warns = r.echo.filter((l) => REPORT_WARN.test(l) && !REPORT_FAIL.test(l));
-  const clean = (l) => l.replace(/^ECHO: /, "").replace(/^"|"$/g, "");
-  ch.append(el("h4", {}, fails.length ? `${fails.length} failed check${fails.length > 1 ? "s" : ""}` : "All design checks pass"));
-  for (const l of fails) ch.append(el("div", { class: "fail" }, clean(l)));
-  for (const l of warns) ch.append(el("div", { class: "warnl" }, clean(l)));
-  if (r.warnings?.length) {
-    const w = r.warnings.filter((x) => !x.startsWith("begin is greater"));
-    if (w.length) ch.append(el("details", {}, el("summary", {}, `${w.length} OpenSCAD warnings`), el("pre", {}, w.join("\n"))));
+  const all = el("details", { "data-k": "checks", open: open.has("checks") }, el("summary", {}, `All design checks and dimensions (${checks.length})`));
+  for (const g of CHECK_GROUPS) {
+    const cs = checks.filter((c) => c.group === g);
+    if (cs.length) all.append(el("details", { "data-k": g, open: open.has(g), class: "sub" }, el("summary", {}, `${g} (${cs.length})`),
+      cs.map((c) => card(c, { ok: "okl", failed: "fail", warning: "warnl" }[c.status] || "", { ok: "✓", failed: "✕", warning: "!" }[c.status] || ""))));
   }
+  box.append(values, all);
+  const w = (r.warnings || []).filter((x) => !x.startsWith("begin is greater"));
+  if (w.length) box.append(el("details", { "data-k": "warnings", open: open.has("warnings") }, el("summary", {}, `${w.length} OpenSCAD warnings`), el("pre", {}, w.join("\n"))));
+  showFigures();
+}
+// the pictures: the numbers of the report's data, computed in their own worker; the last ones stay (dimmed) meanwhile
+async function showFigures() {
+  if (!state.last || $("#t-summary").hidden) return;
+  const text = designText(), box = $("#dash"), lines = cleanLines(state.last.echo);
+  if (box.dataset.key === text) return;
+  box.classList.add("old");
+  if (!box.childElementCount) box.append(el("p", { class: "hint" }, "computing the figures…"));
+  try {
+    const { D, P } = await reportNumbers(text);
+    if (designText() !== text) return;
+    const W = 345, fig = (f, alt) => el("div", { class: "figure", html: figSvg(f, alt, { titles: false, maxWidth: 560 }) });
+    box.textContent = "";
+    box.append(el("div", { class: "tiles" }, tiles(D, P).map((t) => el("div", { class: `tile ${t.level || ""}` }, el("small", {}, t.label), el("div", {}, el("b", {}, t.value), t.unit ? ` ${t.unit}` : ""), el("span", {}, t.sub)))),
+      fig(balanceFig(D, W), "balance: battery, centre of gravity and neutral point"), fig(marginFig(D, W), "static margin"),
+      el("div", { class: "figure handling" }, el("h5", {}, "Handling"), handling(D).map((h) => el("div", { class: "hrow", title: h.value }, el("span", {}, h.axis), el("span", { class: `pill ${h.level}` }, `${{ ok: "✓", warn: "!", fail: "✕" }[h.level]} ${h.verdict}`), el("small", {}, h.note)))),
+      fig(speedFig(D, P, W), "airspeeds"), fig(glideFig(D, P, W), "glide ratio over airspeed"), fig(stallFig(D, W), "lift along the wing"), fig(massFig(D, W), "masses"));
+    if (printFit(lines).length) box.append(fig(printFitFig(D, lines, W), "print heights"));
+    box.dataset.key = text; box.classList.remove("old");
+  } catch (e) { if (e.message !== "cancelled" && designText() === text) { box.textContent = ""; box.append(el("p", { class: "hint" }, `no figures: ${e.message}`)); } }
+}
+// hover texts of the figures (figSvg: data-tip)
+function initTips() {
+  const tip = $("#tip");
+  document.addEventListener("pointermove", (e) => {
+    const t = e.target.dataset?.tip;
+    tip.hidden = !t;
+    if (!t) return;
+    if (tip.dataset.t !== t) { tip.dataset.t = t; tip.textContent = ""; t.split("\n").forEach((l, i) => tip.append(el(i ? "div" : "b", {}, l))); }
+    tip.style.left = `${Math.max(4, Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 14))}px`;
+    tip.style.top = `${e.clientY + 18 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 10 : e.clientY + 18}px`;
+  });
 }
 // The report as a document in the form of `make report` (report_data.js, report_charts.js, report_doc.js): the numbers of
 // tools/report_data.scad and the three pictures come from the engine, in workers of their own; kept until the design changes.
 const REPORT_VIEWS = [["assembly", [55, 215]], ["exploded", [20, 270]], ["exploded_flap", [20, 0]]];     // OpenSCAD cameras (Makefile CAM_*)
-let repPool = null, repDoc = null;
+let repPool = null, repDoc = null, repNum = null;
+// the numbers of the report (also the Summary's pictures) for a design text: { D, P }; a new text drops the old jobs
+function reportNumbers(text) {
+  if (repNum?.text === text) return repNum.promise;
+  const name = state.name;
+  repPool ??= new Pool(ENGINE_SRC, Math.min(3, CORES - 1), initFiles);
+  repPool.cancel(); repDoc = null;
+  const num = { text, promise: repPool.run({ type: "opt", path: WORK_PATH, text, snippet: `${REPORT_SCAD}\nRD_TXT = str(RD);`, values: ["RD_TXT"] })
+    .then((r) => { const D = reportData(r.values.RD_TXT, name); return { D, P: flightPerformance(D) }; }) };
+  repNum = num;
+  num.promise.catch(() => { if (repNum === num) repNum = null; });
+  return num.promise;
+}
 function buildReport() {
   const text = designText(), last = state.last;
   if (repDoc?.text === text) return repDoc.promise;
   const name = state.name, design = `designs/${name}.scad`, parts = state.parts.map((p) => p[0]);
-  repPool ??= new Pool(ENGINE_SRC, Math.min(3, CORES - 1), initFiles);
-  repPool.cancel();
+  const numbers = reportNumbers(text);
   const bases = designChain(FILES, state.base).reverse().map((p) => [p, FILES[p]]);
   const run = async () => {
-    const [rd, ...pics] = await Promise.all([repPool.run({ type: "opt", path: WORK_PATH, text, snippet: `${REPORT_SCAD}\nRD_TXT = str(RD);`, values: ["RD_TXT"] }),
+    const [{ D, P }, ...pics] = await Promise.all([numbers,
       ...REPORT_VIEWS.map(([part]) => repPool.run({ type: "eval", path: WORK_PATH, text, part, side: "left", mode: "capture", values: [] }))]);
-    const D = reportData(rd.values.RD_TXT, name), clean = (l) => l.replace(/^ECHO: /, "").replace(/^"|"$/g, ""), d = new Date(), two = (n) => String(n).padStart(2, "0");
-    const md = reportMarkdown(D, { design, text, bases, parts, lines: last.echo.map(clean),
+    const lines = cleanLines(last.echo), d = new Date(), two = (n) => String(n).padStart(2, "0");
+    const md = reportMarkdown(D, { design, text, bases, parts, lines,
       stamp: `Generated ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} from \`${design}\`${state.title ? ` (${state.title})` : ""} by the web designer (${BUILD_INFO}).`,
-      fails: last.echo.filter((l) => REPORT_FAIL.test(l)).map(clean), warns: last.echo.filter((l) => REPORT_WARN.test(l) && !REPORT_FAIL.test(l)).map(clean) });
-    const figs = reportCharts(D, flightPerformance(D));
+      fails: lines.filter(isFail), warns: lines.filter(isWarn) });
+    const figs = reportCharts(D, P, lines);
     REPORT_VIEWS.forEach(([part, cam], i) => { const p = snapshot(pics[i].meshes, cam); if (p) figs[`${part}.png`] = p; });
-    return { html: reportHtml(md, figs, { title: `${name}: design report` }), pdf: () => reportPdf(md, figs, { name }) };
+    return { html: reportHtml(md, figs, { title: `${name}: design report` }), pdf: () => reportPdf(md, figs, { name }), text: () => reportText(md) };
   };
   const doc = { text, promise: run() };
   repDoc = doc;
@@ -389,30 +440,14 @@ async function downloadReport(kind) {
   try {
     const r = await buildReport();
     if (kind === "html") download(`${name}_report.html`, r.html, "text/html");
+    else if (kind === "txt") download(`${name}_report.txt`, r.text());
     else download(`${name}_report.pdf`, new Blob([r.pdf()], { type: "application/pdf" }));
     s.textContent = "";
   } catch (e) { s.textContent = `no report: ${e.message}`; }
 }
 function renderReport(r) {
-  $("#reportText").textContent = r.echo.map((l) => l.replace(/^ECHO: /, "").replace(/^"|"$/g, "")).join("\n");
+  $("#reportText").textContent = cleanLines(r.echo).join("\n");
   showReport();
-}
-
-// ---------------------------------------------------------------- view selection
-function renderViewSelect() {
-  const s = $("#view");
-  const cur = state.view;
-  const opts = [["assembly", "Assembly"], ["exploded", "Exploded view"], ["exploded_flap", "Flap section (exploded)"]];
-  for (const [p, sided] of state.parts) opts.push([p, `Part: ${p}${sided ? "" : ""}`]);
-  const sig = opts.map((o) => o[0]).join(",");
-  if (s.dataset.sig !== sig) {
-    s.textContent = "";
-    for (const [v, t] of opts) s.append(el("option", { value: v }, t));
-    s.dataset.sig = sig;
-  }
-  s.value = opts.some((o) => o[0] === cur) ? cur : "assembly";
-  const sided = state.parts.find((p) => p[0] === s.value)?.[1];
-  $("#side").disabled = !sided;
 }
 
 // ---------------------------------------------------------------- optimiser
@@ -531,96 +566,165 @@ function applyOpt() {
   optLog(`applied: ${Object.keys(ov).join(", ")}`);
 }
 
-// ---------------------------------------------------------------- STL export
+// ---------------------------------------------------------------- STL export: a preview window per printed part
 function partJobs() {
   const jobs = [];
   for (const [p, sided] of state.parts) for (const side of sided ? ["left", "right"] : [null]) jobs.push({ part: p, side, name: side ? `${p}_${side}` : p });
   return jobs;
 }
-function renderExportList() {
-  const box = $("#expList");
-  const jobs = partJobs();
-  const sig = jobs.map((j) => j.name).join(",");
-  if (box.dataset.sig === sig) return;
-  box.dataset.sig = sig;
-  box.textContent = "";
-  const t = el("table", { class: "exp" }, el("tr", {}, el("th", {}, el("input", { type: "checkbox", checked: true, onchange: (e) => box.querySelectorAll("tbody input").forEach((c) => { c.checked = e.target.checked; }) })),
-    el("th", {}, "part"), el("th", {}, "status"), el("th", {}, "size")));
-  const tb = el("tbody");
-  for (const j of jobs) tb.append(el("tr", { id: `x-${j.name}` }, el("td", {}, el("input", { type: "checkbox", checked: true, value: j.name })),
-    el("td", {}, j.name), el("td", { class: "st" }, state.stls.has(j.name) ? "done" : ""), el("td", { class: "sz" }, state.stls.has(j.name) ? kb(state.stls.get(j.name).byteLength) : "")));
-  t.append(tb);
-  box.append(t);
-}
+const PART_GROUPS = [["Wing", /^(root|mid\d*|outer|flap|tip|winglet)/], ["Control surfaces and servos", /^(elevon|flaperon|servo|hinge|horn|torque)/], ["Fuselage, hatches and joiner", /./]];
 const kb = (n) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : (n / 1e3).toFixed(0) + " kB");
-let exporting = false;
+// what the parts depend on: the design without its name and title, and the library files
+let filesRev = 0;
+const partsKey = () => filesRev + "\n" + generateDesign({ name: "parts", base: state.base, title: "", overrides: state.overrides, params: state.params, files: FILES, catalog, blocks: state.blocks });
+let partPool = null, partViewer = null, exporting = false;
+const previews = { key: null, src: new Map(), view: new Map() };      // part name -> meshes of its outer shape; -> PartPreview
+const cell = (name, cls) => document.querySelector(`#x-${CSS.escape(name)} .${cls}`);
+const partSource = (name) => (state.stls.has(name) ? { stl: state.stls.get(name) } : previews.src.get(name));
+
+// STLs of an earlier state of the design are dropped: they would no longer fit the other parts
+function dropOldStls() {
+  if (!state.stls.size || state.stlKey === partsKey()) return;
+  state.stls.clear();
+  $("#expZip").disabled = true; $("#expProg").textContent = "the design changed: export again";
+}
+function renderExportList() {
+  const box = $("#expList"), jobs = partJobs(), sig = jobs.map((j) => j.name).join(",");
+  if (box.dataset.sig === sig) return;
+  const off = new Set([...box.querySelectorAll(".pcard input:not(:checked)")].map((c) => c.value));
+  box.dataset.sig = sig; box.textContent = ""; previews.view.clear();
+  const left = new Set(jobs);
+  for (const [title, re] of PART_GROUPS) {
+    const js = jobs.filter((j) => left.has(j) && re.test(j.part));
+    js.forEach((j) => left.delete(j));
+    if (!js.length) continue;
+    box.append(el("h4", {}, title), el("div", { class: "pgrid" }, js.map((j) => {
+      const canvas = el("canvas", { title: "drag to turn, click to enlarge", role: "img", "aria-label": `preview of ${j.name}` });
+      const pv = new PartPreview(canvas); previews.view.set(j.name, pv);
+      canvas.addEventListener("click", () => { if (!pv.moved) enlarge(j.name); });
+      const cb = el("input", { type: "checkbox", value: j.name }); cb.checked = !off.has(j.name);
+      return el("div", { class: "pcard", id: `x-${j.name}` }, el("label", {}, cb, el("b", {}, j.name.replace(/_/g, " "))), canvas,
+        el("div", { class: "dims" }, "\u00a0"), el("div", { class: "pfoot" }, el("span", { class: "st" }), el("button", { class: "dl", hidden: true, title: "download this STL", onclick: () => state.stls.has(j.name) && download(`${j.name}.stl`, new Blob([state.stls.get(j.name)], { type: "model/stl" })) }, "STL")));
+    })));
+  }
+}
+function drawPart(name) {
+  const pv = previews.view.get(name), src = partSource(name), stl = state.stls.get(name);
+  if (!pv) return;
+  cell(name, "dl").hidden = !stl;
+  if (!src) return;
+  if (pv.source?.stl !== src.stl || pv.source?.meshes !== src.meshes) {
+    pv.set(src);
+    const s = partSize(src), bed = state.last?.values.bed;
+    cell(name, "dims").textContent = s ? `${s[0].toFixed(0)} × ${s[1].toFixed(0)} mm, ${s[2].toFixed(0)} mm high` : "empty";
+    cell(name, "dims").classList.toggle("bad", !!(s && bed && s[2] > bed[2] + 0.01));
+  }
+}
+// the Export tab: the list, and the previews that are missing (left parts first; the engine needs 2-3 s per part and worker)
+function showExport() {
+  dropOldStls();
+  if (!state.last || $("#t-export").hidden) return;
+  renderExportList();
+  const key = partsKey(), text = designText();
+  if (previews.key !== key) {
+    previews.key = key; previews.src.clear(); partPool?.cancel(); previews.busy = false;
+    for (const pv of previews.view.values()) pv.canvas.classList.add("old");
+    if (!exporting) for (const j of partJobs()) cell(j.name, "st").textContent = "";
+  }
+  const jobs = partJobs().filter((j) => !partSource(j.name));
+  for (const j of partJobs()) if (partSource(j.name)) { drawPart(j.name); previews.view.get(j.name).canvas.classList.remove("old"); }
+  if (previews.busy || exporting || !jobs.length) return;
+  previews.busy = true;
+  partPool ??= new Pool(ENGINE_SRC, Math.max(1, Math.min(6, CORES - 2)), initFiles);
+  jobs.sort((a, b) => (a.side === "right") - (b.side === "right"));
+  Promise.all(jobs.map(async (j) => {
+    cell(j.name, "st").textContent = "preview…";
+    try {
+      const r = await partPool.run({ type: "eval", path: WORK_PATH, text, part: j.part, side: j.side || "left", mode: "capture", values: [] });
+      if (previews.key !== key) return;
+      previews.src.set(j.name, { meshes: r.meshes });
+      if (cell(j.name, "st")?.textContent === "preview…") cell(j.name, "st").textContent = "";
+      drawPart(j.name); previews.view.get(j.name)?.canvas.classList.remove("old");
+    } catch (e) { if (e.message !== "cancelled" && previews.key === key && cell(j.name, "st")) cell(j.name, "st").textContent = "no preview: " + e.message; }
+  })).then(() => { if (previews.key === key) previews.busy = false; });
+}
+function enlarge(name) {
+  const src = partSource(name);
+  if (!src) return;
+  $("#partDlg").showModal();
+  partViewer ??= new Viewer($("#partView"));
+  partViewer.resize();
+  $("#partName").textContent = name;
+  const s = partSize(src);
+  $("#partInfo").textContent = `${s ? `${s.map((v) => v.toFixed(1)).join(" × ")} mm · ` : ""}${src.stl ? "the exported STL" : "outer shape (slits, ribs and holes appear after the export)"}`;
+  if (src.stl) partViewer.setStls([{ name, buf: src.stl }]); else partViewer.setMeshes(src.meshes);
+}
 async function exportStl() {
   if (exporting) return;
-  const chosen = new Set([...document.querySelectorAll("#expList tbody input:checked")].map((c) => c.value));
+  dropOldStls(); renderExportList();
+  const chosen = new Set([...document.querySelectorAll("#expList .pcard input:checked")].map((c) => c.value));
   const jobs = partJobs().filter((j) => chosen.has(j.name));
   if (!jobs.length) return;
   exporting = true;
+  partPool?.cancel(); previews.busy = false;                     // the export draws the parts itself
   $("#expRun").disabled = true;
   const exact = $("#expExact").checked;
   const nStl = Math.max(1, Math.min(parseInt($("#expWorkers").value, 10) || 2, 8));
   if (!stlPool || stlPool.n !== nStl) { stlPool?.terminate(); stlPool = new Pool(STL_SRC, nStl); }
   const csgPool = optPool && optPool.n >= 2 ? optPool : (optPool = new Pool(ENGINE_SRC, Math.max(2, CORES - 1), initFiles));
-  const text = designText();
-  const t0 = performance.now();
-  let done = 0;
-  const cell = (j, cls) => document.querySelector(`#x-${CSS.escape(j.name)} .${cls}`);
+  const text = designText(), key = partsKey();
+  state.stlKey = key;
+  const t0 = performance.now(), secs = () => ((performance.now() - t0) / 1000).toFixed(0);
+  let done = 0, failed = 0;
+  const current = () => partsKey() === key;                      // the design was not changed meanwhile
+  const say = (j, t, title) => { const c = cell(j.name, "st"); if (c) { c.textContent = t; if (title !== undefined) c.title = title; } };
   const one = async (j) => {
     try {
-      cell(j, "st").textContent = exact ? "OpenSCAD…" : "evaluating…";
-      let scad;
+      say(j, exact ? "OpenSCAD…" : "evaluating…", "");
+      let r, csgMs = 0;
       if (exact) {
         // reference path: OpenSCAD evaluates the design file itself (slow: minutes per part)
-        const r = await stlPool.run({ name: j.name, files: { ...FILES, [WORK_PATH]: text }, main: WORK_PATH, defines: { part: j.part, side: j.side || "left" } });
-        return finish(j, r);
+        r = await stlPool.run({ name: j.name, files: { ...FILES, [WORK_PATH]: text }, main: WORK_PATH, defines: { part: j.part, side: j.side || "left" } });
+      } else {
+        const c = await csgPool.run({ type: "eval", path: WORK_PATH, text, part: j.part, side: j.side || "left", mode: "csg" });
+        if (!current()) return say(j, "");
+        csgMs = c.ms; say(j, "rendering…");
+        r = await stlPool.run({ name: j.name, scad: c.csg });
       }
-      const c = await csgPool.run({ type: "eval", path: WORK_PATH, text, part: j.part, side: j.side || "left", mode: "csg" });
-      scad = c.csg;
-      cell(j, "st").textContent = `rendering… (CSG ${(c.ms / 1000).toFixed(1)} s)`;
-      const r = await stlPool.run({ name: j.name, scad });
-      finish(j, r, c.ms);
-    } catch (e) {
-      cell(j, "st").textContent = "FAILED: " + e.message;
-      cell(j, "st").title = (e.data?.log || []).join("\n");
-    }
-  };
-  const finish = (j, r, csgMs = 0) => {
-    state.stls.set(j.name, r.stl);
-    done++;
-    cell(j, "st").textContent = `done (${((csgMs + r.ms) / 1000).toFixed(1)} s)`;
-    cell(j, "sz").textContent = kb(r.stl.byteLength);
-    if (r.log?.length) cell(j, "st").title = r.log.join("\n");
-    $("#expProg").textContent = `${done} / ${jobs.length} parts · ${((performance.now() - t0) / 1000).toFixed(0)} s`;
+      if (!current()) return say(j, "");
+      state.stls.set(j.name, r.stl);
+      done++;
+      say(j, `✓ ${kb(r.stl.byteLength)} · ${((csgMs + r.ms) / 1000).toFixed(1)} s`, (r.log || []).join("\n"));
+      drawPart(j.name); previews.view.get(j.name)?.canvas.classList.remove("old");
+      $("#expProg").textContent = `${done} / ${jobs.length} parts · ${secs()} s`;
+    } catch (e) { failed++; say(j, "FAILED: " + e.message, (e.data?.log || []).join("\n")); }
   };
   $("#expProg").textContent = `0 / ${jobs.length} parts`;
   await Promise.all(jobs.map(one));
   exporting = false;
   $("#expRun").disabled = false;
+  const same = current();
+  if (!same) dropOldStls();
   $("#expZip").disabled = state.stls.size === 0;
-  $("#expShow").disabled = state.stls.size === 0;
-  $("#expProg").textContent = `${done} / ${jobs.length} parts in ${((performance.now() - t0) / 1000).toFixed(0)} s`;
+  $("#expProg").textContent = same ? `${done} / ${jobs.length} parts in ${secs()} s${failed ? `, ${failed} failed` : ""}` : "the design changed: export again";
+  showExport();                                                  // previews of the parts left out
 }
 async function downloadZip() {
   const files = [];
   const name = state.name;
   for (const [n, buf] of state.stls) files.push({ name: `${name}/stl/${n}.stl`, data: new Uint8Array(buf) });
   files.push({ name: `${name}/${name}.scad`, data: designText() });
-  if (state.last) files.push({ name: `${name}/report.txt`, data: state.last.echo.map((l) => l.replace(/^ECHO: /, "").replace(/"/g, "")).join("\n") + "\n" });
   if (state.last) try {
     const r = await buildReport();
-    files.push({ name: `${name}/report.html`, data: r.html }, { name: `${name}/report.pdf`, data: r.pdf() });
-  } catch (e) { $("#expProg").textContent = `ZIP without report.html / report.pdf: ${e.message}`; }
+    files.push({ name: `${name}/report.txt`, data: r.text() }, { name: `${name}/report.html`, data: r.html }, { name: `${name}/report.pdf`, data: r.pdf() });
+  } catch (e) { $("#expProg").textContent = `ZIP without the report: ${e.message}`; }
   files.push({ name: `${name}/README.txt`, data:
     `Design "${name}" from the FlyingWing web designer (${BUILD_INFO}).\n\n` +
     `${name}.scad  the design: put it into designs/ of the repository (it includes ${state.base.replace("designs/", "")})\n` +
     `             and build it there:  make DESIGN=designs/${name}.scad\n` +
     `stl/         the printable parts (OpenSCAD ${"2025.07"} WebAssembly, Manifold backend)\n` +
-    `report.txt   the design checks and figures as text (lib/report.scad)\n` +
-    `report.html  the design report: weights, performance, stability, charts, parts, all parameters (also report.pdf)\n` });
+    `report.html  the design report: key figures, weights, performance, stability, charts, parts, all parameters\n` +
+    `             (also report.pdf, and report.txt as plain text)\n` });
   download(`${name}.zip`, zip(files));
 }
 
@@ -628,10 +732,13 @@ async function downloadZip() {
 let server = null;
 function showTab(name) {
   if (name === "server") server?.renderTarget();
+  $("#tip").hidden = true;
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.tab === name);
   for (const t of document.querySelectorAll(".tab")) t.hidden = t.id !== `t-${name}`;
-  document.querySelector("main").classList.toggle("wide", name === "report");      // the report needs the room
+  document.querySelector("main").classList.toggle("wide", name === "report" || name === "export");      // these need the room of the 3D view
   if (name === "report") showReport();
+  if (name === "summary") showFigures();
+  if (name === "export") showExport();
 }
 function init() {
   $("#buildInfo").textContent = BUILD_INFO;
@@ -642,7 +749,7 @@ function init() {
     const params = designParams(FILES, base).params;
     const text = generateDesign({ name: "wizard", base, title: "", overrides, params, files: FILES, catalog });
     const r = await optPool.run({ type: "eval", path: WORK_PATH, text, part: "none", mode: "report", values: BALANCE_VALUES }, [], front);
-    return { values: r.values, fails: r.echo.filter((l) => REPORT_FAIL.test(l)).map((l) => l.replace(/^ECHO: /, "").replace(/^"|"$/g, "")) };
+    return { values: r.values, fails: cleanLines(r.echo.filter(isFail)) };
   };
   $("#wizardBtn").onclick = () => openWizard({ files: FILES, designs, el, evaluate: wizardEval, current: { name: state.name, span: parseFloat(state.overrides.span ?? state.params.find((p) => p.name === "span")?.expr) },
     onCreate: (r) => {
@@ -678,16 +785,16 @@ function init() {
   $("#pchanged").onchange = () => renderParams();
   for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => showTab(b.dataset.tab);
   for (const b of document.querySelectorAll("[data-cam]")) b.onclick = () => viewer.view(b.dataset.cam);
-  $("#view").onchange = (e) => { state.view = e.target.value; persist(); state.keepView = false; renderViewSelect(); scheduleEval(0); };
-  $("#side").value = state.side;
-  $("#side").onchange = (e) => { state.side = e.target.value; persist(); scheduleEval(0); };
+  for (const [v, t] of VIEWS) $("#view").append(el("option", { value: v }, t));
+  $("#view").value = state.view;
+  $("#view").onchange = (e) => { state.view = e.target.value; persist(); state.keepView = false; scheduleEval(0); };
   $("#ortho").onchange = (e) => viewer.setOrtho(e.target.checked);
   $("#wire").onchange = (e) => viewer.setWire(e.target.checked);
   $("#grid").onchange = (e) => viewer.setGrid(e.target.checked);
   $("#png").onclick = () => { const a = el("a", { href: viewer.screenshot(), download: `${state.name}_${state.view}.png` }); a.click(); };
   $("#copyScad").onclick = () => navigator.clipboard.writeText(designText());
   $("#dlScad").onclick = () => download(`${state.name}.scad`, designText());
-  $("#dlReport").onclick = () => state.last && download(`${state.name}_report.txt`, $("#reportText").textContent);
+  $("#dlReport").onclick = () => downloadReport("txt");
   $("#dlReportHtml").onclick = () => downloadReport("html");
   $("#dlReportPdf").onclick = () => downloadReport("pdf");
   $("#optRun").onclick = startOpt;
@@ -695,7 +802,11 @@ function init() {
   $("#optApply").onclick = applyOpt;
   $("#expRun").onclick = exportStl;
   $("#expZip").onclick = downloadZip;
-  $("#expShow").onclick = () => viewer.setStls([...state.stls].map(([name, buf]) => ({ name, buf })));
+  $("#expAll").onchange = (e) => { for (const c of document.querySelectorAll("#expList .pcard input")) c.checked = e.target.checked; };
+  $("#partClose").onclick = () => $("#partDlg").close();
+  for (const b of document.querySelectorAll("[data-pcam]")) b.onclick = () => partViewer?.view(b.dataset.pcam);
+  $("#partDlg").addEventListener("close", () => partViewer?.clear());
+  initTips();
   $("#expWorkers").value = Math.max(1, Math.min(4, Math.floor(CORES / 2)));
   loadBase();
   renderParams();

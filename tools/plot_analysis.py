@@ -117,7 +117,7 @@ def planform(W, B, C, sc, out, name):
     ax.axhspan(sc["BAY0"], sc["BAY1"], xmin=0.47, xmax=0.53, color=MUTED, alpha=0.25, lw=0)
     ax.annotate("battery\nbay", (0, sc["BAY0"]), xytext=(40, 0), textcoords="offset points", color=INK2, fontsize=7.5,
                 va="center")
-    for x, lab, ls in ((sc["NP"], f"NP X {sc['NP']:.0f}", "-"),
+    for x, lab, ls in ((sc["NP"] + sc.get("np_shift", 0), f"NP X {sc['NP'] + sc.get('np_shift', 0):.0f}", "-"),
                        (sc["CG_TGT"], f"CG for SM {sc['target_sm']:g} %: X {sc['CG_TGT']:.0f}", "--"),
                        (sc["CG_BUILT"], f"CG as built: X {sc['CG_BUILT']:.0f} (SM {sc['SM_BUILT']:.1f} %)", ":")):
         ax.axhline(x, color=INK2, lw=1, ls=ls, label=lab)
@@ -234,7 +234,7 @@ def mass(IT, sc, out, name):
     a.scatter(x, np.arange(len(x))[np.argsort(np.argsort(m))], s=np.clip(m, 5, None)*2.5, color=C1, alpha=0.55,
               edgecolor=SURF, linewidth=1.5)
     a.set_yticks(np.arange(len(m)), [names[i] for i in o]); a.grid(axis="y", visible=False)
-    vline(a, sc["NP"], "NP"); vline(a, sc["CG_BUILT"], "CG as built", ls=":", top=False)
+    vline(a, sc["NP"] + sc.get("np_shift", 0), "NP"); vline(a, sc["CG_BUILT"], "CG as built", ls=":", top=False)
     vline(a, sc["CG_TGT"], f"CG SM {sc['target_sm']:g} %", ls="--")
     a.axvspan(sc["BAY0"], sc["BAY1"], color=MUTED, alpha=0.15, lw=0)
     a.set(xlabel="X of the item's centre of mass (mm, aft +)", title="Where the mass sits (area ∝ mass)")

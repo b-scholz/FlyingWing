@@ -2,7 +2,7 @@
 //  Design report, 3: the document. The report's Markdown (report_data.js) -> a standalone HTML page in the style of
 //  `make report` (tools/report.css) and an A4 PDF (no libraries)
 // =====================================================================
-//  reportHtml(md, figs, {title, name}), reportPdf(md, figs, {name})
+//  reportHtml(md, figs, {title, name}), reportPdf(md, figs, {name}), reportText(md)
 //  figs: image name in the Markdown -> a chart (report_charts.js) or a picture { dataUrl, jpeg (Uint8Array), w, h }
 //  Markdown subset: # headings, paragraphs, > notes with * items, | tables |, ![images], ``` blocks, <details>, and inline
 //  **bold**, *italic*, `code`, [links](#anchor).
@@ -60,6 +60,27 @@ export function blocks(md) {
 }
 
 // ---------------------------------------------------------------- HTML
+// the browser's additions to tools/report.css: contents as a bar, explanations as asides, status marks, figures as cards
+const WEB_CSS = `
+h1 { margin-bottom: 0.15em; } h1 + p { color: var(--muted); font-size: 0.88em; margin-top: 0; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 1em 0 1.4em; }
+nav.toc a { padding: 3px 11px; border-radius: 14px; background: #eaf2fc; font-size: 0.86em; }
+p.why { margin: 0.8em 0 1.2em; padding: 0.7em 1em; background: #f6f8fb; border-left: 3px solid #a9c8ef; border-radius: 0 6px 6px 0;
+        color: var(--ink2); font-size: 0.92em; max-width: 76em; }
+p.why em { font-style: normal; } p.why strong { color: var(--ink); }
+figure svg, figure img { border-radius: 6px; }
+table.wide { display: table; width: 100%; } table.wide td:nth-child(1) { font-weight: 600; white-space: normal; min-width: 11em; } table.wide td:nth-child(2) { white-space: nowrap; }
+table.wide ul { margin: 0; padding-left: 1.1em; } table.wide li { margin: 0 0 2px; }
+.st { display: inline-block; padding: 0 8px; border-radius: 9px; font-size: 0.92em; font-weight: 600; }
+.st.ok { color: #146c2e; background: #e4f5e8; } .st.ok::before { content: "✓ "; }
+.st.note { color: #7a4a00; background: #fff1d6; } .st.note::before { content: "! "; }
+.st.failed { color: #b3261e; background: #fde8e6; } .st.failed::before { content: "✕ "; }
+@media (max-width: 700px) { body { padding: 16px; } table.wide { display: block; } }
+@media print { p.why { background: none; } nav.toc a { background: none; padding: 0 6px 0 0; } }
+`;
+const statusMark = (s) => { const t = s.replace(/\*/g, ""), k = { ok: "ok", note: "note", warning: "note", FAILED: "failed" }[t]; return k ? `<span class="st ${k}">${esc(t.toLowerCase())}</span>` : spans(s); };
+// "a; b; c" outside brackets -> a list
+const listed = (s) => { const out = [""]; let d = 0; for (const ch of s) { if ("([".includes(ch)) d++; if (")]".includes(ch)) d = Math.max(0, d - 1); if (ch === ";" && !d) out.push(""); else out[out.length - 1] += ch; } return out.length < 2 ? spans(s) : `<ul>${out.map((q) => `<li>${spans(q.trim())}</li>`).join("")}</ul>`; };
 const spans = (s) => inline(s).map((r) => {
   let h = esc(r.s);
   if (r.c) h = `<code>${h}</code>`;
@@ -70,16 +91,48 @@ const spans = (s) => inline(s).map((r) => {
 export function reportHtml(md, figs, { title }) {
   const body = blocks(md).map((q) => {
     if (q.t === "h") return `<h${q.n} id="${esc(q.id)}">${spans(q.text)}</h${q.n}>`;
-    if (q.t === "p") return `<p>${spans(q.text)}</p>`;
+    if (q.t === "p" && q.text.startsWith("**Contents:**")) return `<nav class="toc">${spans(q.text.replace("**Contents:**", "")).match(/<a [^]*?<\/a>/g).join("")}</nav>`;
+    if (q.t === "p") return `<p${/^\*[^*][^]*\*$/.test(q.text) ? ' class="why"' : ""}>${spans(q.text)}</p>`;
     if (q.t === "img") { const f = figs[q.src]; return !f ? `<p><em>(${esc(q.alt)}: not generated)</em></p>` : `<figure>${f.ops ? figSvg(f, q.alt) : `<img src="${f.dataUrl}" alt="${esc(q.alt)}">`}</figure>`; }
     if (q.t === "pre") return `<pre><code>${esc(q.lines.join("\n"))}</code></pre>`;
     if (q.t === "details") return `<details><summary>${esc(q.title)}</summary>`;
     if (q.t === "/details") return "</details>";
     if (q.t === "note") return `<blockquote><p>${spans(q.title)}</p><ul>${q.items.map((i) => `<li>${spans(i)}</li>`).join("")}</ul></blockquote>`;
-    const row = (c, tag) => `<tr>${c.map((s, i) => `<${tag} style="text-align: ${q.align[i]};">${spans(s)}</${tag}>`).join("")}</tr>`;
-    return `<table><thead>${row(q.head, "th")}</thead><tbody>${q.rows.map((r) => row(r, "td")).join("\n")}</tbody></table>`;
+    const stat = q.head.indexOf("status"), det = q.head.indexOf("details");
+    const row = (c, tag) => `<tr>${c.map((s, i) => `<${tag} style="text-align: ${q.align[i]};">${tag === "td" && i === stat ? statusMark(s) : tag === "td" && i === det ? listed(s) : spans(s)}</${tag}>`).join("")}</tr>`;
+    return `<table${stat >= 0 ? ' class="wide"' : ""}><thead>${row(q.head, "th")}</thead><tbody>${q.rows.map((r) => row(r, "td")).join("\n")}</tbody></table>`;
   }).join("\n");
-  return `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<style>\n${CSS}\n</style></head><body>\n${body}\n</body></html>\n`;
+  return `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<style>\n${CSS}${WEB_CSS}</style></head><body>\n${body}\n</body></html>\n`;
+}
+
+// ---------------------------------------------------------------- plain text
+// the same document for a terminal or an e-mail: 100 columns, aligned tables, wrapped paragraphs (the pictures left out)
+export function reportText(md, W = 100) {
+  const plain = (s) => inline(s).map((r) => r.s).join(""), len = (s) => [...s].length, out = [];
+  const wrap = (s, w) => { const L = [""]; for (let q of s.split(/\s+/).filter(Boolean)) { if (L[L.length - 1] && len(L[L.length - 1]) + 1 + len(q) > w) L.push(""); while (len(q) > w) { L[L.length - 1] = [...q].slice(0, w).join(""); q = [...q].slice(w).join(""); L.push(""); } L[L.length - 1] += (L[L.length - 1] ? " " : "") + q; } return L; };
+  const pad = (s, w, right) => (right ? " ".repeat(Math.max(0, w - len(s))) + s : s + " ".repeat(Math.max(0, w - len(s))));
+  const B = blocks(md);
+  B.forEach((q, bi) => {
+    if (q.t === "h") {
+      let e = bi + 1; while (B[e]?.t === "img") e++;
+      if (q.n > 2 && e > bi + 1 && (!B[e] || B[e].t === "h")) return;                       // a heading of pictures only
+      const s = plain(q.text); if (out.length && out[out.length - 1] !== "") out.push(""); if (q.n <= 2) out.push(...(q.n === 1 ? [] : [""]), q.n === 1 ? s : s.toUpperCase(), (q.n === 1 ? "=" : "-").repeat(q.n === 1 ? len(s) : W), ""); else out.push(q.n === 3 ? `${s}` : `  ${s}`, `${q.n === 3 ? "" : "  "}${"~".repeat(len(s))}`); }
+    else if (q.t === "p") { if (!q.text.startsWith("**Contents:**")) out.push(...wrap(plain(q.text), W), ""); }
+    else if (q.t === "note") { out.push(plain(q.title).toUpperCase()); for (const i of q.items) out.push(...wrap(plain(i), W - 4).map((l, k) => (k ? "    " : "  * ") + l)); out.push(""); }
+    else if (q.t === "pre") out.push(...q.lines.map((l) => "  " + l), "");
+    else if (q.t === "table") {
+      const rows = [q.head, ...q.rows].map((r) => q.head.map((_, i) => plain(r[i] ?? ""))), n = q.head.length, cols = q.head.map((_, i) => Math.max(1, ...rows.map((r) => len(r[i]))));
+      for (let guard = 0; cols.reduce((a, b) => a + b, 0) + 2 * (n - 1) > W && guard < 2000; guard++) cols[cols.indexOf(Math.max(...cols))]--;     // the widest column wraps
+      rows.forEach((r, k) => {
+        if (!k && r.filter((s) => s.trim()).length < 2) return;
+        const L = r.map((s, i) => wrap(s, cols[i])), h = Math.max(...L.map((l) => l.length));
+        for (let j = 0; j < h; j++) out.push(L.map((l, i) => pad(l[j] ?? "", cols[i], q.align[i] === "right" && n > 2)).join("  ").trimEnd());
+        if (!k) out.push(cols.map((w) => "-".repeat(w)).join("  "));
+      });
+      out.push("");
+    }
+  });
+  return out.join("\n").replace(/\n{4,}/g, "\n\n\n") + "\n";
 }
 
 // ---------------------------------------------------------------- PDF: fonts
@@ -172,6 +225,7 @@ const lineW = (l) => l.reduce((s, q, i) => s + q.w + (i ? q.sp : 0), 0);
 // ---------------------------------------------------------------- PDF: layout
 export function reportPdf(md, figs, { name }) {
   const W = 595.28, H = 841.89, M = 34, TOP = 40, BOT = 46, CW = W - 2 * M;
+  const FH = (f) => (f.h > 520 ? 460 : 298);          // the tallest a figure gets (the sheet of key figures more)
   const pages = [], images = []; let ops, y;
   const newPage = () => { ops = []; pages.push(ops); y = H - TOP; };
   const need = (h) => { if (y - h < BOT) newPage(); };
@@ -215,7 +269,7 @@ export function reportPdf(md, figs, { name }) {
     y -= 2; need(4 * lh + 8 * py); all.forEach(draw); y -= 9;
   };
   const figure = (f) => {
-    const s = Math.min(CW / f.w, 298 / f.h), w = f.w * s, h = f.h * s, x0 = M + (CW - w) / 2;
+    const s = Math.min(CW / f.w, FH(f) / f.h), w = f.w * s, h = f.h * s, x0 = M + (CW - w) / 2;
     need(h + 12); y -= h + 4;
     if (!f.ops) { images.push(f); ops.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x0.toFixed(2)} ${y.toFixed(2)} cm /Im${images.length} Do Q`); y -= 8; return; }
     fill(x0, y, w, h, "#fcfcfb");
@@ -223,6 +277,7 @@ export function reportPdf(md, figs, { name }) {
     ops.push(`q ${s.toFixed(5)} 0 0 ${s.toFixed(5)} ${x0.toFixed(2)} ${y.toFixed(2)} cm`);
     const P = ([x, yy]) => `${x.toFixed(2)} ${(f.h - yy).toFixed(2)}`;
     for (const o of f.ops) {
+      if (o.t === "hit") continue;
       if (o.t === "line") ops.push(`${rgb(o.color)} RG ${o.w} w ${o.dash ? "0 J" : o.w >= 1.5 && o.pts.length > 2 ? "1 J 1 j" : "0 J"} [${o.dash ? o.dash.join(" ") : ""}] 0 d ${o.pts.map((p, i) => `${P(p)} ${i ? "l" : "m"}`).join(" ")} S`);
       else if (o.t === "poly") ops.push(`${rgb(o.fill)} rg ${o.pts.map((p, i) => `${P(p)} ${i ? "l" : "m"}`).join(" ")} h f`);
       else if (o.t === "dot") {
@@ -242,7 +297,7 @@ export function reportPdf(md, figs, { name }) {
   B.forEach((q, bi) => {
     if (q.t === "h") {
       const size = [0, 18, 13, 11, 9.5][q.n], nx = B[bi + 1], f = nx?.t === "img" && figs[nx.src];
-      const follow = f ? Math.min(CW / f.w, 298 / f.h) * f.h + 14 : nx?.t === "h" ? 80 : 50;     // a heading stays with what follows
+      const follow = f ? Math.min(CW / f.w, FH(f) / f.h) * f.h + 14 : nx?.t === "h" || nx?.t === "table" ? 90 : 50;     // a heading stays with what follows
       if (q.n > 1 && y < H - TOP - 1) y -= size * 0.9;
       need(size * 1.5 + follow);
       for (const l of lines(words([{ s: q.text.replace(/`/g, ""), b: true }], size, q.n === 4 ? INK2 : INK), CW)) { y -= size * 1.3; put(l, M, y + size * 0.25); }

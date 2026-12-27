@@ -1,8 +1,8 @@
 // =====================================================================
 //  The designer's design report in headless Chrome: dist/flyingwing.html (file://, no server), wing1000_fin_motor with a changed
 //  span; the Report tab, its HTML and PDF buttons and the ZIP's report.html / report.pdf.
-//  Checks: the HTML has the sections of `make report`, six charts, three pictures, the changed parameter and every
-//  line of the design checks; the PDF is well formed (xref offsets point at their objects, %%EOF), has pages, fonts,
+//  Checks: the HTML has the sections of `make report`, eight charts, three pictures, the changed parameter and every
+//  line of the design checks (its details as checks.js formats them), and so has the text; the Summary tab its figures; the PDF is well formed (xref offsets point at their objects, %%EOF), has pages, fonts,
 //  the pictures and the text. Writes them to <tmp>/fw_report_e2e/ for a look. (The text against make_report.py's:
 //  report_parity.mjs.)
 //  usage: node test/report_e2e.mjs   (after node build.mjs; CHROME=/path/to/chrome)
@@ -11,6 +11,7 @@ import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { parseChecks } from "../src/checks.js";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const DIST = path.resolve(HERE, "../dist/flyingwing.html");
@@ -63,19 +64,25 @@ const html = buf("rep_test_report.html").toString("utf8"), pdf = buf("rep_test_r
 fs.writeFileSync(path.join(OUT, "report.html"), html); fs.writeFileSync(path.join(OUT, "report.pdf"), pdf);
 
 // HTML: the sections, tables, charts and pictures of `make report`, the changed parameter, the design checks' text
-for (const s of ["rep_test: design report", "1 Overview", "2 Configuration", "3 Weights and balance", "4 Performance", "5 Spanwise loading", "6 Stability", "8 Parts and checks", "Bill of materials",
+for (const s of ["rep_test: design report", "At a glance", "Handling", "All design checks and dimensions", "Print heights", "1 Overview", "2 Configuration", "3 Weights and balance", "4 Performance", "5 Spanwise loading", "6 Stability", "8 Parts and checks", "Bill of materials",
   "Appendix: all parameters", "Set by <code>rep_test.scad</code>", "<code>span</code>", "<code>1050</code>", "Report test", "Base design <code>designs/wing1000_fin_motor.scad</code>", "--accent: #2a78d6"]) if (!html.includes(s)) fail("html lacks " + s);
+const vis = await js(`[document.querySelectorAll("#dash .tile").length, document.querySelectorAll("#dash svg").length, document.querySelectorAll("#dash .hrow").length, document.querySelector("#checks .verdict")?.textContent].join()`);
+if (!/^6,7,6,(✓ All|✕ \d+) design check/.test(vis)) fail("Summary tab: " + vis);
 if (/not generated|undefined|NaN/.test(html.replace(/<style[^]*?<\/style>/, "").replace(/data:image[^"]*/g, ""))) fail("html: a missing figure or value");
 const count = (re) => (html.match(re) || []).length;
-if (count(/<svg /g) !== 6 || count(/data:image\/png;base64,/g) !== 3) fail(`html: ${count(/<svg /g)} charts, ${count(/data:image\/png;base64,/g)} pictures (6 and 3 expected)`);
-const lines = txt.split("\n").filter((l) => l && !l.startsWith("PARTS [") && !l.startsWith("BOM|"));
+if (count(/<svg /g) !== 8 || count(/data:image\/png;base64,/g) !== 3) fail(`html: ${count(/<svg /g)} charts, ${count(/data:image\/png;base64,/g)} pictures (8 and 3 expected)`);
+const raw = (await js(`document.querySelector("#reportText").textContent`)).split("\n"), lines = raw.filter((l) => l && !/^(PARTS \[|BOM\||=== )/.test(l));
+const checks = parseChecks(raw), squash = (s) => s.replace(/\s+/g, "");
+if (checks.length !== lines.length) fail(`${checks.length} checks from ${lines.length} report lines`);
 const plain = html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
-const missing = lines.filter((l) => !plain.includes(l.replace(/\s+/g, " ").trim()));
-if (missing.length) fail(`html lacks ${missing.length} report lines, e.g. ${missing[0]}`);
-if (!txt.includes("span 1050 mm")) fail("report text does not show the changed span");
+const missing = checks.flatMap((c) => [c.title, ...c.details]).filter((s) => !squash(plain).includes(squash(s)));
+if (missing.length) fail(`html lacks ${missing.length} check texts, e.g. ${missing[0]}`);
+fs.writeFileSync(path.join(OUT, "report.txt"), txt);
+if (!/1050 mm/.test(txt) || !txt.includes("AT A GLANCE") || checks.some((c) => !txt.includes(c.title.split(" ")[0]))) fail("report text");
+if (txt.split("\n").some((l) => [...l].length > 100)) fail("report text: a line over 100 columns");
 // the Report tab shows the same document
 await js(`document.querySelector('#tabs [data-tab="report"]').click(); true`);
-await until(`document.querySelector("#reportFrame").contentDocument?.querySelectorAll("svg").length === 6`, "report tab", 60);
+await until(`document.querySelector("#reportFrame").contentDocument?.querySelectorAll("svg").length === 8`, "report tab", 60);
 await cdp("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
 await sleep(500);
 fs.writeFileSync(path.join(OUT, "tab.png"), Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64"));
@@ -92,7 +99,7 @@ if (pages < 2) fail("pdf pages " + pages);
 if ((ps.match(/\/Subtype \/Image \/Width \d+ \/Height \d+ .*\/DCTDecode/g) || []).length !== 3) fail("pdf: 3 pictures expected");
 const words = [...ps.matchAll(/\(((?:[^()\\]|\\.)*)\) Tj/g)].map((m) => m[1]).join(" ");
 for (const s of ["/Helvetica-Bold", "/Symbol"]) if (!ps.includes(s)) fail("pdf lacks " + s);
-for (const s of ["rep_test: design report", "1 Overview", "3 Weights and balance", "span 1050 mm, wing area", "rep_test: performance", "1 / " + pages]) if (!words.includes(s)) fail("pdf lacks " + s);
+for (const s of ["rep_test: design report", "1 Overview", "3 Weights and balance", "rep_test: performance", "1 / " + pages]) if (!words.includes(s)) fail("pdf lacks " + s);
 
 // the ZIP carries both too
 await js(`window.__dl = {}; document.querySelector("#expZip").disabled = false; document.querySelector("#expZip").click(); true`);

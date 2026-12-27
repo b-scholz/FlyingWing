@@ -24,7 +24,7 @@ function MAC_X() = let(ws = [for (s = AERO_S) [chord(s), xle(s), AERO_DS]], bs =
 RD = [WING, BODY, CONE, SPAN, POLAR, [for (i = ITEMS) [i[0], i[1]]], [
   ["span", span], ["bw", bw], ["S", S], ["AREA", AREA], ["AR", AR], ["MAC", MAC], ["NP", NP], ["CG", CG],
   ["CG_TGT", CG_TGT], ["CG_BUILT", CG_BUILT], ["X_BATT", X_BATT_BUILT], ["BAY0", BAY[0]], ["BAY1", BAY[1]],
-  ["m_batt", battery_mass], ["AUW", AUW], ["cl_design", cl_design], ["V", V_CRUISE], ["E", LL_E],
+  ["m_batt", battery_mass], ["batt_l", battery_size[0]], ["batt_w", battery_size[1]], ["AUW", AUW], ["cl_design", cl_design], ["V", V_CRUISE], ["E", LL_E],
   ["target_sm", target_sm], ["SM_BUILT", SM_BUILT], ["LD_BUILT", LD_BUILT], ["LD_TGT", LD_TGT], ["CL_STALL", CL_STALL],
   ["ETA_STALL", ETA_STALL], ["tail_x", tail_x], ["CONE_X1", CONE_X1], ["FIN_XLE", fin ? FIN_XLE : 0],
   ["FIN_XTE", fin ? FIN_XTE : 0], ["CD_FIN", CD_FIN], ["CD_CONE", CD_CONE], ["CD_BASE0", CD_BASE - CD_FIN - CD_CONE],

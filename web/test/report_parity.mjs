@@ -51,8 +51,8 @@ for (const name of designs) {
   if (q.status !== 0) { console.log(q.stderr.toString()); process.exit(1); }
   const py = fs.readFileSync(path.join(dir, "README.md"), "utf8");
   fs.writeFileSync(path.join(dir, "web.md"), md);
-  const figs = R.reportCharts(D, R.performance(D)), o = { title: `${name}: design report`, name };
-  fs.writeFileSync(path.join(dir, "web.html"), R.reportHtml(md, figs, o)); fs.writeFileSync(path.join(dir, "web.pdf"), R.reportPdf(md, figs, o));
+  const figs = R.reportCharts(D, R.performance(D), clean), o = { title: `${name}: design report`, name };
+  fs.writeFileSync(path.join(dir, "web.html"), R.reportHtml(md, figs, o)); fs.writeFileSync(path.join(dir, "web.pdf"), R.reportPdf(md, figs, o)); fs.writeFileSync(path.join(dir, "web.txt"), R.reportText(md));
   // sections 1-6 and the appendix, without images and the lines that name files of the report folder
   const pick = (s) => ["1 Overview", "2 Configuration", "3 Weights and balance", "4 Performance", "5 Spanwise loading", "6 Stability", "Appendix: all parameters"].flatMap((h) => {
     const t = s.split(`\n## ${h}\n`)[1]; if (t === undefined) return [`${h}: missing`];

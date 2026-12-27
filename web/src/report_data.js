@@ -8,6 +8,9 @@
 //                           What needs the VLM / FEM (sections 7 and 9-14) is named, not computed.
 //  web/test/report_parity.mjs compares the text with make_report.py's on the same data.
 // =====================================================================
+import { parseChecks, bomRows, CHECK_GROUPS } from "./checks.js";
+import { handling } from "./dashboard.js";
+
 const G0 = 9.81;
 
 // ---------------------------------------------------------------- number formats as Python's (ties to even)
@@ -142,6 +145,7 @@ export function reportMarkdown(D, info) {
   const cls = polarCol(D, "CL"), at = (n, cl) => interp(cl, cls, polarCol(D, n));
   const cld = sc.cl_design, cdi = at("CDi", cld), cdp = at("CDp", cld), cdb = at("CD_base", cld), cdt = cdi + cdp + cdb;
   const clb = interp(p.v_bestld, p.V, p.CL), cdiB = at("CDi", clb), cdpB = at("CDp", clb), reMac = sc.V * sc.MAC / 1000 / 1.5e-5;
+  const np = sc.NP + (sc.np_shift || 0);               // the design neutral point: the margins are measured from it
   const smB = sc.SM_BUILT, smSrc = sc.np_shift ? "design neutral point" : "lifting line", smSh = (sc.np_shift || 0) / sc.MAC * 100;
   const xNw = sc.X_NOSE + 30, bayOut = !(sc.BAY0 <= sc.X_BATT_TGT && sc.X_BATT_TGT <= sc.BAY1);
   const bayShort = bayOut && Math.abs(smB - sc.target_sm) >= 1;
@@ -159,10 +163,15 @@ export function reportMarkdown(D, info) {
   if (p.motor) warn.push("top speed and climb rate use **assumed** motor data (`motor_kv`, `prop_pitch`, `battery_cells`, `static_thrust`): set them in the design file");
 
   const md = [`# ${name}: design report`, "", info.stamp, "",
-    "**Contents:** [1 Overview](#1-overview) · [2 Configuration](#2-configuration) · [3 Weights and balance](#3-weights-and-balance) · [4 Performance](#4-performance) · " +
+    "**Contents:** [At a glance](#at-a-glance) · [1 Overview](#1-overview) · [2 Configuration](#2-configuration) · [3 Weights and balance](#3-weights-and-balance) · [4 Performance](#4-performance) · " +
     "[5 Spanwise loading](#5-spanwise-loading) · [6 Stability](#6-stability) · [7 Dynamic modes](#7-dynamic-modes) · [8 Parts and checks](#8-parts-and-checks) · " +
     "[9–14 Structure to flight controller](#9-14-structure-to-flight-controller) · [Appendix: all parameters](#appendix-all-parameters)", ""];
   if (warn.length) md.push("> **Notes**", ">", ...warn.map((w) => `> * ${w}`), "");
+
+  // ================================================================ the figures of the Summary tab
+  const mark = { ok: "ok", warn: "note", fail: "**FAILED**" };
+  md.push("## At a glance", "", "![key figures of the design](glance.png)", "", "### Handling", "",
+    table(["axis", "status", "behaviour", "value", "what it means"], handling(D).map((h) => [h.axis, mark[h.level], h.verdict, h.value, h.note]), ["l", "l", "l", "l", "l"]), "");
 
   // ================================================================ 1 overview
   const key = [["span / area / aspect ratio", `${fx(sc.span)} mm / ${fx(sc.AREA / 1e4, 1)} dm² / ${fx(sc.AR, 2)}`],
@@ -183,7 +192,7 @@ export function reportMarkdown(D, info) {
     "(induced drag ∝ CL²/(π·AR·e)).*", "",
     "### Exploded views", "", "![exploded view](exploded.png)", "", "![flap section, exploded](exploded_flap.png)", "",
     "### Planform", "", "![planform](planform.png)", "",
-    `*The neutral point (NP, X ${fx(sc.NP)} mm) is the point about which the pitching moment does not change with the angle of attack: the aerodynamic "pivot" of the whole aircraft. The CG must lie ` +
+    `*The neutral point (NP, X ${fx(np)} mm) is the point about which the pitching moment does not change with the angle of attack: the aerodynamic "pivot" of the whole aircraft. The CG must lie ` +
     `ahead of it; the distance in % of the mean aerodynamic chord (${fx(sc.MAC)} mm) is the static margin. The elevons sit on the outer, swept part of the trailing edge, far behind the CG, so they act ` +
     "both as elevator (together) and as ailerons (opposite).*", "");
 
@@ -211,7 +220,7 @@ export function reportMarkdown(D, info) {
     `Empty ${fx(sc.M_EMPTY)} g + battery ${fx(sc.m_batt)} g = **${fx(sc.AUW)} g**. Printed parts are estimated from their vase-mode shells (\`rho_wing\`, \`rho_body\`), not the STL volume: ` +
     "the slicer prints only the perimeter and the rib webs.", "",
     table(["item", "printed parts", "total g", "pieces", "g each", "share", "X (mm)"], rows, ["l", "l", "r", "r", "r", "r", "r"]), "",
-    table(["balance", "X (mm)"], [["neutral point", fx(sc.NP, 1)], [`CG for ${g(sc.target_sm)} % static margin`, fx(sc.CG_TGT, 1)], [`CG as built (battery at X ${fx(sc.X_BATT)})`, fx(sc.CG_BUILT, 1)],
+    table(["balance", "X (mm)"], [["neutral point", fx(np, 1)], [`CG for ${g(sc.target_sm)} % static margin`, fx(sc.CG_TGT, 1)], [`CG as built (battery at X ${fx(sc.X_BATT)})`, fx(sc.CG_BUILT, 1)],
       ["battery position needed for the target", fx(sc.X_BATT_TGT, 1)], ["battery bay", `${fx(sc.BAY0)} … ${fx(sc.BAY1)}`]]), "",
     "![mass breakdown](mass.png)", "",
     "*The static margin is (X_NP − X_CG)/MAC. A flying wing has no tail lever, so its pitch stability rests entirely on this margin: 5–15 % is the usual range; below about 5 % the wing becomes very " +
@@ -281,10 +290,17 @@ export function reportMarkdown(D, info) {
   md.push("*These are the checks the design file makes itself: fits, clearances, wall thicknesses, joints, balance. The checks of the STL files (closed meshes, bed and build volume, one island per layer for vase mode) " +
     "run on the desktop: `make check` with the downloaded design.*", "");
   if (info.parts?.length) md.push(`Printed parts: ${info.parts.map((x) => `\`${x}\``).join(", ")}.`, "");
-  const bom = info.lines.filter((l) => l.startsWith("BOM|")).map((l) => l.split("|").slice(1, 5));
+  const bom = bomRows(info.lines);
   if (bom.length) md.push("### Bill of materials (bought parts, one aircraft)", "", table(["item", "qty", "specification", "where / use"], bom, ["l", "r", "l", "l"]), "",
     "*Cut lengths are rounded up; trim the rods to fit at assembly.*", "");
-  md.push("<details><summary>Full design check output</summary>", "", "```", ...info.lines.filter((l) => !/^(BOM\||PARTS \[)/.test(l)), "```", "", "</details>", "");
+  if (info.lines.some((l) => /print height [\d.]+ /.test(l))) md.push("### Print heights", "", "![print height of each part against the printer](printfit.png)", "");
+  // every line of the design report, by topic (checks.js)
+  const all = parseChecks(info.lines), bar = (t) => t.replace(/\|/g, "\\|").replace(/\*/g, "\\*");
+  md.push("### All design checks and dimensions", "", "Computed by the design itself (`lib/report.scad`); mm, g and degrees unless named. X runs aft from the wing root's leading edge, s along the wing from its root face. Rows with a status are checks, the others dimensions.", "");
+  for (const gr of CHECK_GROUPS) {
+    const rows = all.filter((c) => c.group === gr);
+    if (rows.length) md.push(`#### ${gr}`, "", table(["item", "status", "details"], rows.map((c) => [bar(c.title), c.status === "failed" ? "**FAILED**" : c.status, bar(c.details.join("; "))]), ["l", "l", "l"]), "");
+  }
 
   // ================================================================ 9-14
   md.push("## 9–14 Structure to flight controller", "",

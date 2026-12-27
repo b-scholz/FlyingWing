@@ -370,7 +370,7 @@ def main():
            "### Exploded views", "", img("exploded.png", "exploded view", out), "",
            img("exploded_flap.png", "flap section, exploded", out), "",
            "### Planform", "", img("planform.png", "planform", out), "",
-           f"*The neutral point (NP, X {sc['NP']:.0f} mm) is the point about which the pitching moment does not change "
+           f"*The neutral point (NP, X {sc['NP'] + sc.get('np_shift', 0):.0f} mm) is the point about which the pitching moment does not change "
            f"with the angle of attack: the aerodynamic \"pivot\" of the whole aircraft. The CG must lie ahead of it; the "
            f"distance in % of the mean aerodynamic chord ({sc['MAC']:.0f} mm) is the static margin. The elevons sit on "
            f"the outer, swept part of the trailing edge, far behind the CG, so they act both as elevator (together) "
@@ -414,7 +414,7 @@ def main():
            "the perimeter and the rib webs.", "",
            table(["item", "printed parts", "total g", "pieces", "g each", "share", "X (mm)"], rows,
                  ["l", "l", "r", "r", "r", "r", "r"]), "",
-           table(["balance", "X (mm)"], [("neutral point", f"{sc['NP']:.1f}"),
+           table(["balance", "X (mm)"], [("neutral point", f"{sc['NP'] + sc.get('np_shift', 0):.1f}"),
                                           (f"CG for {sc['target_sm']:g} % static margin", f"{sc['CG_TGT']:.1f}"),
                                           (f"CG as built (battery at X {sc['X_BATT']:.0f})", f"{sc['CG_BUILT']:.1f}"),
                                           ("battery position needed for the target", f"{sc['X_BATT_TGT']:.1f}"),
