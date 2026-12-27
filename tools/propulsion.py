@@ -32,7 +32,7 @@ Writes output/<design>/report/propulsion.md (+ propulsion*.png, propulsion.json)
 motor_mass, prop_d, prop_pitch, static_thrust, battery_cells, battery_mass (if the cells change), motor_bolts,
 motor_bolt_d, motor_shaft_d, esc_mass into the design file.
 
-usage: .venv/bin/python tools/propulsion.py designs/wing1_8_default.scad [--out output/<name>/report]
+usage: .venv/bin/python tools/propulsion.py designs/wing1860_fin_motor.scad [--out output/<name>/report]
        [--tw 0.6 --climb 3 --vtop-min 1.6 --vd 25 --cells 3 --capacity 2200 --c-rating 25 --install 0.92] [--apply]
 """
 import argparse, csv, json, math, os, re, shutil, subprocess, sys

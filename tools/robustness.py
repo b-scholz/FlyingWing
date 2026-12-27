@@ -14,7 +14,7 @@ Per case: trimmed L/D and elevon at cl_design, static margin, the trimmed stall 
 the tip-stall margin, Dutch roll damping, spiral time to double. Flags: elevon beyond +-trim limit, static margin below
 --sm-min, first stall outboard of eta 0.7 or tip margin below 0.05, Dutch roll zeta < 0.02, spiral doubling < 8 s.
 
-  python3 tools/robustness.py designs/wing1m_fs.scad [--out output/wing1m_fs/report]    -> robustness.md
+  python3 tools/robustness.py designs/wing1000_fin_motor_bodyservo.scad [--out output/wing1000_fin_motor_bodyservo/report]    -> robustness.md
 """
 import argparse, copy, os, sys
 

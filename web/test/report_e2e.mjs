@@ -1,5 +1,5 @@
 // =====================================================================
-//  The designer's design report in headless Chrome: dist/flyingwing.html (file://, no server), wing1m with a changed
+//  The designer's design report in headless Chrome: dist/flyingwing.html (file://, no server), wing1000_fin_motor with a changed
 //  span; the Report tab, its HTML and PDF buttons and the ZIP's report.html / report.pdf.
 //  Checks: the HTML has the sections of `make report`, six charts, three pictures, the changed parameter and every
 //  line of the design checks; the PDF is well formed (xref offsets point at their objects, %%EOF), has pages, fonts,
@@ -45,6 +45,7 @@ const until = async (expr, what, s = 120) => {
 
 await cdp("Page.navigate", { url: "file://" + DIST });
 await sleep(1000);
+// (work saved before the designs were renamed: wing1m is wing1000_fin_motor now)
 await js(`localStorage.setItem("fw-designer", JSON.stringify({ base: "designs/wing1m.scad", name: "rep_test", title: "Report test",
   overrides: { span: "1050" }, blocks: "" })); true`);
 await cdp("Page.reload");
@@ -63,7 +64,7 @@ fs.writeFileSync(path.join(OUT, "report.html"), html); fs.writeFileSync(path.joi
 
 // HTML: the sections, tables, charts and pictures of `make report`, the changed parameter, the design checks' text
 for (const s of ["rep_test: design report", "1 Overview", "2 Configuration", "3 Weights and balance", "4 Performance", "5 Spanwise loading", "6 Stability", "8 Parts and checks", "Bill of materials",
-  "Appendix: all parameters", "Set by <code>rep_test.scad</code>", "<code>span</code>", "<code>1050</code>", "Report test", "--accent: #2a78d6"]) if (!html.includes(s)) fail("html lacks " + s);
+  "Appendix: all parameters", "Set by <code>rep_test.scad</code>", "<code>span</code>", "<code>1050</code>", "Report test", "Base design <code>designs/wing1000_fin_motor.scad</code>", "--accent: #2a78d6"]) if (!html.includes(s)) fail("html lacks " + s);
 if (/not generated|undefined|NaN/.test(html.replace(/<style[^]*?<\/style>/, "").replace(/data:image[^"]*/g, ""))) fail("html: a missing figure or value");
 const count = (re) => (html.match(re) || []).length;
 if (count(/<svg /g) !== 6 || count(/data:image\/png;base64,/g) !== 3) fail(`html: ${count(/<svg /g)} charts, ${count(/data:image\/png;base64,/g)} pictures (6 and 3 expected)`);

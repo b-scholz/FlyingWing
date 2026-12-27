@@ -65,8 +65,8 @@ Place the downloaded file in `designs/`:
 
 ```text
 designs/
-    wing1_8_default.scad
-    wing1_8_optimized.scad
+    wing1860_fin_motor.scad
+    wing1860_fin_motor_opt.scad
 ```
 
 The `.scad` file becomes the input to the desktop engineering and manufacturing workflow.
@@ -78,7 +78,7 @@ Use the repository's Makefile to evaluate the exported design.
 For example:
 
 ```bash
-make DESIGN=designs/wing1_8_optimized.scad report
+make DESIGN=designs/wing1860_fin_motor_opt.scad report
 ```
 
 The analysis toolchain includes:
@@ -106,7 +106,7 @@ The generated report includes:
 Results are stored in:
 
 ```text
-output/wing1_8_optimized/
+output/wing1860_fin_motor_opt/
     stl/
     report/
         README.md
@@ -119,7 +119,7 @@ output/wing1_8_optimized/
 Before printing, the toolchain checks the exported parts.
 
 ```bash
-make DESIGN=designs/wing1_8_optimized.scad check
+make DESIGN=designs/wing1860_fin_motor_opt.scad check
 ```
 
 The checks include:

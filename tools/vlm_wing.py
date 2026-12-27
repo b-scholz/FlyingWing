@@ -29,7 +29,7 @@ and positions of lib/estimate.scad, wing parts spread over their span, battery p
 Glide modes use the glide path; the lateral modes are also given for level (powered) flight, where
 the spiral is less stable.
 
-usage: .venv/bin/python tools/vlm_wing.py [designs/wing1_8_default.scad designs/wing1_8_optimized.scad ...]
+usage: .venv/bin/python tools/vlm_wing.py [designs/wing1860_fin_motor.scad designs/wing1860_fin_motor_opt.scad ...]
        [--sm 8] (CG at this static margin from the VLM neutral point; default target_sm of the design)
        [--nc 12] chordwise panels  [--ns 48] span stations  [--plot out.png] spanwise cl / loading
 """
@@ -665,7 +665,7 @@ def fmt_mode(nm, e, wn, z, T):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("designs", nargs="*", default=["designs/wing1_8_default.scad", "designs/wing1_8_optimized.scad"])
+    ap.add_argument("designs", nargs="*", default=["designs/wing1860_fin_motor.scad", "designs/wing1860_fin_motor_opt.scad"])
     ap.add_argument("--sm", type=float, default=None)
     ap.add_argument("--nc", type=int, default=12)
     ap.add_argument("--ns", type=int, default=48)

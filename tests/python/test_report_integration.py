@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Bernhard Scholz
-"""The report chain end to end on designs/wing1m.scad (in-process, never --apply): the analysis plots, VLM evaluation,
+"""The report chain end to end on designs/wing1000_fin_motor.scad (in-process, never --apply): the analysis plots, VLM evaluation,
 AVL check (VLM-only without AVL), robustness, propulsion, flight-controller parameters, build guide and the report
-builder. The tools that read earlier results run on a copy of output/wing1m/report (skipped if it was not built:
-make report DESIGN=designs/wing1m.scad). Marked `integration` (pytest -m integration)."""
+builder. The tools that read earlier results run on a copy of output/wing1000_fin_motor/report (skipped if it was not built:
+make report DESIGN=designs/wing1000_fin_motor.scad). Marked `integration` (pytest -m integration)."""
 import json
 import os
 import shutil
@@ -15,16 +15,16 @@ from conftest import ROOT, needs_node
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, needs_node]
 
-DESIGN = "designs/wing1m.scad"
-REPORT = os.path.join(ROOT, "output", "wing1m", "report")
-STL = os.path.join(ROOT, "output", "wing1m", "stl")
+DESIGN = "designs/wing1000_fin_motor.scad"
+REPORT = os.path.join(ROOT, "output", "wing1000_fin_motor", "report")
+STL = os.path.join(ROOT, "output", "wing1000_fin_motor", "stl")
 
 
 @pytest.fixture
 def out(tmp_path, monkeypatch):
     """a copy of the built report folder; the tools' scratch folders under tmp_path"""
     if not os.path.isdir(REPORT) or not os.path.exists(os.path.join(REPORT, "data.json")):
-        pytest.skip("output/wing1m/report not built")
+        pytest.skip("output/wing1000_fin_motor/report not built")
     import aeroelastic as AE
     import fem_wing as F
     import vlm_wing as VW
@@ -53,7 +53,7 @@ def test_plot_analysis(out, monkeypatch, tmp_path):
     o = tmp_path / "pa"
     run(monkeypatch, PA, DESIGN, "--out", str(o))
     js = json.loads((o / "data.json").read_text())
-    assert js["name"] == "wing1m" and js["sc"]["span"] > 0
+    assert js["name"] == "wing1000_fin_motor" and js["sc"]["span"] > 0
     assert any(p.suffix == ".png" for p in o.iterdir())
 
 
@@ -97,7 +97,7 @@ def test_build_guide_and_report(out, monkeypatch):
     import build_guide as BG
     import make_report as MR
     if not os.path.isdir(STL):
-        pytest.skip("output/wing1m/stl not built")
+        pytest.skip("output/wing1000_fin_motor/stl not built")
     run(monkeypatch, BG, DESIGN, "--out", str(out), "--stl", STL)
     assert "##" in (out / "build.md").read_text()
     (out / "weights.md").write_text("old")
@@ -112,7 +112,7 @@ def test_check_parts(out, monkeypatch):
     """geometry and vase checks on three small parts of the built STLs (the part list fixed, not exported)"""
     import check_parts as CP
     if not os.path.isdir(STL):
-        pytest.skip("output/wing1m/stl not built")
+        pytest.skip("output/wing1000_fin_motor/stl not built")
     parts = ["joiner_collar_left", "hinges", "fin"]
     monkeypatch.setattr(CP, "design_params", lambda d: ([256.0, 256.0, 256.0], 0.45, 0.5, parts, 0.0))
     try:

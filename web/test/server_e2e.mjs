@@ -45,10 +45,10 @@ const until = async (expr, what, s = 120) => {
   fail(`timeout: ${what}`);
 };
 
-// a changed design: wing1m with a longer span (state in local storage, as the designer keeps it)
+// a changed design: wing1000_fin_motor with a longer span (state in local storage, as the designer keeps it)
 await cdp("Page.navigate", { url: URL0 + "/" });
 await sleep(1500);
-await js(`localStorage.setItem("fw-designer", JSON.stringify({ base: "designs/wing1m.scad", name: "${NAME}", title: "server test",
+await js(`localStorage.setItem("fw-designer", JSON.stringify({ base: "designs/wing1000_fin_motor.scad", name: "${NAME}", title: "server test",
   overrides: { span: "1050" }, blocks: "" })); localStorage.setItem("fw-server", "${URL0}"); true`);
 await cdp("Page.reload");
 await until(`document.querySelector("#srvStatus")?.textContent.startsWith("connected")`, "connect");

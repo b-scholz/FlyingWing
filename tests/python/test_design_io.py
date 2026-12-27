@@ -93,5 +93,5 @@ def test_file_wrappers(tmp_path):
 
 @pytest.mark.slow
 def test_evaluate_reads_values_from_a_design(root):
-    v, echo = D.evaluate("designs/wing1m.scad", {"span": "span", "bw": "bw", "s": "S"})
+    v, echo = D.evaluate("designs/wing1000_fin_motor.scad", {"span": "span", "bw": "bw", "s": "S"})
     assert v["span"] == 1000 and v["s"] == pytest.approx(v["span"]/2 - v["bw"])

@@ -10,7 +10,7 @@
 import { ENGINE_SRC, STL_SRC, FILES, BUILD_INFO } from "virtual:bundle";
 import { Viewer, snapshot } from "./viewer.js";
 import { Pool } from "./pool.js";
-import { designParams, designChain, airfoilCatalog, parseAirfoils, airfoilsExpr, generateDesign, importDesign } from "./model.js";
+import { designParams, designChain, airfoilCatalog, parseAirfoils, airfoilsExpr, generateDesign, importDesign, currentNames } from "./model.js";
 import { DEFAULTS as OPT_DEFAULTS, snippet, interpret, feasible, optimize, stateOverrides } from "./optimizer.js";
 import { zip } from "./zip.js";
 import REPORT_SCAD from "../../tools/report_data.scad";
@@ -68,9 +68,9 @@ const SUMMARY_NAMES = SUMMARY.flatMap(([, rows]) => rows.map((r) => r[0])).filte
 // ---------------------------------------------------------------- state
 const designs = Object.keys(FILES).filter((p) => p.startsWith("designs/") && !p.startsWith("designs/_")).sort();
 const catalog = airfoilCatalog(FILES);
-const saved = JSON.parse(localStorage.getItem("fw-designer") || "null");
+const saved = JSON.parse(currentNames(FILES, localStorage.getItem("fw-designer") || "null"));
 const state = {
-  base: saved?.base && FILES[saved.base] ? saved.base : designs.includes("designs/wing1m_winglet.scad") ? "designs/wing1m_winglet.scad" : designs[0],
+  base: saved?.base && FILES[saved.base] ? saved.base : designs.includes("designs/wing1000_fin_winglet.scad") ? "designs/wing1000_fin_winglet.scad" : designs[0],
   name: saved?.name || "my_wing",
   title: saved?.title || "",
   overrides: saved?.overrides || {},

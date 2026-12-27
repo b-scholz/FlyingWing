@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
-//  Design "wing1_8_default": 1.86 m vase-mode Prandtl flying wing with lifting body
+//  Design "wing1860_fin_motor": 1.86 m vase-mode Prandtl flying wing with lifting body
 //  (also the parameter base: every other design includes it and overrides values)
 // =====================================================================
 //
 //  All parameters of one airplane; the geometry lives in ../lib. Open this
 //  file in OpenSCAD (Customizer) or render a part from the command line:
 //
-//      openscad -D 'part="flap"' -D 'side="right"' -o flap_right.stl designs/wing1_8_default.scad
+//      openscad -D 'part="flap"' -D 'side="right"' -o flap_right.stl designs/wing1860_fin_motor.scad
 //
 //  A variant is a new file next to this one that includes it and overrides
 //  single values (OpenSCAD uses the last assignment of a top-level variable,
 //  so derived library values follow the overrides):
 //
-//      include <wing1_8_default.scad>
+//      include <wing1860_fin_motor.scad>
 //      body_width = 180;
 //      washout    = 9.5;
 // =====================================================================

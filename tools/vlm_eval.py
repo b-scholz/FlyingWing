@@ -20,7 +20,7 @@ Robustness (--robust "ncrit=5,12;cg=3", tools/robustness.py's cases): the object
 those Ncrit and with the CG -/+ that % MAC (held, not re-balanced); --robust-mode mean (the mean of the nominal and every
 case) or worst (the smallest); every case must trim the design point within --trim-max-off without a stalled strip.
 
-  python3 tools/vlm_eval.py designs/wing1m_fs.scad --sm 10 --cls 0.25,design,0.6 --weights 1,2,1 [--tip] [--lat] [--avl] [--json]
+  python3 tools/vlm_eval.py designs/wing1000_fin_motor_bodyservo.scad --sm 10 --cls 0.25,design,0.6 --weights 1,2,1 [--tip] [--lat] [--avl] [--json]
 """
 import argparse, json, os, sys
 

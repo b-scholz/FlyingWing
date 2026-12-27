@@ -11,7 +11,7 @@ contributions; matplotlib draws them as PNG sheets:
   polar.png      L/D over CL, drag breakdown, speed polar (sink), elevon trim + stall margin
   mass.png       mass items and their position along X against NP and CG
   stability.png  contributions to Cl_beta / Cn_beta and the main derivatives
-usage: python tools/plot_analysis.py [designs/wing1_8_default.scad] [--out analysis]
+usage: python tools/plot_analysis.py [designs/wing1860_fin_motor.scad] [--out analysis]
 """
 import argparse, json, os, re, subprocess, tempfile
 from fwrun import run          # subprocess.run that reports failed commands
@@ -278,8 +278,8 @@ def stability(sc, out, name):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("design", nargs="?", default="designs/wing1_8_default.scad")
-    ap.add_argument("--out", default="output/wing1_8_default/report")
+    ap.add_argument("design", nargs="?", default="designs/wing1860_fin_motor.scad")
+    ap.add_argument("--out", default="output/wing1860_fin_motor/report")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     W, B, C, SP, P, IT, sc = export(a.design)

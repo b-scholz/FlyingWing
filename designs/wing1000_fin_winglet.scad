@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
-//  Design "wing1m_winglet": the 1 m glider (wing1m_glider) with winglets and a smaller fin
+//  Design "wing1000_fin_winglet": the 1 m glider (wing1000_fin) with winglets and a smaller fin
 // =====================================================================
-//  wing1m_glider with a winglet on each wing tip (lib/winglet.scad) and a smaller fin on the tail cone: the winglets
+//  wing1000_fin with a winglet on each wing tip (lib/winglet.scad) and a smaller fin on the tail cone: the winglets
 //  give the directional stability, but also roll with sideslip; the fin brings the Dutch roll damping to zeta 0.08.
 //  The wing no longer closes at the tip: it ends in a flush sleeve joint at the tip station, and the
 //  winglet continues it in two vase parts per side:
@@ -19,10 +19,10 @@
 //  For the rods to reach the tip, the tip had to grow: a less elliptic planform (ell_fill 0.85: 61 mm chord
 //  at the tip joint instead of a closing 19 mm cap), the 12.7 % MH80 (flying-wing section) at the tip and
 //  6 % more thickness there (tip_thickness_scale): the 4 mm main rod needs 7.6 mm of depth 12 mm into the stub.
-//  Size: the winglets are canted 30 deg outward and kept small. Even so they give ~2.4x the old fin's
+//  Size: the winglets are canted 10 deg outward and kept small. Even so they give ~2.4x the old fin's
 //  Cn_beta (the bend itself is side area); larger ones made the spiral mode clearly divergent.
 // =====================================================================
-include <wing1m_glider.scad>
+include <wing1000_fin.scad>
 include <../airfoils/mh80.scad>
 include <../airfoils/mh80_polar.scad>
 include <../airfoils/mh45.scad>
@@ -46,16 +46,16 @@ tip_thickness_scale = 1.06;   // MH80 13.5 % at the tip: the main rod's tube fit
 // at eta 0.17 (was 0.84: below the 0.85 limit). Thinner tip sections (HS 526, RS 005a ...) were faster but leave no room
 // for the rods; more chord, c/4 sweep or twist at single stations cost adverse yaw or the stall margin.
 airfoils = [
-  [0, airfoil_WING1M_WINGLET_0_slice(), airfoil_WING1M_WINGLET_0_polar(), airfoil_WING1M_WINGLET_0_polar()[1]],
-  [0.5, airfoil_WING1M_WINGLET_1_slice(), airfoil_WING1M_WINGLET_1_polar(), airfoil_WING1M_WINGLET_1_polar()[1]],
-  [1, airfoil_WING1M_WINGLET_2_slice(), airfoil_WING1M_WINGLET_2_polar(), airfoil_WING1M_WINGLET_2_polar()[1]]];
+  [0, airfoil_WING1000_FIN_WINGLET_0_slice(), airfoil_WING1000_FIN_WINGLET_0_polar(), airfoil_WING1000_FIN_WINGLET_0_polar()[1]],
+  [0.5, airfoil_WING1000_FIN_WINGLET_1_slice(), airfoil_WING1000_FIN_WINGLET_1_polar(), airfoil_WING1000_FIN_WINGLET_1_polar()[1]],
+  [1, airfoil_WING1000_FIN_WINGLET_2_slice(), airfoil_WING1000_FIN_WINGLET_2_polar(), airfoil_WING1000_FIN_WINGLET_2_polar()[1]]];
 prandtl_twist_k = [1.0, -0.2, 0.2000];
 
 /* [Elevon] */
 hinge_axis_s  = 455;    // the axis' outboard point at the tip joint (the elevon ends there, 1 mm short of winglet_root)
 
 /* [Spars] */
-main_spar_d   = 4;      // 4 mm solid carbon rod (instead of wing1m's 4 x 3 tube): stiffer and stronger where it carries
+main_spar_d   = 4;      // 4 mm solid carbon rod (instead of wing1000_fin_motor's 4 x 3 tube): stiffer and stronger where it carries
 main_spar_gpm = 20;     // the winglet, same 4.3 mm bore (the printed parts do not change)
 rear_spar_d   = 2;      // 2 mm solid carbon rod
 rear_spar_gpm = 5;
@@ -79,13 +79,13 @@ winglet_ribgrid = 20;
 tail_ballast  = [9, -122];
 np_shift      = 11.2;   // VLM neutral point X 68.7 (winglets as lifting surfaces), lifting line 57.5
 hinge_stations = [0.2686, 0.388, 0.7057, 0.8047];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
-target_sm     = 10;     // as wing1m_fs; at 12 deg sweep the battery at the front of its bay reaches only ~6.5 %: the nose lead (tail_ballast) does the rest
+target_sm     = 10;     // as wing1000_fin_motor_bodyservo; at 12 deg sweep the battery at the front of its bay reaches only ~6.5 %: the nose lead (tail_ballast) does the rest
 
 // ==== generated: designed airfoils ====
 // tools/optimize_vlm.py --apply (2026-12-27): tools/airfoil_gen.py, NeuralFoil polars
-// WING1M_WINGLET_0: designed airfoil (tools/airfoil_gen.py), MH45 reshaped: t 8.34 %, camber +0 % at 0.35, reflex -0.3 % -> reflex 0.07 %. Rows: [x%, upper y%, lower y%]
+// WING1000_FIN_WINGLET_0: designed airfoil (tools/airfoil_gen.py), MH45 reshaped: t 8.34 %, camber +0 % at 0.35, reflex -0.3 % -> reflex 0.07 %. Rows: [x%, upper y%, lower y%]
 // params {"base": "MH45", "t": 8.34, "m": 0.0, "p": 0.35, "r": -0.3}
-function airfoil_WING1M_WINGLET_0_slice () = [
+function airfoil_WING1000_FIN_WINGLET_0_slice () = [
      [ 0.000000, -0.039600, -0.039600 ]
     ,[ 0.038548, 0.210272, -0.144428 ]
     ,[ 0.154133, 0.465866, -0.270615 ]
@@ -168,10 +168,10 @@ function airfoil_WING1M_WINGLET_0_slice () = [
     ,[ 99.961452, 0.000620, -0.001555 ]
     ,[ 100.000000, 0.000000, 0.000000 ]
 ];
-// WING1M_WINGLET_0 polar table, NeuralFoil xlarge (XFOIL surrogate), n_crit 9; generated by
+// WING1000_FIN_WINGLET_0 polar table, NeuralFoil xlarge (XFOIL surrogate), n_crit 9; generated by
 // tools/airfoil_gen.py (MH45 reshaped: t 8.34 %, camber +0 % at 0.35, reflex -0.3 % -> reflex 0.07 %). Mean analysis confidence per Re: [0.95934, 0.89877, 0.84199, 0.8134, 0.80453, 0.80368, 0.80806, 0.81651]
 // [t/c %, cm_ac, alpha0 deg, Re list, cl list, cd[Re][cl], cl_max per Re]
-function airfoil_WING1M_WINGLET_0_polar () = [8.340, -0.02410, -1.604,
+function airfoil_WING1000_FIN_WINGLET_0_polar () = [8.340, -0.02410, -1.604,
   [30000, 50000, 75000, 1e+05, 1.5e+05, 2e+05, 3e+05, 5e+05],
   [-0.2, -0.15, -0.1, -0.05, -0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2],
   [
@@ -185,9 +185,9 @@ function airfoil_WING1M_WINGLET_0_polar () = [8.340, -0.02410, -1.604,
    [0.010975, 0.00999, 0.0090483, 0.0070407, 0.0060282, 0.0057073, 0.0057013, 0.0057751, 0.0058635, 0.0059591, 0.006067, 0.0061908, 0.0063355, 0.0065155, 0.0067507, 0.0070644, 0.0074965, 0.008095, 0.0087963, 0.0094824, 0.010154, 0.010939, 0.012174, 0.013588, 0.015023, 0.016665, 0.018541, 0.020716, 0.023485]
   ],
   [0.92171, 1.0442, 1.0814, 1.1025, 1.1347, 1.1626, 1.2063, 1.2796]];
-// WING1M_WINGLET_1: designed airfoil (tools/airfoil_gen.py), MH62 reshaped: t 7.29 %, camber +0.8 % at 0.4, reflex +0.1 % -> reflex 0.31 %. Rows: [x%, upper y%, lower y%]
+// WING1000_FIN_WINGLET_1: designed airfoil (tools/airfoil_gen.py), MH62 reshaped: t 7.29 %, camber +0.8 % at 0.4, reflex +0.1 % -> reflex 0.31 %. Rows: [x%, upper y%, lower y%]
 // params {"base": "MH62", "t": 7.29, "m": 0.8, "p": 0.4, "r": 0.1}
-function airfoil_WING1M_WINGLET_1_slice () = [
+function airfoil_WING1000_FIN_WINGLET_1_slice () = [
      [ 0.000000, 0.014000, 0.014000 ]
     ,[ 0.038548, 0.156581, -0.107591 ]
     ,[ 0.154133, 0.383121, -0.206662 ]
@@ -270,10 +270,10 @@ function airfoil_WING1M_WINGLET_1_slice () = [
     ,[ 99.961452, -0.000532, -0.002544 ]
     ,[ 100.000000, 0.000000, 0.000000 ]
 ];
-// WING1M_WINGLET_1 polar table, NeuralFoil xlarge (XFOIL surrogate), n_crit 9; generated by
+// WING1000_FIN_WINGLET_1 polar table, NeuralFoil xlarge (XFOIL surrogate), n_crit 9; generated by
 // tools/airfoil_gen.py (MH62 reshaped: t 7.29 %, camber +0.8 % at 0.4, reflex +0.1 % -> reflex 0.31 %). Mean analysis confidence per Re: [0.92313, 0.86756, 0.80089, 0.76942, 0.74215, 0.73225, 0.70986, 0.69757]
 // [t/c %, cm_ac, alpha0 deg, Re list, cl list, cd[Re][cl], cl_max per Re]
-function airfoil_WING1M_WINGLET_1_polar () = [7.290, -0.03891, -2.219,
+function airfoil_WING1000_FIN_WINGLET_1_polar () = [7.290, -0.03891, -2.219,
   [30000, 50000, 75000, 1e+05, 1.5e+05, 2e+05, 3e+05, 5e+05],
   [-0.2, -0.15, -0.1, -0.05, -0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2],
   [
@@ -287,9 +287,9 @@ function airfoil_WING1M_WINGLET_1_polar () = [7.290, -0.03891, -2.219,
    [0.017016, 0.013582, 0.011407, 0.010086, 0.0090932, 0.0068446, 0.005827, 0.005689, 0.0057161, 0.0057327, 0.0057704, 0.005845, 0.0059536, 0.0060959, 0.0062714, 0.0064817, 0.0067419, 0.0071026, 0.007666, 0.0084736, 0.0093926, 0.010994, 0.01326, 0.015284, 0.017881, 0.021489, 0.026758, 0.044336, 0.075793]
   ],
   [1.002, 1.057, 1.0717, 1.0782, 1.0855, 1.0923, 1.1095, 1.1427]];
-// WING1M_WINGLET_2: designed airfoil (tools/airfoil_gen.py), MH80 reshaped: t 12.7 %, camber -0.1 % at 0.25, reflex -0.1 % -> reflex 0.42 %. Rows: [x%, upper y%, lower y%]
+// WING1000_FIN_WINGLET_2: designed airfoil (tools/airfoil_gen.py), MH80 reshaped: t 12.7 %, camber -0.1 % at 0.25, reflex -0.1 % -> reflex 0.42 %. Rows: [x%, upper y%, lower y%]
 // params {"base": "MH80", "t": 12.7, "m": -0.1, "p": 0.25, "r": -0.1}
-function airfoil_WING1M_WINGLET_2_slice () = [
+function airfoil_WING1000_FIN_WINGLET_2_slice () = [
      [ 0.000000, 0.034900, 0.034900 ]
     ,[ 0.038548, 0.354988, -0.329000 ]
     ,[ 0.154133, 0.754541, -0.561625 ]
@@ -372,10 +372,10 @@ function airfoil_WING1M_WINGLET_2_slice () = [
     ,[ 99.961452, 0.000604, -0.001096 ]
     ,[ 100.000000, 0.000000, 0.000000 ]
 ];
-// WING1M_WINGLET_2 polar table, NeuralFoil xlarge (XFOIL surrogate), n_crit 9; generated by
+// WING1000_FIN_WINGLET_2 polar table, NeuralFoil xlarge (XFOIL surrogate), n_crit 9; generated by
 // tools/airfoil_gen.py (MH80 reshaped: t 12.7 %, camber -0.1 % at 0.25, reflex -0.1 % -> reflex 0.42 %). Mean analysis confidence per Re: [0.92531, 0.91629, 0.93577, 0.90135, 0.90413, 0.9126, 0.93539, 0.95358]
 // [t/c %, cm_ac, alpha0 deg, Re list, cl list, cd[Re][cl], cl_max per Re]
-function airfoil_WING1M_WINGLET_2_polar () = [12.700, -0.00444, -1.355,
+function airfoil_WING1000_FIN_WINGLET_2_polar () = [12.700, -0.00444, -1.355,
   [30000, 50000, 75000, 1e+05, 1.5e+05, 2e+05, 3e+05, 5e+05],
   [-0.2, -0.15, -0.1, -0.05, -0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2],
   [

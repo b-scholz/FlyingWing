@@ -4,18 +4,18 @@ nc 12, ns 48; each design at its cl_design, CG target.
 
 | design | Cl_beta py / AVL | Cn_beta wing py / AVL | Dutch roll zeta py / AVL | zeta AeroSandbox |
 |---|---|---|---|---|
-| sar2_2m | -0.1095 / -0.1095 | 0.0128 / 0.0128 | 0.0812 / 0.0810 | 0.0984 |
-| wing1_8_default | -0.0368 / -0.0367 | 0.0068 / 0.0068 | 0.0607 / 0.0606 | 0.0876 |
-| wing1_8_optimized | -0.0514 / -0.0512 | 0.0075 / 0.0075 | 0.1395 / 0.1393 | 0.1750 |
-| wing1m | -0.0538 / -0.0536 | 0.0084 / 0.0085 | 0.0884 / 0.0882 | 0.1162 |
-| wing1m_fpv | -0.1110 / -0.1108 | 0.0106 / 0.0106 | 0.0804 / 0.0803 | 0.0935 |
-| wing1m_fs | -0.0488 / -0.0488 | 0.0065 / 0.0066 | 0.0847 / 0.0846 | 0.1129 |
-| wing1m_glider | -0.0486 / -0.0486 | 0.0067 / 0.0067 | 0.0872 / 0.0871 | 0.1179 |
-| wing1m_winglet | -0.1107 / -0.1103 | 0.0167 / 0.0168 | 0.0799 / 0.0798 | 0.0934 |
-| wing1m_winglet3 | -0.1139 / -0.1136 | 0.0146 / 0.0147 | 0.0817 / 0.0816 | 0.0942 |
-| wing2_5m | -0.1301 / -0.1302 | 0.0109 / 0.0109 | 0.0810 / 0.0809 | 0.0827 |
+| wing2200_winglet_motor_sar | -0.1095 / -0.1095 | 0.0128 / 0.0128 | 0.0812 / 0.0810 | 0.0984 |
+| wing1860_fin_motor | -0.0368 / -0.0367 | 0.0068 / 0.0068 | 0.0607 / 0.0606 | 0.0876 |
+| wing1860_fin_motor_opt | -0.0514 / -0.0512 | 0.0075 / 0.0075 | 0.1395 / 0.1393 | 0.1750 |
+| wing1000_fin_motor | -0.0538 / -0.0536 | 0.0084 / 0.0085 | 0.0884 / 0.0882 | 0.1162 |
+| wing1000_fin_winglet_motor_fpv | -0.1110 / -0.1108 | 0.0106 / 0.0106 | 0.0804 / 0.0803 | 0.0935 |
+| wing1000_fin_motor_bodyservo | -0.0488 / -0.0488 | 0.0065 / 0.0066 | 0.0847 / 0.0846 | 0.1129 |
+| wing1000_fin | -0.0486 / -0.0486 | 0.0067 / 0.0067 | 0.0872 / 0.0871 | 0.1179 |
+| wing1000_fin_winglet | -0.1107 / -0.1103 | 0.0167 / 0.0168 | 0.0799 / 0.0798 | 0.0934 |
+| wing1000_fin_winglet_rod3 | -0.1139 / -0.1136 | 0.0146 / 0.0147 | 0.0817 / 0.0816 | 0.0942 |
+| wing2500_winglet_motor_flaperon | -0.1301 / -0.1302 | 0.0109 / 0.0109 | 0.0810 / 0.0809 | 0.0827 |
 
-### sar2_2m (CL 0.440)
+### wing2200_winglet_motor_sar (CL 0.440)
 
 | | our lattice (AVL model) | our lattice (surface legs, cambered mesh) | AeroSandbox VLM | AVL |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@ nc 12, ns 48; each design at its cl_design, CG target.
 | spiral_s | -0.0352 | -0.0572 | -0.0558 | -0.0350 |
 | roll_tau | 0.0441 | 0.0444 | 0.0439 | 0.0441 |
 
-### wing1_8_default (CL 0.440)
+### wing1860_fin_motor (CL 0.440)
 
 | | our lattice (AVL model) | our lattice (surface legs, cambered mesh) | AeroSandbox VLM | AVL |
 |---|---|---|---|---|
@@ -53,7 +53,7 @@ nc 12, ns 48; each design at its cl_design, CG target.
 | spiral_s | -0.0071 | -0.0206 | -0.0001 | -0.0069 |
 | roll_tau | 0.0628 | 0.0631 | 0.0617 | 0.0628 |
 
-### wing1_8_optimized (CL 0.440)
+### wing1860_fin_motor_opt (CL 0.440)
 
 | | our lattice (AVL model) | our lattice (surface legs, cambered mesh) | AeroSandbox VLM | AVL |
 |---|---|---|---|---|
@@ -72,7 +72,7 @@ nc 12, ns 48; each design at its cl_design, CG target.
 | spiral_s | -0.0212 | -0.0285 | -0.0167 | -0.0216 |
 | roll_tau | 0.0617 | 0.0620 | 0.0609 | 0.0616 |
 
-### wing1m (CL 0.440)
+### wing1000_fin_motor (CL 0.440)
 
 | | our lattice (AVL model) | our lattice (surface legs, cambered mesh) | AeroSandbox VLM | AVL |
 |---|---|---|---|---|
@@ -91,7 +91,7 @@ nc 12, ns 48; each design at its cl_design, CG target.
 | spiral_s | -0.0773 | -0.0839 | -0.0708 | -0.0771 |
 | roll_tau | 0.0620 | 0.0626 | 0.0611 | 0.0620 |
 
-### wing1m_fpv (CL 0.440)
+### wing1000_fin_winglet_motor_fpv (CL 0.440)
 
 | | our lattice (AVL model) | our lattice (surface legs, cambered mesh) | AeroSandbox VLM | AVL |
 |---|---|---|---|---|
@@ -110,7 +110,7 @@ nc 12, ns 48; each design at its cl_design, CG target.
 | spiral_s | -0.0389 | -0.0462 | -0.0388 | -0.0394 |
 | roll_tau | 0.0475 | 0.0482 | 0.0475 | 0.0475 |
 
-### wing1m_fs (CL 0.440)
+### wing1000_fin_motor_bodyservo (CL 0.440)
 
 | | our lattice (AVL model) | our lattice (surface legs, cambered mesh) | AeroSandbox VLM | AVL |
 |---|---|---|---|---|
@@ -129,7 +129,7 @@ nc 12, ns 48; each design at its cl_design, CG target.
 | spiral_s | -0.0070 | -0.0218 | -0.0012 | -0.0067 |
 | roll_tau | 0.0523 | 0.0524 | 0.0515 | 0.0523 |
 
-### wing1m_glider (CL 0.440)
+### wing1000_fin (CL 0.440)
 
 | | our lattice (AVL model) | our lattice (surface legs, cambered mesh) | AeroSandbox VLM | AVL |
 |---|---|---|---|---|
@@ -148,7 +148,7 @@ nc 12, ns 48; each design at its cl_design, CG target.
 | spiral_s | -0.0097 | -0.0251 | -0.0035 | -0.0093 |
 | roll_tau | 0.0554 | 0.0556 | 0.0546 | 0.0554 |
 
-### wing1m_winglet (CL 0.440)
+### wing1000_fin_winglet (CL 0.440)
 
 | | our lattice (AVL model) | our lattice (surface legs, cambered mesh) | AeroSandbox VLM | AVL |
 |---|---|---|---|---|
@@ -167,7 +167,7 @@ nc 12, ns 48; each design at its cl_design, CG target.
 | spiral_s | -0.0423 | -0.0535 | -0.0424 | -0.0425 |
 | roll_tau | 0.0582 | 0.0591 | 0.0582 | 0.0582 |
 
-### wing1m_winglet3 (CL 0.440)
+### wing1000_fin_winglet_rod3 (CL 0.440)
 
 | | our lattice (AVL model) | our lattice (surface legs, cambered mesh) | AeroSandbox VLM | AVL |
 |---|---|---|---|---|
@@ -186,7 +186,7 @@ nc 12, ns 48; each design at its cl_design, CG target.
 | spiral_s | -0.0568 | -0.0689 | -0.0583 | -0.0570 |
 | roll_tau | 0.0581 | 0.0586 | 0.0580 | 0.0581 |
 
-### wing2_5m (CL 0.440)
+### wing2500_winglet_motor_flaperon (CL 0.440)
 
 | | our lattice (AVL model) | our lattice (surface legs, cambered mesh) | AeroSandbox VLM | AVL |
 |---|---|---|---|---|

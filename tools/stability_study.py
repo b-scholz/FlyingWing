@@ -36,7 +36,7 @@ def run(design, over):
 
 
 def main():
-    args = sys.argv[1:]; design = "designs/wing1_8_default.scad"; grid = False
+    args = sys.argv[1:]; design = "designs/wing1860_fin_motor.scad"; grid = False
     if "--design" in args:
         i = args.index("--design"); design = args[i + 1]; del args[i:i + 2]
     if "--grid" in args:

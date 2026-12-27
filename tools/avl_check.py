@@ -22,7 +22,7 @@ Criteria (indicative for models; MIL-F-8785C class I levels 1 / 2 -> OK / WARN, 
 AVL: $AVL, else .tools/avl (tools/build_avl.sh builds it), else `avl` on the PATH; without AVL the VLM column and the
 tip stall are still reported.
 
-  python3 tools/avl_check.py designs/wing1m_fs.scad --out output/wing1m_fs/report      # -> avl.md
+  python3 tools/avl_check.py designs/wing1000_fin_motor_bodyservo.scad --out output/wing1000_fin_motor_bodyservo/report      # -> avl.md
 """
 import argparse
 import os

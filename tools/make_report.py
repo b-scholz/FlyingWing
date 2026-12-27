@@ -14,7 +14,7 @@ balance, performance, spanwise loading, stability, dynamic modes, parts and chec
 section with a short aerodynamic explanation of its data (computed from the numbers, e.g. drag split,
 nose weight for the target margin, mode verdicts). Also performance.csv and performance.png.
 
-usage: python tools/make_report.py designs/wing1_8_default.scad --out reports/wing1_8_default [--stl stl]
+usage: python tools/make_report.py designs/wing1860_fin_motor.scad --out reports/wing1860_fin_motor [--stl stl]
 """
 import argparse, datetime, json, os, re, subprocess
 from fwrun import run          # subprocess.run that reports failed commands
@@ -215,7 +215,7 @@ for _k in range(1, 9):                 # mid_count > 1: one item per mid section
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("design"); ap.add_argument("--out", required=True); ap.add_argument("--stl", default="output/wing1_8_default/stl")
+    ap.add_argument("design"); ap.add_argument("--out", required=True); ap.add_argument("--stl", default="output/wing1860_fin_motor/stl")
     a = ap.parse_args()
     out = a.out
     D = json.load(open(os.path.join(out, "data.json")))

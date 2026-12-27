@@ -34,7 +34,7 @@ Constraints (all from the VLM unless noted):
     design, docs/lateral-vlm-validation.md), AVL itself (--dr-model avl) or the AeroSandbox VLM (--dr-model vlm: about
     half the sideslip derivatives, too damped); --dr-zeta 0 --dr-zwn 0: only damped. A start that misses them is held to
     no worse than itself; --dr-walk walks it towards them instead (the violation ranking, giving up L/D for damping).
-    The lever is the fin (wing1m_fs, AVL / lattice: fin x1 / 1.5 / 2 / 2.5 / 3 -> zeta 0.052 / 0.061 / 0.072 / 0.085 / 0.100 for
+    The lever is the fin (wing1000_fin_motor_bodyservo, AVL / lattice: fin x1 / 1.5 / 2 / 2.5 / 3 -> zeta 0.052 / 0.061 / 0.072 / 0.085 / 0.100 for
     -0 / 0.8 / 1.6 / 2.4 / 3.3 % L/D); sweep (8 .. 22 deg) and the load hardly move it
   * spiral not divergent faster than the start design (glide)
   * robustness (--robust "ncrit=5,12;cg=3"): each case trims the design point; the objective is then the mean of the
@@ -52,7 +52,7 @@ Search: coordinate descent like tools/optimize_wing.py, the candidates of one va
 Each candidate is a temporary design designs/_opt_<hash>.scad (the Makefile ignores designs/_*), removed
 afterwards.
 
-usage: tools/optimize_vlm.py --design designs/wing1m_fs.scad --stations 0,0.5,1 [--sm 10] [--jobs 10]
+usage: tools/optimize_vlm.py --design designs/wing1000_fin_motor_bodyservo.scad --stations 0,0.5,1 [--sm 10] [--jobs 10]
        [--rounds 3] [--airfoils MH60,...] [--hinge-min 1] [--start start.json] [--yaw-tol 0.05]
        [--chord-stations ...] [--sweep-stations ...] [--twist-stations ...] [--chord-k ...] [--sweep-dx ...] [--twist-dt ...]
 Planform stations as in tools/optimize_wing.py (a --start from it carries them over); their checks (planform slope,

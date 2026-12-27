@@ -35,7 +35,7 @@ roll (adverse yaw, aileron differential) and, for gliders, the circling polar.
 
 Writes output/<design>/report/flight.md (+ flight_*.png, flight.json).
 
-usage: .venv/bin/python tools/flight_checks.py designs/wing1m_glider.scad [--vd 25 --nlim 5 --sm-min 4]
+usage: .venv/bin/python tools/flight_checks.py designs/wing1000_fin.scad [--vd 25 --nlim 5 --sm-min 4]
 """
 import argparse, json, math, os, sys
 import numpy as np
@@ -663,7 +663,7 @@ def write(a, D, m, env, T, SV, CG, ST, RY, CI, glider, TU=None, GU=None):
               "factor swings negative almost as far as it went positive (both signs count). Short gusts excite the wing's first bending mode; "
               "the flexible wing then swings beyond the rigid aircraft's response.",
               "* The lift lag (Wagner) takes away some of the aerodynamic damping a quasi-steady model would give; the structural damping "
-              "adds a little: together they change the peaks by a few % (on wing1_8_default at 25 m/s: root bending 12.2 → 12.1 g). "
+              "adds a little: together they change the peaks by a few % (on wing1860_fin_motor at 25 m/s: root bending 12.2 → 12.1 g). "
               "Still not modelled: compressibility (negligible here), 3D unsteady wake effects beyond the VLM's lift slopes, gust "
               "alleviation by the flight controller.", ""]
     L += ["## Method and assumptions", "",

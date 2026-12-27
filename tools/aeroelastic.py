@@ -33,7 +33,7 @@ Assumptions (ASSUMED, change with the options): servo holding stiffness from its
 and its compliance at that torque (--servo-deg); 1:1 horn; strip theory (no 3D unsteady wake, no compressibility);
 TPU and LW-PLA as tools/fem_wing.py MAT. The flutter margin required: 1.2 x V_D (--margin).
 
-usage: .venv/bin/python tools/aeroelastic.py designs/wing1m_winglet3.scad [--out output/<name>/report]
+usage: .venv/bin/python tools/aeroelastic.py designs/wing1000_fin_winglet_rod3.scad [--out output/<name>/report]
        [--vd 25 --nlim 5 --servo-torque 0.2 --servo-deg 3 --margin 1.2] [--apply] [--quick]
 """
 import argparse, json, math, os, re, shutil, subprocess, sys, types

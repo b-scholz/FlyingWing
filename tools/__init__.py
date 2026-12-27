@@ -6,7 +6,7 @@ Each module is also a script (python tools/<name>.py ...; the Makefile runs them
 their plain names (import fem_wing, from fwrun import run). Importing the package puts this directory on sys.path
 so the same modules load as tools.<name> too:
 
-    import tools.fem_wing as F            # or: python -m tools.fem_wing designs/wing1m.scad
+    import tools.fem_wing as F            # or: python -m tools.fem_wing designs/wing1000_fin_motor.scad
 """
 import os as _os
 import sys as _sys

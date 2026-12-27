@@ -1,6 +1,6 @@
 # FlyingWing: STL export, analysis, checks and a report folder per design.
 #
-#   make                 STLs + report + checks of DESIGN (default: designs/wing1_8_default.scad)
+#   make                 STLs + report + checks of DESIGN (default: designs/wing1860_fin_motor.scad)
 #   make reports         the report folder of EVERY design in designs/ (output/<name>/report/README.md, html, pdf)
 #   make report          the report folder of DESIGN: output/<name>/report/README.md (configuration, weights,
 #                        performance, stability, parts and print checks, bill of materials, renders, diagrams,
@@ -52,7 +52,7 @@
 #   make -j8 ...         parts and renders build in parallel
 #   make unit            unit tests (pytest): Python modules and the OpenSCAD library (tests/, ~30 s);
 #                        make unit-openscad: the OpenSCAD ones on desktop OpenSCAD too
-#   make integration     whole tools on wing1m in-process (fem, aeroelastic, flight, report chain; ~10 min)
+#   make integration     whole tools on wing1000_fin_motor in-process (fem, aeroelastic, flight, report chain; ~10 min)
 #   make coverage        unit + integration tests under coverage -> output/coverage/index.html
 #   make lint            library layering: no lib/*.scad file uses a name defined in a later one (tools/check_deps.py);
 #                        every OpenSCAD / Python file has its license header (tools/license_headers.py adds missing ones)
@@ -74,14 +74,14 @@
 #   make engines         every design's report: the JS engine against a fresh desktop OpenSCAD run
 #   make lock            re-resolve requirements.txt and write requirements.lock (what make venv installs)
 #
-#   make DESIGN=designs/wing1_8_optimized.scad    -> output/wing1_8_optimized/stl/, output/wing1_8_optimized/report/
+#   make DESIGN=designs/wing1860_fin_motor_opt.scad    -> output/wing1860_fin_motor_opt/stl/, output/wing1860_fin_motor_opt/report/
 #
 # Layout: output/<design>/stl/ (parts + report.txt), output/<design>/report/ (documents, diagrams, data)
 #   make PY=/path/to/python ...           use an existing Python with the packages of requirements.txt
 #
 # Only what changed is rebuilt (the design files, lib/*.scad, airfoils/*.scad, the tools).
 
-DESIGN   ?= designs/wing1_8_default.scad
+DESIGN   ?= designs/wing1860_fin_motor.scad
 NAME     := $(basename $(notdir $(DESIGN)))
 OUTPUT   ?= output/$(NAME)
 STL_DIR  ?= $(OUTPUT)/stl
@@ -89,27 +89,27 @@ OUT      ?= $(OUTPUT)/report
 OPENSCAD ?= openscad
 VENV     ?= .venv
 PY       ?= $(VENV)/bin/python
-LAYER    ?= $(or $(shell sed -n 's/^layer_height[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1),0.2)
+LAYER    ?= $(or $(shell sed -n 's/^layer_height[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1),0.2)
 DESIGNS  := $(filter-out designs/_%,$(wildcard designs/*.scad))
 
 # a design depends on its own file, the base design it includes, the library and the airfoils
-SRC := $(sort $(DESIGN) designs/wing1_8_default.scad) $(wildcard lib/*.scad) $(wildcard airfoils/*.scad)
+SRC := $(sort $(DESIGN) designs/wing1860_fin_motor.scad) $(wildcard lib/*.scad) $(wildcard airfoils/*.scad)
 
 # wing_sections of the design (4: root mid flap tip + elevon elevon_tip; 2: root outer + elevon); the design
 # overrides the base design, which sets the default
-SECTIONS := $(shell sed -n 's/^wing_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+SECTIONS := $(shell sed -n 's/^wing_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # elevon_root (elevon from the root face: two elevon parts also with 2 sections) and servo_place
 # (fuselage: a servo_tray per side - pushrod: servo_mount - instead of the wing's servo box, cover and horn), read the same way
-ELROOT := $(shell sed -n 's/^elevon_root[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
-SPLACE := $(shell sed -n 's/^servo_place[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+ELROOT := $(shell sed -n 's/^elevon_root[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
+SPLACE := $(shell sed -n 's/^servo_place[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # mid_count (4 sections: mid mid2 mid3 ...) and flaperon (one flaperon part per root / mid section)
-MIDC     := $(or $(shell sed -n 's/^mid_count[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1),1)
-FSDRIVE  := $(shell sed -n 's/^fservo_drive[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
-FLAPERON := $(shell sed -n 's/^flaperon[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+MIDC     := $(or $(shell sed -n 's/^mid_count[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1),1)
+FSDRIVE  := $(shell sed -n 's/^fservo_drive[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
+FLAPERON := $(shell sed -n 's/^flaperon[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # (2 .. n: empty for n < 2; BSD seq would count down)
 upto = $(shell i=2; while [ $$i -le $(1) ]; do echo $$i; i=$$((i + 1)); done)
 MIDS     := mid $(addprefix mid,$(call upto,$(MIDC)))
-FPSEC    := $(or $(shell sed -n 's/^flaperon_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1),0)
+FPSEC    := $(or $(shell sed -n 's/^flaperon_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1),0)
 FPN      := $(if $(filter 0,$(FPSEC)),$(shell echo $$(($(MIDC) + 1))),$(FPSEC))
 FLAPERONS := $(if $(filter true,$(FLAPERON)),flaperon $(addprefix flaperon,$(call upto,$(FPN))))
 ifeq ($(SECTIONS),2)
@@ -124,15 +124,15 @@ else
 SERVO_PARTS := servo_box servo_cover servo_horn
 endif
 # winglet = true: winglet_root and winglet per side
-WINGLET := $(shell sed -n 's/^winglet[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+WINGLET := $(shell sed -n 's/^winglet[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # root_flange > 0 (with root_cap): fused plates behind the root face, the spar tunnels and their joiner_collar parts
-RFLANGE := $(shell sed -n 's/^root_flange[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
-CAMMOUNT := $(shell sed -n 's/^cam_mount[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+RFLANGE := $(shell sed -n 's/^root_flange[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
+CAMMOUNT := $(shell sed -n 's/^cam_mount[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 SIDED  := $(WING_PARTS) $(SERVO_PARTS) $(if $(filter true,$(WINGLET)),winglet_root winglet) $(if $(filter true,$(CAMMOUNT)),cam_mount) joiner $(if $(filter-out 0 0.0,$(RFLANGE)),joiner_collar)
 # motor = false (glider): no motor mount; fin = false: no fin
-DROPBAY := $(shell sed -n 's/^drop_bay[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
-MOTOR  := $(shell sed -n 's/^motor[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
-FIN    := $(shell sed -n 's/^fin[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1_8_default.scad | head -n 1)
+DROPBAY := $(shell sed -n 's/^drop_bay[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
+MOTOR  := $(shell sed -n 's/^motor[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
+FIN    := $(shell sed -n 's/^fin[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 SINGLE := hinges body_nose body_tail body_end hatch_nose hatch_tail $(if $(filter true,$(DROPBAY)),drop_door) $(if $(filter false,$(MOTOR)),,motor_mount) \
           $(if $(filter false,$(FIN)),,fin) joiner_base
 SIDED_STL  := $(foreach p,$(SIDED),$(STL_DIR)/$(p)_left.stl $(STL_DIR)/$(p)_right.stl)
@@ -394,7 +394,7 @@ unit: | $(PY)
 	$(PY) -m pytest
 unit-openscad: | $(PY)
 	$(PY) -m pytest -m openscad tests/test_scad.py
-# whole tools on designs/wing1m.scad (fem, aeroelastic, flight, service, holes, spars, the report chain; ~10 min)
+# whole tools on designs/wing1000_fin_motor.scad (fem, aeroelastic, flight, service, holes, spars, the report chain; ~10 min)
 integration: | $(PY)
 	$(PY) -m pytest -m integration tests/python
 # line coverage of tools/ by the unit and integration tests (.coveragerc) -> output/coverage/index.html

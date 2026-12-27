@@ -139,11 +139,11 @@ Sources for the aerodynamic design:
 |---|---|---|
 | **Browser** | nothing | design, 3D view, key figures and checks, lifting-line optimiser, design report, STL files |
 | **Local server** | OpenSCAD, Python, Node.js | all of that, plus the full structural and aerodynamic report and both optimisers, started from the same page |
-| **Command line** | OpenSCAD, Python | everything, scriptable with `make` |
+| **Command line** | OpenSCAD, Python; Node.js for the optimisers' speed | everything, scriptable with `make` |
 
 ### Browser
 
-Open **[b-scholz.github.io/FlyingWing](https://b-scholz.github.io/FlyingWing/)**. The whole OpenSCAD model runs in the page: OpenSCAD itself, compiled to WebAssembly, renders the STL files. Nothing is uploaded, and your work is kept in the browser's storage.
+Open **[b-scholz.github.io/FlyingWing](https://b-scholz.github.io/FlyingWing/)**. The whole OpenSCAD model runs in the page: OpenSCAD itself, compiled to WebAssembly, renders the STL files. Nothing is uploaded, and your work is kept in the browser's storage. The **Report** tab shows the design report as `make report` writes it, with its tables, charts and pictures, to download as HTML or PDF; the sections that need the vortex lattice and the FEM come from the local server.
 
 The page is a single HTML file, so it also works offline. `make web` builds it as `web/dist/flyingwing.html`. Details: [web/README.md](web/README.md).
 
@@ -180,8 +180,8 @@ The AVL and XFOIL cross-checks are optional: `bash tools/build_avl.sh` and `bash
 ### Command line
 
 ```sh
-make -j8 DESIGN=designs/wing1m_fpv.scad all       # STL files, report and checks of one design
-make optimize-vlm DESIGN=designs/wing1m_fpv.scad  # add OPT_ARGS=--apply to write the result into the design
+make -j8 DESIGN=designs/wing1000_fin_winglet_motor_fpv.scad all       # STL files, report and checks of one design
+make optimize-vlm DESIGN=designs/wing1000_fin_winglet_motor_fpv.scad  # add OPT_ARGS=--apply to write the result into the design
 make help                                         # all targets
 ```
 
@@ -213,20 +213,26 @@ flowchart LR
 
 ## Ready-made designs
 
-Start from one of these or make [your own variant](#making-a-variant). Mass is ready to fly; glide ratio is the lifting-line estimate of the design report.
+Start from one of these or make [your own variant](#making-a-variant). The name says what it is: `wing<span in mm>_<features>`, with the features in this order:
+
+* `fin` a centre fin, `winglet` winglets
+* `motor` a pusher motor (without it: a glider)
+* what is special about the design: `fpv` camera, `sar` payload drop for search and rescue, `flaperon` flaperons besides the elevons, `bodyservo` servos in the fuselage, `rod3` 3 mm rods for both spars, `opt` optimised wing
+
+Mass is ready to fly; glide ratio is the lifting-line estimate of the design report, trimmed as built.
 
 | design | span | mass | glide ratio | description |
 |---|---|---|---|---|
-| [`wing1m`](designs/wing1m.scad) | 1.00 m | 275 g | 13 | motor, servos in the wing |
-| [`wing1m_fs`](designs/wing1m_fs.scad) | 1.00 m | 281 g | 15 | motor, servos in the fuselage, elevons over the whole span |
-| [`wing1m_glider`](designs/wing1m_glider.scad) | 1.00 m | 251 g | 15 | glider version of `wing1m_fs` |
-| [`wing1m_winglet`](designs/wing1m_winglet.scad) | 1.00 m | 287 g | 13 | glider with winglets and a centre fin |
-| [`wing1m_winglet3`](designs/wing1m_winglet3.scad) | 1.00 m | 284 g | 13 | the same with 3 mm solid rods for both spars |
-| [`wing1m_fpv`](designs/wing1m_fpv.scad) | 1.00 m | 434 g | 13 | motor, FPV camera, long-endurance Li-ion battery, winglets |
-| [`wing1_8_default`](designs/wing1_8_default.scad) | 1.86 m | 1018 g | 19 | motor, lifting fuselage; the parameter base of all designs |
-| [`wing1_8_optimized`](designs/wing1_8_optimized.scad) | 1.86 m | 1035 g | 19 | the default with an optimised wing |
-| [`sar2_2m`](designs/sar2_2m.scad) | 2.20 m | 2139 g | 20 | search and rescue: drops a 500 ml water bottle |
-| [`wing2_5m`](designs/wing2_5m.scad) | 2.50 m | 1561 g | 22 | motor, winglets, flaperons and elevons |
+| [`wing1000_fin_motor`](designs/wing1000_fin_motor.scad) | 1.00 m | 275 g | 13 | motor, servos in the wing |
+| [`wing1000_fin_motor_bodyservo`](designs/wing1000_fin_motor_bodyservo.scad) | 1.00 m | 281 g | 15 | motor, servos in the fuselage, elevons over the whole span |
+| [`wing1000_fin`](designs/wing1000_fin.scad) | 1.00 m | 251 g | 15 | glider, servos in the fuselage, elevons over the whole span |
+| [`wing1000_fin_winglet`](designs/wing1000_fin_winglet.scad) | 1.00 m | 287 g | 13 | glider with winglets and a centre fin |
+| [`wing1000_fin_winglet_rod3`](designs/wing1000_fin_winglet_rod3.scad) | 1.00 m | 284 g | 13 | the same with 3 mm solid rods for both spars |
+| [`wing1000_fin_winglet_motor_fpv`](designs/wing1000_fin_winglet_motor_fpv.scad) | 1.00 m | 434 g | 13 | motor, FPV camera, long-endurance Li-ion battery, winglets and a centre fin |
+| [`wing1860_fin_motor`](designs/wing1860_fin_motor.scad) | 1.86 m | 1018 g | 19 | motor, lifting fuselage; the default design and the parameter base of all others |
+| [`wing1860_fin_motor_opt`](designs/wing1860_fin_motor_opt.scad) | 1.86 m | 1035 g | 19 | the same with a wing optimised in the vortex lattice (designed airfoils) |
+| [`wing2200_winglet_motor_sar`](designs/wing2200_winglet_motor_sar.scad) | 2.20 m | 2139 g | 20 | motor, winglets; search and rescue: drops a 500 ml water bottle |
+| [`wing2500_winglet_motor_flaperon`](designs/wing2500_winglet_motor_flaperon.scad) | 2.50 m | 1561 g | 22 | motor, winglets, flaperons and elevons |
 
 ---
 
@@ -237,9 +243,9 @@ Start from one of these or make [your own variant](#making-a-variant). Mass is r
 Requirements: OpenSCAD (a recent build with the Manifold backend), Python 3 and GNU make. The Python packages are installed into `.venv` on first use, at the versions locked in `requirements.lock` (`requirements.txt` holds the ranges; `make lock` re-resolves them).
 
 ```sh
-make -j8                                  # default DESIGN (wing1_8_default): STLs, report, checks
-make -j8 reports                          # the same for every design in designs/
-make -j8 DESIGN=designs/wing1_8_optimized.scad    # one design
+make -j8                                  # default DESIGN (wing1860_fin_motor): STLs, report, checks
+make -j8 reports                          # the report of every design in designs/
+make -j8 DESIGN=designs/wing1860_fin_motor_opt.scad    # one design
 make help                                 # all targets
 ```
 
@@ -266,23 +272,26 @@ Everything a design produces goes to `output/<design>/`: `stl/` (all printable p
 | `make flight` | flight checks (`tools/flight_checks.py`): trim, static margin and span loading on the flexible wing (tuck), servo torque from the VLM hinge moments, the CG envelope (forward: elevon at the stall with roll reserve; aft: static margin, flexible NP at V_D, short-period damping) with the battery positions, stall progression straight and in a 45° turn, adverse yaw against aileron differential, the circling polar of gliders → `flight.md` (≈ 2 min) |
 | `make fc` | flight-controller parameters (`tools/fc_params.py`): an INAV CLI script, an ArduPilot Plane `.param` file and a PX4 `param set` script with `fc.md` explaining each value: stall / cruise / maximum speeds, level pitch trim and elevon reflex at cruise, bank, pitch and rate limits, feed-forward starting values (INAV, PX4), loiter radius, TECS and hand-launch settings, ArduPilot's soaring polar; the rate PIDs are left to each firmware's autotune |
 | `make service` | service loads (`tools/service_loads.py`): Campbell diagram of the airframe's modes and the motor on its tail cone against the prop's orders, belly landing (sink rate the wing takes), hand launch, motor mount (torque, gyroscopic, landing), heat (flutter and load factors of a sun-warmed wing) → `service.md` (≈ 1 min) |
+| `make holes` | lightening holes of the rib webs (`tools/fem_holes.py`): strength against weight → `holes.md` |
 | `make spars` | spar sizing for flutter (`tools/spar_opt.py`): the lightest main / rear rods and end stations that pass strength and keep flutter, divergence and roll reversal above 1.2 × V_D, checked by the engine (`SPAR_ARGS=--apply` writes them) → `spars.md` (≈ 1 h; not part of `make report`) |
 | `make printtest-page` | the print-test web page: `web/dist/printtest.html` (instructions, STL downloads, bending-shear calculator) |
 | `make printtest` / `make printtest-eval` | print-test pieces and procedure → `printtest/`; evaluation of the measurements → `printtest/results.md` |
+| `make html` / `make pdf` | only the HTML / the PDF version of the report (needs pandoc; the PDF also Chrome or Chromium) |
+| `make web-test`, `make server-e2e`, `make report-e2e`, `make printtest-e2e` | the browser engine against finished desktop STLs and reports; the designer, its report and the print-test page in headless Chrome |
 | `make renders` | OpenSCAD renders: assembly, exploded view, exploded flap section (≈ 2.5 min each, parallel with `-j`) |
 | `make check` | geometry and vase-mode checks of the STLs; fails if a part fails |
 | `make check-geometry` | every STL closed, consistently oriented, on the bed and within the build volume; the fit checks of `report.txt` |
-| `make check-vase` | every vase part sliced at each layer (`LAYER` = 0.2 mm): one island per layer after shrinking by half the line width; each layer's line standing on the one below: overhangs beyond 45° (unsupported line that is not a short bridge ≤ 8 mm anchored at both ends) and unsupported islands (nothing below) fail the part (`--overhang`, `--bridge-max`) |
-| `make test` | what CI runs: `make lint`, the Python smoke test, `make unit`, the local server test, `make golden` (key figures of every design against `tests/golden/*.json`; `make golden-update` after an intended change) and `make engines` (every design's report: the JS engine against a fresh desktop OpenSCAD run) |
+| `make check-vase` | every vase part sliced at each layer (`LAYER` = 0.2 mm): one island per layer after shrinking by half the line width; each layer's line standing on the one below: overhangs beyond 45° (unsupported line that is not a short bridge ≤ 9 mm anchored at both ends) and unsupported islands (nothing below) fail the part (`--overhang`, `--bridge-max`) |
+| `make test` | what CI runs: `make lint`, the Python smoke test, `make unit`, the local server test, `make golden` (key figures of every design against `tests/golden/*.json`; `make golden-update` after an intended change), `make report-parity` (the browser's report against `make report`'s: the same text for every design) and `make engines` (every design's report: the JS engine against a fresh desktop OpenSCAD run) |
 | `make unit` | unit tests (pytest, ≈ 30 s): the Python modules (`tests/python/test_*.py`: vortex kernels and the lateral lattice against closed forms and AVL reference values, thin-airfoil terms, the vase-print support model on hand-built meshes, the optimiser's limits and trials, design-file editing, XFOIL scripting and parsing, propulsion, …) and the OpenSCAD library (`tests/scad/test_*.scad`: utilities, planform and lifting-line invariants on two designs, run on the JS engine; `make unit-openscad` also on desktop OpenSCAD). Tests of whole tools are `slow` (an engine or a solver, seconds) or `integration` (minutes: skipped unless `-m integration` or `FW_TEST_INTEGRATION=1`). An OpenSCAD test file includes `tests/scad/testlib.scad` and reports `check(name, ok)` / `check_near(name, got, want, tol)` as `TEST PASS` / `TEST FAIL` echo lines; `tests/test_scad.py` turns them into pytest results (a FAIL, an engine ERROR or WARNING fails the file) |
-| `make integration` | whole tools in-process on `designs/wing1m.scad` (≈ 10 min, output to a temporary folder, never `--apply`): `fem_wing`, `aeroelastic`, `flight_checks`, `service_loads`, `fem_holes`, `spar_opt`, and the report chain on a copy of `output/wing1m/report` (`plot_analysis`, `vlm_eval`, `avl_check`, `robustness`, `propulsion`, `fc_params`, `check_parts`, `build_guide`, `make_report`) |
+| `make integration` | whole tools in-process on `designs/wing1000_fin_motor.scad` (≈ 10 min, output to a temporary folder, never `--apply`): `fem_wing`, `aeroelastic`, `flight_checks`, `service_loads`, `fem_holes`, `spar_opt`, and the report chain on a copy of `output/wing1000_fin_motor/report` (`plot_analysis`, `vlm_eval`, `avl_check`, `robustness`, `propulsion`, `fc_params`, `check_parts`, `build_guide`, `make_report`) |
 | `make coverage` | the unit and integration tests under coverage (`.coveragerc`): the table by missed lines and `output/coverage/index.html` |
 | `make venv` | the Python environment (or pass `PY=/path/to/python`) |
 | `make clean` / `clean-reports` / `clean-stl` / `distclean` | remove the design's report / all reports / the STLs / also `.venv` |
 
-Top speed and climb rate need motor data (`motor_kv`, `prop_pitch`, `battery_cells`, `static_thrust`); the defaults in `designs/wing1_8_default.scad` are assumed values.
+Top speed and climb rate need motor data (`motor_kv`, `prop_pitch`, `battery_cells`, `static_thrust`); the defaults in `designs/wing1860_fin_motor.scad` are assumed values.
 
-A single part by hand: `openscad -D 'part="flap"' -D 'side="right"' -o flap_right.stl designs/wing1_8_default.scad`.
+A single part by hand: `openscad -D 'part="flap"' -D 'side="right"' -o flap_right.stl designs/wing1860_fin_motor.scad`.
 
 ### Server protocol
 
@@ -292,7 +301,7 @@ The server (`tools/server.py`, Python standard library, localhost only) speaks p
 |---|---|
 | `GET /api/info`, `/api/files`, `/api/designs`, `/api/designs/<name>` | tools found, tasks, the repository's `.scad` sources, the designs, one design's text |
 | `PUT /api/designs/<name>` `{text, overwrite}` | save a design (an existing file only with `overwrite`) |
-| `POST /api/jobs` `{design, task, args, apply}` | run a task: `report-txt`, `stl`, `check`, `report`, `all`, `build-guide`, `renders`, `vlm`, `fem`, `propulsion`, `optimize`, `optimize-vlm` |
+| `POST /api/jobs` `{design, task, args, apply}` | run a task: `report-txt`, `stl`, `check`, `report`, `all`, `build-guide`, `renders`, `vlm`, `fem`, `propulsion`, `avl`, `xfoil`, `robustness`, `loaded`, `optimize`, `optimize-vlm`, `loaded-shape`, `sweep-corr` |
 | `GET /api/jobs/<id>?since=n`, `POST /api/jobs/<id>/cancel` | state, exit code and log lines from n; cancel |
 | `GET /api/outputs/<name>`, `GET /out/<name>/<path>` | the files under `output/<name>/` and each file |
 
@@ -309,7 +318,7 @@ code from `lib/`.
 ## Repository
 
 ```
-designs/               design files: every parameter of an aircraft (variants include wing1_8_default.scad, the parameter base, and override values)
+designs/               design files: every parameter of an aircraft (variants include wing1860_fin_motor.scad, the parameter base, and override values)
 lib/flyingwing.scad    library entry: includes the files below in dependency order, renders print_part(part), echoes the report;
                        its header lists the layers and the coding conventions
 lib/util.scad          math, loft, bisection, height slabs; idioms both_sides(), ok()
@@ -335,6 +344,8 @@ lib/alignrods.scad     alignment rod channels across the fuselage joints
 lib/joiners.scad       spar joiner (halves + base)
 lib/fservo_mount.scad  fuselage servos in the cavity: heights, fits, servo trays / mounts, floor sockets, bushing, report
 lib/winglet.scad       winglets
+lib/payload.scad       payload drop bay: dimensions, masses, clearances; lib/dropbay.scad: its geometry and the door
+lib/cammount.scad      FPV camera mount
 lib/estimate.scad      area, MAC, lifting line, NP, CG, mass, L/D, stability derivatives
 lib/assembly.scad      assembly and exploded view
 lib/exploded_drive.scad  fuselage servo installation view; lib/exploded_flap.scad: the wing servo installation diagram
@@ -366,11 +377,11 @@ Print every part marked *left/right* once as `left` and once as `right`.
 | part | material, mode | print orientation | role |
 |---|---|---|---|
 | `root`, `mid`, `flap`, `tip` (*left/right*) | LW-PLA or PLA, vase | inboard end down | the wing sections, joined by flush sleeve joints (large wings: `mid_count` mid sections `mid`, `mid2`, ...); `flap` holds the servo bay, `flap` and `tip` end in the concave hinge face (with flaperons or `elevon_root` all sections do) |
-| `outer` (*left/right*) | LW-PLA or PLA, vase | inboard end down | with `wing_sections = 2` (`wing1m`): `root` + `outer` replace the four sections above; `outer` holds the servo bay, the hinge face and the closed wingtip (the elevon is then one part, `elevon`) |
+| `outer` (*left/right*) | LW-PLA or PLA, vase | inboard end down | with `wing_sections = 2` (`wing1000_fin_motor`): `root` + `outer` replace the four sections above; `outer` holds the servo bay, the hinge face and the closed wingtip (the elevon is then one part, `elevon`) |
 | `elevon`, `elevon_tip` (*left/right*) | LW-PLA or PLA, vase | inboard end down | the elevon in two parts, glued together and aligned by a 2 mm steel pin on the hinge axis across the joint (`elevon_pin`: tubes 25 mm into each part, `elevon_tip`'s opened through its bottom layers; the report checks it clears the hinges); convex nose, hinge slots, horn pad (with `servo_place = "fuselage"`: a printed tube on the hinge axis in `elevon`'s inboard end for the torque rod instead; open its bottom with a 1.5 mm drill if the slicer closed it) |
 | `flaperon`, `flaperon2`, ... (*left/right*) | LW-PLA or PLA, vase | inboard end down | with `flaperon = true`: the inboard control surface, one part per root / mid section, glued together; the first carries the torque rod tube |
 | `hinges` | TPU 95A, normal, 100 % infill | flat, groove up | the flat hinges of one wing (print twice) |
-| `servo_box`, `servo_cover`, `servo_horn` (*left/right*) | PLA, normal | flat (a `servo_bulge` pod cover, as on `wing1m`: rim down, with supports) | servo tray, flush cover with arm fairing (or a streamlined pod where the wing is too thin for the servo), elevon horn |
+| `servo_box`, `servo_cover`, `servo_horn` (*left/right*) | PLA, normal | flat (a `servo_bulge` pod cover, as on `wing1000_fin_motor`: rim down, with supports) | servo tray, flush cover with arm fairing (or a streamlined pod where the wing is too thin for the servo), elevon horn |
 | `servo_tray` (*left/right*) | PLA, normal, 20 % infill | direct / coaxial: inboard face down; horn: the plug's aft face down (support under the left tray's ear) | with `servo_place = "fuselage"`, screwed to `body_tail`'s cavity floor (M2 self-tapping screws into printed sockets: pilot hole + reinforcing ring slits), so the servos come out again. Direct / coaxial drive: the block between the servo and the floor, lips round the case, a cable-tie tunnel under the seat, an ear at each case end. Horn drive (the SG90 designs): a plug that slides into the pod's bay behind the servo and holds it against the end wall; both trays' feet reach forward to one screw on the centre line, their ears stacked (fit the right tray first) |
 | `servo_mount` (*left/right*) | PLA, normal | flat top down | pushrod drive (SG90): two rails under the servo's tabs (screwed), joined by a web along the case's inboard side (one U-shaped piece; left and right meet at the centre line); with `servo_slot` its underside is a key that drops into a matching slot in the cavity floor (45° ends), which locates both mounts in X and Y; glued in |
 | `body_nose`, `body_tail` | LW-PLA or PLA, vase | upright (joint face / base down) | the fuselage around the electronics cavity; `body_tail` carries the joint ledge, the spar channels and the wing root faces. The keel cut (the top centre line's butt joint) is staggered ±`keel_stagger` on alternate layers; two 1 mm alignment rods per joint (`align_rod`) run in channels in the side walls across body_nose \| body_tail \| body_end |
@@ -422,19 +433,19 @@ height to print with and the parameters for the design files (`line_width`, `bri
 1. **Wing halves:** run the servo extension through `flap` → `mid` → `root`; glue each section's inset end into the sleeve of the next with 30-min epoxy, with the carbon spars inside for alignment; cure flat.
 2. **Fuselage:** cut the hole covers at the root faces off flush. Build the joiner inside `body_tail` through the hatch slot: glue `joiner_base` onto the cavity floor (with a drop bay: hold it under the halves); lower each half on edge through the slot, turn it flat and slide it outboard onto the base until its sleeve end sits against the side wall with its ridges in the grooves; glue the feet, the centre butt and the sleeve ends, drive the 4 M2 screws through the bosses into the base, then push the spars in from the root faces to align the sleeves before the epoxy cures. Fit the electronics, then `body_nose` over `body_tail`'s ledge (glue the two 1 mm alignment rods into one part first; they slide into the other's channels) and screw the joint.
 3. **Wings to fuselage:** glue the root faces against the fuselage side faces with the spars in the joiner.
-4. **Elevons:** glue `elevon_tip` into `elevon` on a flat surface; glue the TPU hinges into the slots of `flap` and `tip`, then into the elevon (no glue on the flex zone); check free travel. Glue `servo_box` into the bay, fit the servo and screw on `servo_cover`; glue `servo_horn` onto the horn pad and connect the pushrod. With the servos in the fuselage (`wing1m_fs`, SG90, pushrod drive): cut the side-wall caps off; glue a **brass tube bushing** (3 × 2.1 mm, length in the bill of materials) into each torque rod's seat in `body_tail`'s side wall (`torque_bush`): where the wall is too thin for it at the root face (the 1 m designs) the seat is blind toward the cavity: drill it open from the cavity side with a 3 mm drill and push the tube in from there, before the tail cone goes on; on `wing2_5m` it goes in flush from the root face. The rod turns in brass instead of wearing the printed bore. Then push each 2 mm torque rod (crank bent up 5.5 mm at its inner end, tip bent inboard into a pin) from the cavity out through the bearing bore into the elevon's tube; screw each SG90 by its tabs onto its `servo_mount`, drill a 1.6 mm hole 5.5 mm from the shaft in a stock arm (pointing inboard at neutral), connect arm and crank with the 1.2 mm pushrod; centre servo and elevon, glue the rod into the elevon, then drop the two mounts side by side into the servo slot in the cavity floor (webs together at the centre line) and glue them in.
+4. **Elevons:** glue `elevon_tip` into `elevon` on a flat surface; glue the TPU hinges into the slots of `flap` and `tip`, then into the elevon (no glue on the flex zone); check free travel. Glue `servo_box` into the bay, fit the servo and screw on `servo_cover`; glue `servo_horn` onto the horn pad and connect the pushrod. With the servos in the fuselage there are two drives; the build instructions of your design have the sizes. **Horn** (the 1 m designs with `fservo_drive = "horn"`): cut the mounting tabs off the servos, slide each into its bay in `body_tail` with the shaft on the hinge axis, push the `servo_tray` in behind it and screw both trays to the floor; cut the stock horn to the elevon's root profile, screw it onto the servo and glue it into the slot in the elevon's inboard end when the wing goes on. **Torque rod** (`wing2500_winglet_motor_flaperon`): glue a brass tube bushing into its seat in `body_tail`'s side wall, before the tail cone goes on; push the bent steel rod from the cavity through it into the flaperon's tube; fit the servo on its tray, centre servo and control surface, glue the rod into the control surface, then fix the tray in the cavity.
 5. **Tail:** glue `body_end` into the base of `body_tail`; drop the `fin` into the tail cone's groove and glue it; glue `motor_mount` (with heat-set inserts and the motor wires through it) into the cone's end; fit the motor and a folding prop.
-6. **FPV camera** (`cam_mount`, `wing1m_fpv`): screw the camera between the two `cam_mount` halves (M2, its side holes), glue the halves onto `hatch_nose` at the report's X; drill a hole for the lead through the hatch just behind the mount and fit a connector so the hatch stays removable.
-7. **Drop bay** (`drop_bay`, `sar2_2m`): glue the magnets into the slot's seat and the `drop_door`'s flange (mind the polarity). Mount the release (a 9 g servo with a pin, or a commercial RC drop module) under the joiner plate over the bay, the pin's strap round the bottle. Fit the door: slide it in from below `drop_hook[0]/2` aft of its seat, push it forward so its pivot plate rests on the floor beside the slot's narrow front, swing the aft end up until the magnets catch. Load the bottle through the open door with the strap on the pin, then close the door; test the release on the ground (the bottle must push the door open).
+6. **FPV camera** (`cam_mount`, `wing1000_fin_winglet_motor_fpv`): screw the camera between the two `cam_mount` halves (M2, its side holes), glue the halves onto `hatch_nose` at the report's X; drill a hole for the lead through the hatch just behind the mount and fit a connector so the hatch stays removable.
+7. **Drop bay** (`drop_bay`, `wing2200_winglet_motor_sar`): glue the magnets into the slot's seat and the `drop_door`'s flange (mind the polarity). Mount the release (a 9 g servo with a pin, or a commercial RC drop module) under the joiner plate over the bay, the pin's strap round the bottle. Fit the door: slide it in from below `drop_hook[0]/2` aft of its seat, push it forward so its pivot plate rests on the floor beside the slot's narrow front, swing the aft end up until the magnets catch. Load the bottle through the open door with the strap on the pin, then close the door; test the release on the ground (the bottle must push the door open).
 8. **Balance:** put the battery into its bay and set the CG to the value in the report (*Weights and balance*), with nose weight if the report asks for it; start with neutral elevons. Close the hatch.
 9. **Hand launch** level, holding the fuselage just ahead of the CG.
 
 ## Making a variant
 
-* All geometry, aerodynamic and mass inputs are in the Customizer sections of `designs/wing1_8_default.scad`; the library holds no values.
-* A variant is a new file in `designs/` that includes `wing1_8_default.scad` and overrides single values (the last assignment wins, every derived value follows):
+* All geometry, aerodynamic and mass inputs are in the Customizer sections of `designs/wing1860_fin_motor.scad`; the library holds no values.
+* A variant is a new file in `designs/` that includes `wing1860_fin_motor.scad` and overrides single values (the last assignment wins, every derived value follows):
   ```scad
-  include <wing1_8_default.scad>
+  include <wing1860_fin_motor.scad>
   sweep = 18;
   ```
   `make -j8 reports` then builds and reports it next to the others (`output/<variant>/`).

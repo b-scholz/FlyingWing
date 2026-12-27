@@ -18,7 +18,7 @@ Flags (DIFF): |d alpha0| > 0.5 deg, |d cm| > 0.01, cd off by > 15 %, |d cl_max| 
 points where XFOIL does not converge are shown as "-". The verdict says whether the tables should come from XFOIL
 (tools/airfoil_polar.py --engine xfoil).
 
-  python3 tools/xfoil_check.py designs/wing1m_fs.scad --out output/wing1m_fs/report      # -> xfoil.md, xfoil.json
+  python3 tools/xfoil_check.py designs/wing1000_fin_motor_bodyservo.scad --out output/wing1000_fin_motor_bodyservo/report      # -> xfoil.md, xfoil.json
 """
 import argparse
 import json

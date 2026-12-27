@@ -8,7 +8,7 @@ is judged without AVL (tools/optimize_vlm.py --dr-model py, tools/vlm_eval.py --
 
 Why not the AeroSandbox VLM: it puts force only on the bound (1/4-chord) legs. In sideslip the side-wash across the
 chordwise vorticity inside the surface is lost, and with it about half of Cl_beta and Cn_beta of a swept wing (the
-dihedral effect of sweep); its Dutch roll comes out too damped (wing1m_fs: zeta 0.083 against AVL's 0.051).
+dihedral effect of sweep); its Dutch roll comes out too damped (wing1000_fin_motor_bodyservo: zeta 0.083 against AVL's 0.051).
 
 Default model (legs="avl"): AVL 3.40's vortex lattice in numpy (amake.f / aero.f), on the airplane of
 vlm_wing.airplane() (twist, camber, deflected elevons, winglets): one strip per section interval, flat strips from the
@@ -20,7 +20,7 @@ strip's TE with the freestream + rotation (AVL's LTRFORCE). It reproduces AVL to
 legs="surface": the cambered AeroSandbox mesh with the trailing legs along the panel edges to the TE (forces with the
 full local velocity), for comparison.
 
-  python3 tools/vlm_lat.py designs/wing1m_fs.scad [more designs] [--cl 0.44] [--md out.md]   # lattice / AeroSandbox / AVL
+  python3 tools/vlm_lat.py designs/wing1000_fin_motor_bodyservo.scad [more designs] [--cl 0.44] [--md out.md]   # lattice / AeroSandbox / AVL
 """
 import argparse
 import os
