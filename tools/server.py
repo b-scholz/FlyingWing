@@ -329,7 +329,7 @@ def make_handler(jobs, allowed_hosts):
                     for dp, _, fs in os.walk(base):
                         for f in sorted(fs):
                             fp = os.path.join(dp, f)
-                            out.append(dict(path=os.path.relpath(fp, base), size=os.path.getsize(fp), mtime=os.path.getmtime(fp)))
+                            out.append(dict(path=os.path.relpath(fp, base).replace(os.sep, "/"), size=os.path.getsize(fp), mtime=os.path.getmtime(fp)))
                     return self.send(200, out)
                 m = re.fullmatch(r"/out/([^/]+)/(.+)", p)
                 if m:
