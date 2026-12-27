@@ -69,7 +69,7 @@ module exploded_left() {
     }
     label(str(two_sec ? "OUTER SECTION" : "FLAP SECTION", WS ? " + servo" : "", two_sec && !winglet ? " + tip" : ""), [xle(sm) + 15, -(bw + sm), lz]);
     label(str(HS_N, " TPU hinges"), [xte(sm) + explode*35 - 25, -(bw + sm), lz], 9);
-    label(EL_TWO ? str("ELEVON (2 parts", elevon_root ? ", root -> tip)" : ", into the tip)", flaperon ? ", wing servo" : "") : "ELEVON (1 part)", [xte(sm) + explode*70 + 25, -(bw + sm), lz], 10);
+    label(EL_TWO ? str("ELEVON (", EL_N, " parts", elevon_root ? ", root -> tip)" : ", into the tip)", flaperon ? ", wing servo" : "") : "ELEVON (1 part)", [xte(sm) + explode*70 + 25, -(bw + sm), lz], 10);
   }
   if (winglet) {
     translate((e[2] + explode*60)*d) multmatrix(M_LEFT) color("Gainsboro") winglet_root();
@@ -94,7 +94,7 @@ module exploded() {
   ex = explode;
   exploded_left();
   mirror([0, 1, 0]) let($labels = false) exploded_left();
-  label(str("carbon spars: ", main_spar_d, " mm main, ", rear_spar_d, " mm rear; elevons (", EL_TWO ? "2 parts" : "1 part",
+  label(str("carbon spars: ", main_spar_d, " mm main, ", rear_spar_d, " mm rear; elevons (", EL_N, EL_TWO ? " parts" : " part",
             elevon_root ? ", root -> tip" : ", into the tip", ") on ", HS_N, " printed TPU hinges each",
             flaperon ? str("; flaperons (", FP_N, " parts) from the root: fuselage servos, torque rods; elevons: wing servos")
             : FS ? "; servos in the fuselage, torque rods on the hinge axes" : ""), [-40, 560, 30], 11);

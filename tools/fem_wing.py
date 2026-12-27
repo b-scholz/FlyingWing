@@ -111,7 +111,7 @@ FX_SCAL = [["span", span], ["bw", bw], ["S", S], ["S_END", FX_S_END], ["s1", s1]
         ["body_wall", body_wall], ["main_d", main_spar_d], ["rear_d", rear_spar_d], ["main_end", main_spar_end],
         ["rear_end", rear_spar_end], ["spar_clear", spar_clearance], ["main_gpm", main_spar_gpm],
         ["rear_gpm", rear_spar_gpm], ["joint_len", joint_len], ["joint_gap", joint_gap], ["EL_S0", EL_S0],
-        ["EL_S1", EL_S1], ["EL_SM", EL_SM], ["throw", elevon_throw], ["hinge_gap", hinge_gap],
+        ["EL_S1", EL_S1], ["throw", elevon_throw], ["hinge_gap", hinge_gap],
         ["hs_w", hinge_slot[0]], ["hs_t", hinge_slot[2]], ["hs_leaf", hinge_tpu[0]], ["hs_web", hinge_tpu[1]],
         ["hs_flex", hinge_tpu[2]], ["FS", FS ? 1 : 0], ["torque_d", torque_rod_d], ["torque_L", FS ? FS_ROD_L : 0],
         ["torque_len", torque_len], ["nose_box", nose_box ? 1 : 0], ["nose_pos", nose_box_pos],

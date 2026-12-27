@@ -159,7 +159,7 @@ module report_servos() {
 module report_controls() {
   let(ss = [for (k = [0:6]) lerp(EL_S0 + 2, EL_S1 - elevon_cap - 1, k/6)], c = [for (sg = [-1, 1], s = ss) el_face_clear(s, sg*elevon_throw)],
       rr = [for (s = ss) el_r(s)])
-    echo(str("elevon: s = ", EL_S0, " .. ", EL_S1, " (", EL_S1 - EL_S0, " mm, ", !EL_TWO ? "one part" : str(elevon_root ? "from the root face to the tip" : "into the tip section", "; 2 parts joined by a sleeve at s = ", EL_SM),
+    echo(str("elevon: s = ", EL_S0, " .. ", EL_S1, " (", EL_S1 - EL_S0, " mm, ", !EL_TWO ? "one part" : str(elevon_root ? "from the root face to the tip" : "into the tip section", "; ", EL_N, " parts joined by ", EL_N > 2 ? "sleeves" : "a sleeve", " at s = ", EL_N > 2 ? EL_JS : EL_JS[0]),
              "; inboard end gap ", flap_end_gap, " mm, free outboard end at ", xte(EL_S1) - hinge_x_mm(EL_S1), " mm chord, ", S - EL_S1,
              " mm short of the tip, skin over the axis there ", hinge_skin(EL_S1), " mm); convex nose / concave hinge face about the axis, radius ",
              min(rr), " .. ", max(rr), " mm, radial gap ", hinge_gap, " mm; clearance to the hinge face at +-", elevon_throw, " deg: min ", min(c), " mm -> ",
@@ -175,9 +175,9 @@ module report_controls() {
              " % chord), ", FP_AREA/1e4, " dm2 both (elevons ", EL_AREA/1e4, " dm2); as a camber flap CL ", CL_DF, " and Cm ", cm_df(CG_TGT),
              " per deg at the target CG, trimmed by ", -cm_df(CG_TGT)/cm_de(CG_TGT), " deg elevon per deg; driven by the fuselage servos (torque rods), the elevons by the wing servos",
              "; clearance to the hinge face at +-", elevon_throw, " deg: min ", min(c), " mm -> ", ok(min(c) >= 0.2, "TOUCHES")));
-  if (EL_TWO) echo(str("elevon sleeve joint at s=", EL_SM, ": C sleeve ", SL_W, " mm over the LE, open aft ", el_xt(EL_SM) - hinge_x_mm(EL_SM),
-           " mm behind the hinge axis (elevon chord ", xte(EL_SM) - hinge_x_mm(EL_SM), " mm)"));
-  if (EL_PIN) echo(str("elevon joint pin: ", elevon_pin[0], " mm steel on the hinge axis, s = ", EL_PIN_Z[0], " .. ", EL_PIN_Z[1],
+  if (EL_TWO) for (sj = EL_JS) echo(str("elevon sleeve joint at s=", sj, ": C sleeve ", SL_W, " mm over the LE, open aft ", el_xt(sj) - hinge_x_mm(sj),
+           " mm behind the hinge axis (elevon chord ", xte(sj) - hinge_x_mm(sj), " mm)"));
+  if (EL_PIN) echo(str("elevon joint pin: ", elevon_pin[0], " mm steel on the hinge axis, s = ", EL_N > 2 ? EL_PIN_Z : str(EL_PIN_Z[0][0], " .. ", EL_PIN_Z[0][1]),
            " (", elevon_pin[1], " mm into each part, tube bore ", elevon_pin[0] + spar_clearance, " mm); hinge slots ",
            ok(EL_PIN_HINGE, "HIT BY THE PIN (FAIL)"), "; nose radius left around the tube ", EL_PIN_ROOM, " mm -> ", ok(EL_PIN_ROOM >= 0.4, "TOO THIN")));
 }

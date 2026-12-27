@@ -163,7 +163,7 @@ function mpt_sum(L) = let(m = sumv([for (q = L) q[0]])) [m, m > 0 ? sumv([for (q
 WSEC = two_sec ? [[0, s2], [s2, S]] : concat([[0, s1]], [for (k = [0:mid_count - 1]) [mid_s(k), mid_s(k + 1)]], [[s2, s3], [s3, S]]);
 NWS   = len(WSEC);
 // hinge mass point (station): middle of the flap section, or of the elevon
-HINGE_MID_S = flaperon ? sumv(HS_SS)/HS_N : two_sec ? (EL_S0 + EL_S1)/2 : (s2 + s3)/2;
+HINGE_MID_S = flaperon || EL_N > 2 ? sumv(HS_SS)/HS_N : two_sec ? (EL_S0 + EL_S1)/2 : (s2 + s3)/2;
 ITEMS = concat(
   [for (e = two_sec
         ? [sec_est(elevon_root ? WINGF : FOIL, 0, s2, 4, 0.42, HOLES_ROOT),

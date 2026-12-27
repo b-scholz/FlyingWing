@@ -21,9 +21,16 @@
 HS_P = 2*line_width + slit_w;                     // web pitch
 HS_W = hinge_slot[0];
 HS_T = hinge_slot[2];
+// (hinge_stations = []: two per elevon part, clear of the part joints' pins and sleeves; in the part driven by the wing servo
+// both outboard of its horn pad and bay: HS_AUTO)
+HS_AZ = HS_W/2 + (hinge_slot[1] + 8)*abs(HAX_U[0]);                // half a slot zone (hs_span, with some margin)
+HS_AP = WS ? [HP_S0, max(HP_S1, SV_CC[1] + servo_size[0]/2 + 2)] : [0, 0];
+HS_AUTO = [for (j = [0:EL_N - 1]) let(a = EL_J[j] + (j == 0 ? 8 : elevon_pin[1] + 3), b = EL_J[j + 1] - (j == EL_N - 1 ? elevon_cap + 4 : elevon_pin[1] + 3),
+                                      l0 = a + HS_AZ + 9, h = b - HS_AZ - 2, w = h - l0, l = HS_AP[1] > a && HS_AP[0] < b ? max(l0, HS_AP[1] + HS_AZ + 9) : l0)
+             each l > l0 ? [l, max(h, l + 2*HS_AZ + 11)] : [l0 + 0.1*w, l0 + 0.9*w]];
 // hinge centre stations: the flaperon's (flaperon_hinge_stations, fractions of its span), then the elevon's
 HS_SS = concat(flaperon ? [for (f = flaperon_hinge_stations) lerp(FP_S0, FP_S1 - elevon_cap, f)] : [],
-               [for (f = hinge_stations) lerp(EL_S0, EL_S1 - elevon_cap, f)]);
+               len(hinge_stations) ? [for (f = hinge_stations) lerp(EL_S0, EL_S1 - elevon_cap, f)] : HS_AUTO);
 HS_N = len(HS_SS);
 HS_TM = elevon_throw + 3;                         // half angle of the fan relief in the elevon nose
 function hs_s(i) = HS_SS[i];

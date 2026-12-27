@@ -21,7 +21,7 @@ import { circleFig, windFig, enduranceFig, weightFig, rangeFig, loadsFig, servoF
 import { reportHtml, reportPdf, reportText } from "./report_doc.js";
 import { tiles, handling, balanceFig, marginFig, speedFig, polarFig, glideFig, stallFig, massFig, printFitFig } from "./dashboard.js";
 import { CHECK_GROUPS, cleanLines, isFail, isWarn, parseChecks, printFit } from "./checks.js";
-import { BALANCE_VALUES, openWizard } from "./wizard.js";
+import { BALANCE_VALUES, controlPartners, openWizard } from "./wizard.js";
 import { initServer } from "./server.js";
 
 const $ = (s) => document.querySelector(s);
@@ -156,8 +156,15 @@ function setOverride(name, text) {
   const p = state.params.find((q) => q.name === name);
   if (p && text.trim() === p.expr.trim()) delete state.overrides[name];
   else state.overrides[name] = text;
+  // settings that need each other change together (flaperons: fuselage servos; fuselage servos: a surface from the root)
+  const base = (n) => state.params.find((q) => q.name === n)?.expr;
+  const also = controlPartners(name, text, (n) => state.overrides[n] ?? base(n));
+  for (const [n, x] of Object.entries(also)) if (base(n)?.trim() === x) delete state.overrides[n]; else state.overrides[n] = x;
   persist();
   renderParamRow(name);
+  for (const n of Object.keys(also)) renderParamRow(n);
+  const list = Object.entries(also).map(([n, x]) => `${n} = ${x}`).join(", ");
+  $("#paramNote").textContent = list ? `${name} = ${text.trim()} also set ${list}` : "";
   $("#pcount").textContent = `${Object.keys(state.overrides).length} changed`;
   scheduleEval();
 }

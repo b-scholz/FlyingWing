@@ -60,8 +60,10 @@ async function wizard(choices, name) {
   return hints;
 }
 await cdp("Page.navigate", { url: "file://" + DIST });
-await sleep(1500);
-await js(`window.confirm = () => true; document.querySelector("dialog.wizard")?.close(); true`);
+// (the first visit opens the wizard once the page has started, however long that takes: close that one first)
+await until(`!!document.querySelector("dialog.wizard")?.open`, "the first visit's wizard", 60);
+await js(`window.confirm = () => true; document.querySelector("dialog.wizard").close(); true`);
+await until(`!document.querySelector("dialog.wizard")`, "the first visit's wizard to close", 20);
 let hints = await wizard(["1.86 m", "Sport", "Electric", "Vertical fin", "Full-span elevons, a servo in each wing"], "wiz_a");
 let s = await saved();
 if (!(+s.overrides.nose_ext > 0)) fail("no longer nose: " + JSON.stringify(s.overrides) + hints);
@@ -96,5 +98,29 @@ const after = await saved();
 const same = (a, b) => JSON.stringify(Object.entries(a).filter(([k]) => a[k] !== b[k]).map(([k]) => k));
 if (after.base !== before.base || same(before.overrides, after.overrides) !== "[]") fail("loading the file changed: " + same(before.overrides, after.overrides));
 if ((after.blocks.match(/_slice/g) || []).length < 1) fail("the loaded file lost its airfoils");
+
+// the parameter panel: settings that need each other change together (the search-and-rescue wing with flaps, then with
+// full-span elevons from the fuselage), without a design error or a failed check
+await js(`localStorage.setItem("fw-designer", JSON.stringify({ base: "designs/wing2200_winglet_motor_sar.scad", name: "sar_e2e", title: "", overrides: {} })); true`);
+await cdp("Page.reload"); await sleep(1500);
+await until(idle, "the 2.2 m design", 180);
+const setParam = async (n, v) => {
+  await js(`(() => { const i = document.querySelector('.prow[data-p="${n}"] input, .prow[data-p="${n}"] select');
+    if (i.type === "checkbox") i.checked = ${v === "true"}; else i.value = "${v}"; i.dispatchEvent(new Event("change")); return true; })()`);
+  // (settled: done twice in a row, 1.5 s apart - the evaluation starts a moment after the change)
+  for (let k = 0; k < 2; k++) { await sleep(1500); await until(idle + ` || document.querySelector("#status")?.className === "err"`, n, 180); }
+  const cls = await js(`document.querySelector("#status").className`), rep = await js(`document.querySelector("#t-summary").textContent`);
+  if (!["ok", "warn"].includes(cls) || /TOO TALL|DOES NOT FIT/.test(rep)) fail(`${n} = ${v}: ${cls} ${await js(`document.querySelector("#status").textContent`)}`);
+  return (await saved()).overrides;
+};
+let o = await setParam("flaperon", "true");
+if (o.flaperon !== "true" || o.servo_place !== '"fuselage"') fail("flaperon did not set servo_place: " + JSON.stringify(o));
+if (!/servo_place/.test(await js(`document.querySelector("#paramNote").textContent`))) fail("no note on the linked settings");
+o = await setParam("elevon_root", "true");
+if (o.flaperon || o.elevon_root !== "true" || o.hinge_stations !== "[]" || o.servo_place !== '"fuselage"') fail("elevon_root: " + JSON.stringify(o));
+o = await setParam("elevon_root", "false");
+if (o.elevon_root || o.servo_place) fail("elevon_root off: " + JSON.stringify(o));
+o = await setParam("servo_place", "fuselage");
+if (o.elevon_root !== "true") fail("servo_place: " + JSON.stringify(o));
 console.log("wizard e2e: ok (nose +" + (hints.join(" ").match(/the nose (\d+)/) || [])[1] + " mm; " + log.trim().split("\n").pop() + ")");
 chrome.kill(); process.exit(0);

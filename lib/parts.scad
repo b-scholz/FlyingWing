@@ -9,11 +9,12 @@
 //  print (incl. the sleeve), section: "f" airfoil, "w" ending in the hinge face, "c" control surface]. The
 //  design report's print checks, print_part() and tools/check_parts.py (PARTS echo) use this table.
 // ---------------------------------------------------------------------
-WING_PARTS = let(R = function(k) sec_face(k) ? "w" : "f") two_sec
+WING_PARTS = let(R = function(k) sec_face(k) ? "w" : "f",
+                 ELP = [for (j = [0:EL_N - 1]) [el_name(j), EL_J[j], EL_J[j + 1] + (j < EL_N - 1 ? SL_H : 0), "c"]]) two_sec
   ? concat([["root", 0, s1 + SL_H, R(0)], ["outer", s2, winglet ? S + SL_H : S, "w"]],
-           EL_TWO ? [["elevon", EL_S0, EL_SM + SL_H, "c"], ["elevon_tip", EL_SM, EL_S1, "c"]] : [["elevon", EL_S0, EL_S1, "c"]])
+           ELP)
   : concat([["root", 0, s1 + SL_H, R(0)]], [for (k = [0:mid_count - 1]) [mid_name(k), mid_s(k), mid_s(k + 1) + SL_H, R(k + 1)]],
-           [["flap", s2, s3 + SL_H, "w"], ["tip", s3, winglet ? S + SL_H : S, "w"], ["elevon", EL_S0, EL_SM + SL_H, "c"], ["elevon_tip", EL_SM, EL_S1, "c"]],
+           [["flap", s2, s3 + SL_H, "w"], ["tip", s3, winglet ? S + SL_H : S, "w"]], ELP,
            [for (j = [0:FP_N - 1]) [fp_name(j), FP_J[j], FP_J[j + 1] + (j < FP_N - 1 ? SL_H : 0), "c"]]);
 function wing_part(p) = [for (w = WING_PARTS) if (w[0] == p) w][0];
 function is_wing_part(p) = !is_undef(wing_part(p));
@@ -32,10 +33,10 @@ module wing_part_model(p) {
   if (p == "root") root_section();
   else if (p == "flap" || p == "outer") flap_section();
   else if (p == "tip") tip_section();
-  else if (p == "elevon") { if (EL_TWO) elevon_in_section(); else elevon_single_section(); }
-  else if (p == "elevon_tip") elevon_tip_section();
+  else if (p == "elevon" && !EL_TWO) elevon_single_section();
   else {
     for (k = [0:mid_count - 1]) if (p == mid_name(k)) mid_section(k);
+    if (EL_TWO) for (j = [0:EL_N - 1]) if (p == el_name(j)) elevon_part(j);
     for (j = [0:max(0, FP_N - 1)]) if (flaperon && p == fp_name(j)) flaperon_part(j);
   }
 }

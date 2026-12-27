@@ -26,7 +26,7 @@ VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "
                        "ALL_PARTS", "HS_N", "cg_mark", "tail_ballast", "DE_BUILT", "servo_place", "build_notes",
                        "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed")}
 VALS.update(xle0="xle(0)", ar_on=f"[for (j = [0, 1]) AR_ON && ar_on(j)]", dr_name="FS ? DR_NAME : \"\"",
-            fp_n="flaperon ? FP_N : 0", af_st="[for (a = airfoils) [a[0], bw + a[0]*S, chord(a[0]*S), xle(a[0]*S)]]")
+            fp_n="flaperon ? FP_N : 0", el_n="EL_N", af_st="[for (a = airfoils) [a[0], bw + a[0]*S, chord(a[0]*S), xle(a[0]*S)]]")
 
 # per part kind: material, slicer mode, print orientation, bottom layers, what it is
 PART_INFO = {
@@ -206,7 +206,9 @@ def main():
     if T("winglet"):
         st.append(("Winglets", f"Slide `winglet_root` onto the spar rods into `{secs[-1]}`'s tip sleeve and glue it; glue "
                    "`winglet`'s neck into `winglet_root`'s sleeve (glue fills the chamfer groove)."))
-    el = "Glue `elevon_tip` into `elevon` on a flat surface" + (" with the steel joint pin on the hinge axis" if T("EL_PIN") else "") + ". " if T("EL_TWO") else ""
+    many = int(v.get("el_n") or 1) > 2
+    el = ((f"Glue the {int(v['el_n'])} elevon parts together (`elevon`, `elevon2` ... `elevon_tip`)" if many else "Glue `elevon_tip` into `elevon`")
+          + " on a flat surface" + (f" with the steel joint pin{'s' if many else ''} on the hinge axis" if T("EL_PIN") else "") + ". ") if T("EL_TWO") else ""
     if v.get("fp_n"):
         el += f"Glue the {v['fp_n']} flaperon parts together. "
     st.append(("Control surfaces", el + f"Glue the {int(v['HS_N'])} TPU hinges per side into the wing's slots, then into the "

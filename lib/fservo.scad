@@ -143,9 +143,13 @@ module cp_horn(c, h) {
 // past the root face's axis point, widening at 45 deg beyond (lib/fuselage.scad: cav_a, cav_ring). The layers lie only
 // ~10 deg off the swept axis, so each one cuts the rod's bore into a long slot: a cavity reaching near the root face would
 // meet it and the slot would cut the side wall in two (no longer one vase loop). The cap leaves the bore >= ~15 mm of wall.
-CAV_CY = fs2a([0, CP_Y1, 0])[1] + torque_rod_d/2 + 0.4;
-CAV_CX = [fs2a([-FS_RT, CP_Y0, 0])[0] - 1, fs_ax(bw)[0] + 3];
-function cav_cap(X) = FS_CO ? CAV_CY + max(0, CAV_CX[0] - X) + max(0, X - CAV_CX[1]) : 1e9;
+// (direct drive beside a drop bay, fservo_side: the belly pod's cavity reaches almost to the root face; capped FS_CAPW short of it)
+FS_SIDE = drop_bay || fservo_side;
+FS_CAP  = FS_CO || (FS_RD && !FS_PR && FS_SIDE);
+FS_CAPW = 24;
+CAV_CY = FS_CO ? fs2a([0, CP_Y1, 0])[1] + torque_rod_d/2 + 0.4 : bw - FS_CAPW;
+CAV_CX = FS_CO ? [fs2a([-FS_RT, CP_Y0, 0])[0] - 1, fs_ax(bw)[0] + 3] : [fs_ax(bw - FS_CAPW)[0] - 2.5*FS_BORE_R, fs_ax(bw)[0] + 3];
+function cav_cap(X) = FS_CAP ? CAV_CY + max(0, CAV_CX[0] - X) + max(0, X - CAV_CX[1]) : 1e9;
 module fs_coupler_place() translate([0, CP_Y1, 0]) rotate([90, 0, 0]) children();
 module fs_rod_local() color("Black") for (i = [0:len(FS_ROD) - 2]) hull() for (p = [FS_ROD[i], FS_ROD[i + 1]])
   translate(p) sphere(d = torque_rod_d, $fn = 10);

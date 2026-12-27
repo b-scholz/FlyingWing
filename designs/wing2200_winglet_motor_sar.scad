@@ -7,9 +7,9 @@
 //  door (drop_bay, lib/dropbay.scad), plus FPV video gear and an ArduPilot flight controller with GPS.
 //  Airframe: the wing2500_winglet_motor_flaperon layout shortened to 2.2 m (at 2.5 m and 2.2 kg the printed wing met body-freedom flutter at
 //  20 m/s and its glued root limited it to +3.9 g, tools/aeroelastic.py, tools/fem_wing.py), winglets, MH64 / EH2010,
-//  without flaperons
-//  (their fuselage servos and torque rods would sit where the bottle goes): elevons on the flap and tip
-//  sections, wing servos; a deeper fuselage: its centre sections have a belly pod under the wing's chord plane,
+//  without flaperons: elevons on the flap and tip sections, wing servos (flaperon = true or elevon_root = true with
+//  servo_place = "fuselage" fit too: the fuselage servos then lie beside the drop bay, fservo_y); a deeper fuselage:
+//  its centre sections have a belly pod under the wing's chord plane,
 //  so the bottle lies along X under the spar joiner, ahead of the CG as far as the base allows.
 //  Drop: the bottle hangs in a strap from a release (servo pin) under the joiner plate; released, it falls onto
 //  the door, pushes it open against its magnets (the door swings down about its front pivot plate) and drops
@@ -52,6 +52,13 @@ hinge_axis_s  = 975;
 hinge_stations = [0.0754, 0.3052, 0.3955, 0.6343, 0.882];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
 horn_pad      = true;
 servo_span_pos = 0.46;
+// (used with servo_place = "fuselage" only) the servos on the hinge axis outboard of the drop slot, the bottle falls between them
+fservo_drive  = "direct";
+fservo_y      = 58;
+fservo_side   = true;
+fservo_case_aft = false;  // clear of the door's magnets
+flaperon_sections = 2;  // (flaperon = true) root + mid, as wing2500_winglet_motor_flaperon: it is driven at its inboard end only
+flaperon_hinge_stations = [0.4008, 0.4711, 0.6957, 0.8594];   // tools/aeroelastic.py (2 per part)
 
 /* [Spars] */
 main_spar_d   = 12;     // 12 x 10 carbon tube (tools/spar_opt.py study: symmetric flutter 35 m/s; the 10 x 8 tube gave 29.5)

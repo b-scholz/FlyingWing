@@ -98,7 +98,7 @@ SRC := $(sort $(DESIGN) designs/wing1860_fin_motor.scad) $(wildcard lib/*.scad) 
 # wing_sections of the design (4: root mid flap tip + elevon elevon_tip; 2: root outer + elevon); the design
 # overrides the base design, which sets the default
 SECTIONS := $(shell sed -n 's/^wing_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
-# elevon_root (elevon from the root face: two elevon parts also with 2 sections) and servo_place
+# elevon_root (elevon from the root face: two elevon parts with 2 sections, one per wing section with 4) and servo_place
 # (fuselage: a servo_tray per side - pushrod: servo_mount - instead of the wing's servo box, cover and horn), read the same way
 ELROOT := $(shell sed -n 's/^elevon_root[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 SPLACE := $(shell sed -n 's/^servo_place[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
@@ -115,7 +115,9 @@ FLAPERONS := $(if $(filter true,$(FLAPERON)),flaperon $(addprefix flaperon,$(cal
 ifeq ($(SECTIONS),2)
 WING_PARTS := root outer elevon $(if $(filter true,$(ELROOT)),elevon_tip)
 else
-WING_PARTS := root $(MIDS) flap elevon elevon_tip tip $(FLAPERONS)
+# (elevon_root: one elevon part per wing section, elevon elevon2 ... elevon_tip - root, mid_count mids, flap, tip)
+ELEVONS    := elevon $(if $(filter true,$(ELROOT)),$(addprefix elevon,$(call upto,$(shell echo $$(($(MIDC) + 2)))))) elevon_tip
+WING_PARTS := root $(MIDS) flap $(ELEVONS) tip $(FLAPERONS)
 endif
 # (a flaperon wing has both: fuselage servos for the flaperons, wing servos for the elevons)
 ifeq ($(SPLACE),fuselage)

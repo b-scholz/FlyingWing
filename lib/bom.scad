@@ -25,7 +25,7 @@ module report_bom() {
                                      : "glued into the bearing bore of body_tail's side wall, flush with the root face");
     bom("fuselage servo", 2, str(servo_size[0], " x ", servo_size[1], " x ", servo_size[2], " mm, ", servo_mass, " g"), str("drives the ", DR_NAME, "s"));
     if (FS_PR) bom("pushrod", 2, str(pushrod_d, " mm steel wire, ", bom_mm(FP_RL + 12), " mm (", FP_RL, " mm eye to eye, Z-bends)"), "servo arm -> torque rod crank");
-    if (ST_ON) bom("servo tray screw", FS_HO ? 1 : 4, str("M2 x ", FS_HO ? 8 : 6, " self-tapping"), FS_HO ? "both servo_trays' stacked ears -> socket in body_tail's floor" : "servo_tray ears -> sockets in body_tail's floor");
+    if (ST_SCR) bom("servo tray screw", FS_HO ? 1 : 4, str("M2 x ", FS_HO ? 8 : 6, " self-tapping"), FS_HO ? "both servo_trays' stacked ears -> socket in body_tail's floor" : "servo_tray ears -> sockets in body_tail's floor");
     if (FS_TAB) bom("servo tab screw", 4, str("M", servo_tabs[3] + 0.4, " self-tapping (the servo's)"), "servo tabs -> servo_mount rails");
   }
   if (WS) {
@@ -34,8 +34,8 @@ module report_bom() {
     if (servo_diag) bom("servo cover screw", 2*len(SV_SCR), "M2 x 8 countersunk self-tapping", "servo_cover -> tray posts");
     bom("servo extension lead", 2, str(bom_mm(servo_cell()[1] + bw + 100, 50), " mm"), "wing servo -> fuselage (cable corridor, side-wall bore)");
   }
-  if (EL_PIN) bom("elevon joint pin", 2, str(elevon_pin[0], " mm steel wire, ", 2*elevon_pin[1], " mm"),
-      str("joins elevon and elevon_tip on the hinge axis (glued ", elevon_pin[1], " mm into each part's tube)"));
+  if (EL_PIN) bom("elevon joint pin", 2*(EL_N - 1), str(elevon_pin[0], " mm steel wire, ", 2*elevon_pin[1], " mm"),
+      str(EL_N > 2 ? "joins the elevon parts" : "joins elevon and elevon_tip", " on the hinge axis (glued ", elevon_pin[1], " mm into each part's tube)"));
   bom("TPU hinge", 2*HS_N, "printed (part hinges, TPU 95A)", "control surfaces");
   for (j = [0, 1]) if (AR_ON && ar_on(j))
     bom(str("alignment rod (", ["nose / tail", "tail / cone"][j], " joint)"), 2, str(align_rod[0], " mm carbon or steel, ", AR_L[j][0] + AR_L[j][1] - 1, " mm"),

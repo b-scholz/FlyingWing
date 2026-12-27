@@ -137,6 +137,29 @@ const NP_SHIFT = {
 };
 const short = (p) => p.replace(/^designs\/|\.scad$/g, "");
 
+// The control-surface settings that need each other (lib/layout.scad, lib/fservo.scad assert them): the changes that go with
+// setting parameter name to value, given the present values: value(n) -> expression. {parameter: expression}; empty: none.
+export function controlPartners(name, value, present) {
+  const v = (n) => (n === name ? value : present(n) ?? "").trim(), out = {};
+  const four = v("wing_sections") === "4", set = (n, x) => { if (v(n) !== x) out[n] = x; };
+  if (name === "flaperon" && value.trim() === "true") {
+    set("elevon_root", "false"); set("servo_place", '"fuselage"');         // torque rods drive the flaperons
+    if (unq(v("fservo_drive")) === "horn") set("fservo_drive", '"direct"');   // (the horn drive turns an elevon at the root face)
+  }
+  if (name === "elevon_root" && value.trim() === "true") {
+    set("flaperon", "false");
+    if (four) set("hinge_stations", "[]");                                  // one elevon part per wing section: two hinges each
+  }
+  if (name === "elevon_root" && value.trim() === "false" && unq(v("servo_place")) === "fuselage" && v("flaperon") !== "true") set("servo_place", '"wing"');
+  if (name === "flaperon" && value.trim() === "false" && unq(v("servo_place")) === "fuselage" && v("elevon_root") !== "true") set("servo_place", '"wing"');
+  if (name === "servo_place" && unq(value) === "fuselage" && v("flaperon") !== "true" && v("elevon_root") !== "true") {
+    set("elevon_root", "true");                                             // the torque rods start at the root face
+    if (four) set("hinge_stations", "[]");
+  }
+  if (name === "servo_place" && unq(value) === "wing") set("flaperon", "false");
+  return out;
+}
+
 // base design + overrides for a configuration {span, motor, stab, control, bed}
 export function resolveConfig(feats, c) {
   const want = wantFlags(c);
@@ -161,10 +184,12 @@ export function resolveConfig(feats, c) {
       for (const [name, v] of Object.entries(donor.values))
         if (comp(name) && base.values[name] !== undefined && base.values[name] !== v) { ov[name] = v; n++; }
       if (n) notes.push(`${FLAG_PARAM[k]}: ${n} value${n > 1 ? "s" : ""} from ${donor.path.replace(/^designs\/|\.scad$/g, "")}`);
+    } else if (k === "servo" && x === "fuselage" && base.drop) {
+      notes.push("servo_place: the fuselage servos lie on the hinge axis beside the drop bay (fservo_y)");
     } else if (k === "servo" && x === "fuselage" && (dn = nearest(feats, k, x, c.span, cost))) {
       let n = 0;
       for (const [name, v] of Object.entries(dn.values))
-        if (/^(fservo_drive|pushrod_d|servo_slot)$/.test(name) && base.values[name] !== v) { ov[name] = v; n++; }
+        if (/^(fservo_drive|fservo_y|pushrod_d|servo_slot)$/.test(name) && base.values[name] !== v) { ov[name] = v; n++; }
       notes.push(`servo_place: no design of this size has fuselage servos - drive ${n ? "(" + n + " values) " : ""}from ${dn.path.replace(/^designs\/|\.scad$/g, "")}, the rest default: check the fit`);
     } else if (ADAPT[k] && x && k !== "flap" && (dn = nearest(feats, k, x, c.span, cost))) {
       notes.push(ADAPT[k](base, dn, ov, same));
@@ -179,6 +204,20 @@ export function resolveConfig(feats, c) {
   if (want.flap && unq(ov.fservo_drive ?? base.values.fservo_drive) === "horn" && (dn = nearest(feats, "flap", true, c.span, cost))) {
     for (const n of ["fservo_drive", "pushrod_d", "servo_slot"]) if (dn.values[n] !== undefined) ov[n] = dn.values[n];
     notes.push(`flaperon: fuselage servo drive as ${short(dn.path)}, check the fit`);
+  }
+  // a full-span elevon on 4 sections is one part per wing section: two hinges per part, clear of the joint pins
+  if (want.eroot && base.sections === 4 && !base.eroot) {
+    ov.hinge_stations = "[]";
+    notes.push("elevon_root: one elevon part per wing section, two hinges each (hinge_stations = [])");
+    // (tools/aeroelastic.py on the 2.2 m wing: roll effectiveness at the dive speed 0.12, with wing servos 0.4, flaperons 0.5)
+    if (want.servo === "fuselage") notes.push("a full-span elevon this long twists when it is driven from the root only: weak roll control at high speed and less flutter margin - flaperons or wing servos are stiffer (make aeroelastic)");
+  }
+  // a drop bay adapted to this size: the fuselage servos beside its slot, as far out as in the design it comes from
+  if (want.drop && !base.drop && want.servo === "fuselage" && (dn = nearest(feats, "drop", true, c.span, cost))) {
+    const k = nums(base.values.root_chord)[0]/nums(dn.values.root_chord)[0];
+    ov.fservo_y = r1(nums(dn.values.fservo_y)[0]*k);
+    ov.fservo_case_aft = dn.values.fservo_case_aft;
+    notes.push(`fservo_y: ${ov.fservo_y} mm, the fuselage servos beside the drop bay, check the fit`);
   }
   const nps = NP_SHIFT[short(base.path)];
   if (want.winglet !== base.winglet) {
@@ -379,7 +418,7 @@ export function openWizard({ files, designs, el, current, onCreate, evaluate }) 
       return [
         choice("control", "wing", "Elevons, a servo in each wing", "elevons on the outer wing, driven by a servo in the flap section's bay"),
         choice("control", "wingfull", "Full-span elevons, a servo in each wing", "the elevon runs from the root face to the tip, driven by a servo in the wing (horn and pushrod)"),
-        choice("control", "fuselage", "Full-span elevons, servos in the fuselage", "the elevon runs from the root face to the tip, torque rods from the fuselage"),
+        choice("control", "fuselage", "Full-span elevons, servos in the fuselage", "the elevon runs from the root face to the tip, torque rods from the fuselage" + (four ? "; on this size the long elevon twists: flaperons or wing servos are stiffer" : "")),
         choice("control", "flaperon", "Elevons and flaperons", "flaperons inboard (fuselage servos, torque rods), elevons outboard (wing servos)"
           + (four ? "" : "; the wing becomes 4 sections per side (root | mid | flap | tip)")),
       ];

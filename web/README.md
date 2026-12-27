@@ -15,7 +15,8 @@ library without installing anything: open it from disk (double-click), no server
   the battery must sit further forward for the target static margin, a lighter battery where a glider is nose-heavy; what
   still misses is listed on the last step. Every combination of the chosen size is
   checked in the background: each option shows how many combinations pass the design checks, the last step the
-  failing checks of the exact choice. `node test/wizard_combos.mjs` checks all of them from the command
+  failing checks of the exact choice. In the parameter panel, settings that need each other change together
+  (`flaperon`, `elevon_root`, `servo_place`: `controlPartners`), with a note above the list. `node test/wizard_combos.mjs` checks all of them from the command
   line, also that the optimiser has a feasible start.
 * **Design**: edit the parameters - the essentials first (configuration, aerodynamics, weight & balance), every
   parameter in its Customizer group (as in `designs/wing1860_fin_motor.scad`, with their documentation) under "All

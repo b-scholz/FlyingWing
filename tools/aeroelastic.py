@@ -58,12 +58,12 @@ include <@DESIGN@>
 part = "none";
 hinge_stations = [for (k = [0:@N@]) k/@N@];            // (a reassignment is evaluated where the design assigns it: literals only)
 flaperon_hinge_stations = [for (k = [0:@N@]) k/@N@];
-echo(str("AEJSON ", [[EL_S0, EL_S1, elevon_cap, EL_SM, EL_TWO ? 1 : 0, EL_PIN ? 1 : 0, EL_PIN ? EL_PIN_Z : [0, 0], HS_W, HS_SW, HS_TAPER,
+echo(str("AEJSON ", [[EL_S0, EL_S1, elevon_cap, EL_JS, EL_TWO ? 1 : 0, EL_PIN ? 1 : 0, EL_PIN_Z, HS_W, HS_SW, HS_TAPER,
   WJ, WS ? SV_CC : [0, 0], servo_size, hinge_slot, flaperon ? 1 : 0, flaperon ? FP_S0 : 0, flaperon ? FP_S1 : 0, S,
   atan2(abs(HINGE_X1 - HINGE_X0), HAX_L), hinge_tpu, elevon_throw, FS ? 1 : 0],
   [for (i = [0:HS_N - 1]) [hs_s(i), hs_depth("wing", i), hs_depth("elevon", i)]]]));
 """
-AEK = ["EL_S0", "EL_S1", "cap", "EL_SM", "EL_TWO", "EL_PIN", "PIN_Z", "HS_W", "HS_SW", "HS_TAPER", "WJ", "SV_CC", "servo_size",
+AEK = ["EL_S0", "EL_S1", "cap", "EL_JS", "EL_TWO", "EL_PIN", "PIN_Z", "HS_W", "HS_SW", "HS_TAPER", "WJ", "SV_CC", "servo_size",
        "hinge_slot", "flaperon", "FP_S0", "FP_S1", "S", "hinge_sweep", "hinge_tpu", "throw", "FS"]
 
 
@@ -368,9 +368,9 @@ def feasible(S, hs, dmin):
         return False
     bans = []
     if S.surf == "el" and A["EL_PIN"]:
-        bans.append((A["PIN_Z"][0] - 3, A["PIN_Z"][1] + 3))
+        bans += [(a - 3, b + 3) for a, b in A["PIN_Z"]]
     if S.surf == "el" and A["EL_TWO"] and not A["EL_PIN"]:
-        bans.append((A["EL_SM"] - 3, A["EL_SM"] + 3))
+        bans += [(j - 3, j + 3) for j in A["EL_JS"]]
     for j in A["WJ"]:
         if S.s0 + 5 < j < S.s1 - 5:
             bans.append((j - 3, j + 3))
@@ -391,7 +391,7 @@ def feasible(S, hs, dmin):
     # 2 hinges per part (the part joints of the surface)
     cuts = [j for j in A["WJ"] if S.s0 + 5 < j < S.s1 - 5]
     if S.surf == "el" and A["EL_TWO"]:
-        cuts = sorted(set(cuts + [A["EL_SM"]]))
+        cuts = sorted(set(cuts + A["EL_JS"]))
     edges = [S.s0] + cuts + [S.s1]
     for a, b in zip(edges[:-1], edges[1:]):
         if sum(1 for h in hs if a <= h <= b) < 2 and any(a <= h <= b for h in S.hs):
@@ -601,8 +601,8 @@ class Aeroelastic:
                         self._rigid(rz, rx, x/1000, z/1000, (sc["bw"] + sv)/1000, xcg)
                         rows_z.append(rz); rows_x.append(rx); mass.append(mk/len(P))
                         SB += mk/len(P)*(x - hx); mtot += mk/len(P)
-            if S.pin:                                        # the steel pin on the axis at the elevon joint
-                sv = S.AE["EL_SM"]; mp = 7.85e-6*math.pi/4*4*(S.AE["PIN_Z"][1] - S.AE["PIN_Z"][0])   # 2 mm steel
+            for sv, (pa, pb) in zip(S.AE["EL_JS"], S.AE["PIN_Z"]) if S.pin else ():      # the steel pins on the axis at the elevon joints
+                mp = 7.85e-6*math.pi/4*4*(pb - pa)   # 2 mm steel
                 kk = int(np.argmin(abs(s - sv))); wts = np.interp(sv, nodes, np.arange(nn)); i0 = int(min(nn - 2, math.floor(wts))); t = wts - i0
                 rz, rx = np.zeros(N), np.zeros(N)
                 rz[:nW] = IW[kk]; rz[nW:2*nW] = IR[kk]*(D.st[kk]["hinge"][0] - D.xax[kk])/1000

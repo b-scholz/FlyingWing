@@ -46,7 +46,7 @@ module exploded_drive() if (FS_PR) exploded_pushrod(); else if (FS_HO) exploded_
     label("servo_tray: screwed to the cavity floor", o + [-km - 15, -12, 20], 4.5);
     label(str(torque_rod_d, FS_CO ? " mm straight rod on the axis, " : " mm torque rod: Z-bend in the arm, ", TB_ON ? str("brass bushing ", torque_bush[0], " x ", torque_bush[1], " x ", TB_L, " mm in the side wall,") : "bearing bore through the side wall,"), [r[0] + 75, -(bw + kr + 6), 20], 4.5);
     label(str("glued ", torque_len, " mm into the tube on the hinge axis in the ", DR_NAME), [r[0] + 75, -(bw + kr + 14), 20], 4.5);
-    label(str("ELEVON (root -> tip, 2 parts), ", HS_N, " flat hinges"), [xte(sc*0.85) + 45, -(bw + sc*0.85), 20], 5);
+    label(str("ELEVON (root -> tip, ", EL_N, " parts), ", HS_N, " flat hinges"), [xte(sc*0.85) + 45, -(bw + sc*0.85), 20], 5);
     label("ROOT SECTION (ends in the hinge face)", [xle(sc*0.85) - 10, -(bw + sc*0.97), 20], 5);
     label("FUSELAGE (aft part, cut)", [tail_x - 30, 8, 30], 5);
   }
@@ -95,7 +95,7 @@ module exploded_horn() {
     label(str("SERVO ", servo_size[0], " x ", servo_size[1], " x ", servo_size[2], " (tabs cut off): slides outboard along the hinge axis into the pod's bay"), o + [-60, ks + 22, 20], 4.5);
     label(str("stock horn cut to ", round(HS_H*10)/10, " mm high, ", servo_arm[0], " mm arm: glued into the slot in the elevon's inboard end"), o + [10, -(bw - FS_O[1]) - 16, 26], 4.5);
     label("dome bore through the end wall (cap cut off)", o + [-40, -(bw - FS_O[1]) - 4, 30], 4.5);
-    label(str("ELEVON (root -> tip, 2 parts), ", HS_N, " flat hinges"), [xte(sc*0.85) + 45, -(bw + sc*0.85), 20], 5);
+    label(str("ELEVON (root -> tip, ", EL_N, " parts), ", HS_N, " flat hinges"), [xte(sc*0.85) + 45, -(bw + sc*0.85), 20], 5);
     label("ROOT SECTION (ends in the hinge face)", [xle(sc*0.85) - 10, -(bw + sc*0.97), 20], 5);
     label("FUSELAGE (aft part with the servo pods, cut)", [tail_x - 30, 8, 30], 5);
   }

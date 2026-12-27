@@ -106,7 +106,7 @@ module exploded_flap() if (!WS) exploded_drive(); else {
   scr = sv2p(SV_SCR[len(SV_SCR) - 1][0], SV_SCR[len(SV_SCR) - 1][1], -2) + sv_out(kc + ksc);
   hng = hinge_pt(hs_s(HS_N - 1)) + ke/2;
   elv = [xte(hs_s(HS_N - 1)) - 6, hinge_pt(hs_s(HS_N - 1))[1], hs_s(HS_N - 1) + 15] + ke;
-  rows = [[two_sec ? "8  elevon (1 vase part)" : "8  elevon + elevon_tip (2 vase parts, sleeve joint at the flap / tip joint)", elv],
+  rows = [[two_sec ? "8  elevon (1 vase part)" : EL_N > 2 ? str("8  elevon ... elevon_tip (", EL_N, " vase parts, sleeve joints at the wing joints)") : "8  elevon + elevon_tip (2 vase parts, sleeve joint at the flap / tip joint)", elv],
           [str("7  ", HS_N, " x printed TPU hinge (part hinges): glue into the slots of the wing and elevon"), hng],
           [str("6  ", len(SV_SCR), " x countersunk self-tapping screw", len(SV_SCR) > 1 ? "s" : "", ": cover -> tray post", len(SV_SCR) > 1 ? "s" : ""), scr],
           ["5  1 mm pushrod: Z-bends, arm hole -> middle horn hole", (arm_hole + horn_hole + ke)/2 + sv_out(kp)],
@@ -136,7 +136,7 @@ module exploded_flap() if (!WS) exploded_drive(); else {
     if (horn_pad)
       color("Black") translate(fv([hinge_x_mm(HP_S0) + HP_DB + 5, 0, HP_S0] + ke) + [0, 0, 2]) linear_extrude(0.5)
         text("solid horn pad", size = 4.5*label_scale, halign = "left", valign = "center");
-    vlabel(str(two_sec ? "ELEVON (1 part, " : "ELEVON (2 parts into the tip, ", HS_N, " flat hinges, +-", elevon_throw, " deg)"),
+    vlabel(str(two_sec ? "ELEVON (1 part, " : str("ELEVON (", EL_N, elevon_root ? " parts, root -> tip, " : " parts into the tip, "), HS_N, " flat hinges, +-", elevon_throw, " deg)"),
            fv([xte(s2 + (s3 - s2)/2) + 24, 0, s2 + (s3 - s2)/2] + ke), 6);
     vlabel(two_sec ? "servo lead -> cable corridor -> root" : "servo lead -> cable corridor -> mid -> root", fv([cable_x(s2 - 25), 0, s2 - 30]), 5, -40, 9);
   }

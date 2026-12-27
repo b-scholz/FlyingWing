@@ -14,7 +14,7 @@ assert(wing_sections == 2 || wing_sections == 4, "wing_sections must be 2 or 4")
 two_sec = wing_sections == 2;
 // (4 sections: mid_count mid sections of mid_len each between the root and the flap section: parts mid, mid2, mid3, ...)
 assert(two_sec ? mid_count == 1 : mid_count >= 1, "mid_count must be >= 1 (and 1 with wing_sections = 2)");
-// the elevon in two parts (elevon | elevon_tip, sleeve joint at EL_SM): 4 sections, or elevon_root
+// the elevon in two or more parts (elevon | ... | elevon_tip, sleeve joints: EL_J, lib/hingeaxis.scad): 4 sections, or elevon_root
 EL_TWO = !two_sec || elevon_root;
 s1   = root_len;
 s2   = two_sec ? root_len : root_len + mid_count*mid_len;

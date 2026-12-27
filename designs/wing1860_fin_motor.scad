@@ -102,16 +102,17 @@ elevon_throw  = 30;     // max elevon deflection up and down (deg)
 elevon_nose_clear = 0.3; // nose radius margin over the farther skin at the axis (mm); the radius also keeps
                         // the elevon skin clear of the face's lips at +-elevon_throw
 elevon_root   = false;  // elevon over the whole span: the hinge axis and the elevon start at the root face (the root
-                        // section ends in the hinge face too; the elevon is two parts, joined at the first wing joint)
+                        // section ends in the hinge face too; with 2 wing sections the elevon is two parts, joined at the wing joint, with 4
+                        // one part per wing section: elevon, elevon2, ..., elevon_tip)
 flap_end_gap  = 1.0;    // free gap at the inboard end of the elevon
 elevon_tip_chord = 8;   // the elevon runs into the tip section and ends where its chord is this (mm)
 elevon_end_skin = 1.5;  // ... or where the skin over / under the hinge axis gets thinner than this (mm)
 elevon_cap    = 4;      // the elevon closes over its last mm (vase print top = outboard end)
-elevon_pin    = [2, 25]; // (2-part elevon) steel pin on the hinge axis across the elevon joint: [diameter, length into each
+elevon_pin    = [2, 25]; // (elevon in 2 or more parts) steel pin on the hinge axis across each elevon joint: [diameter, length into each
                         // part] (mm); aligns the parts on the axis and stiffens the joint; 0 diameter = none
 hinge_stations = [0.047, 0.42, 0.75, 0.836];     // flat hinges, fractions of the elevon span (2 per elevon part; the
                         // 2nd just outboard of the rear spar end: the tube would limit its flap-side slot; the 3rd clear of the
-                        // elevon_pin tube outboard of the elevon joint at s 675)
+                        // elevon_pin tube outboard of the elevon joint at s 675); [] = automatic, two per elevon part clear of the pins
 flaperon      = false;  // a second control surface per side: the flaperon from the root face to the flap section (s2),
                         // on the elevon's straight hinge axis (the root and mid sections end in the hinge face; the elevon runs
                         // from s2 into the tip as without it). mid_count + 1 vase parts joined by sleeves at the wing joints
@@ -213,6 +214,8 @@ torque_bush   = [3, 2.1, 0.1]; // (fuselage) brass tube bushing for the torque r
                           // (diameter): the steel rod would wear the printed LW-PLA bore (play at the elevon); [0, 0, 0] = none
 fservo_y      = 18;       // (fuselage) |Y| of the servo case's outboard face (on the hinge axis): the case lies
                           // inboard of it, the arm and the torque rod's Z-bend just outboard
+fservo_side   = false;    // (direct) the servos stand far outboard on the steep side of a belly pod (a drop bay always counts as
+                          // this): trays glued instead of screwed, thicker side wall round the torque rod
 fservo_case_aft = true;   // (fuselage) the case lies aft of the shaft (the shaft is servo_shaft[0] off its centre),
                           // clear of the spar joiner; false: ahead of it
 fservo_arm_fwd = true;    // (fuselage) the servo arm points forward at neutral (the cavity is taller there), else aft

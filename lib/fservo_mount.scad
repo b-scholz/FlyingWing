@@ -45,7 +45,9 @@ function fs_mid_gap()  = 2*min([for (x = [FS_X0, FS_X1], z = [-FS_T/2, FS_T/2]) 
 function fs_joiner_gap() = min([for (y = [-FS_W, -FS_W/2, FS_TY1], z = [-FS_T/2, FS_T/2]) let(p = fs2a([FS_TX0, y, z]))
                                  p[0] - (spar_pt_ac(1, p[1] - bw)[0] + (rear_spar_d + 4)/2)]);
 // mount: seat (z = -T/2) down to the cavity floor + glue gap, over the case footprint (local z of the floor)
-function fs_floor_z(x, y) = let(p = fs2a([x, y, 0])) (cav_floor(p[0], p[1]) - p[2])/FS_EZ[2];
+// (plumb below the point, then where the frame's slightly tilted z meets a steep floor: a belly pod's sides)
+function fs_floor_z1(x, y, z) = let(p = fs2a([x, y, z])) z + (cav_floor(p[0], p[1]) - p[2])/FS_EZ[2];
+function fs_floor_z(x, y) = let(z = fs_floor_z1(x, y, 0)) FS_SIDE ? fs_floor_z1(x, y, fs_floor_z1(x, y, z)) : z;
 function fs_mh() = [for (x = [FS_X0, FS_CX, FS_X1], y = [-FS_W, -FS_W/2, 0]) -FS_T/2 - (fs_floor_z(x, y) + 0.2)];   // block heights
 function fs_mount_m() = FS_HO ? 1.24*0.35*((ST_PX[1] - ST_PX[0])*(ST_PY[1] - ST_PY[0])*(ST_PZ[1] - ST_PZ[0])
                                               + (ST_PX[1] - ST_EARS[0][0] + ST_ER)*(FS_BY0 - ST_EARS[0][1] + ST_ER)*4)/1000   // (tray: ~35 % solid)
@@ -79,7 +81,7 @@ else if (FS) both_sides() {
   translate(ex*30*FS_EY) fs_bush_ac();
 }
 
-module fs_report() { fs_report0(); st_report(); }
+module fs_report() { fs_report0(); st_report(); fs_slot_report(); }
 module fs_report0() if (FS_PR) fp_report(); else if (FS_CO) fs_co_report(); else if (FS_HO) fs_ho_report(); else if (FS) {
   echo(str("fuselage servos (servo ", servo_size, ", ", servo_mass, " g): lying flat in the cavity, output shaft on the hinge axis, case ",
            fservo_case_aft ? "aft" : "ahead", " of the shaft, arm ", fservo_arm_fwd ? "forward" : "aft", " at neutral, outboard face at |Y| ", fservo_y, " (X ", FS_O[0], ", Z ", FS_O[2],
@@ -93,7 +95,7 @@ module fs_report0() if (FS_PR) fp_report(); else if (FS_CO) fs_co_report(); else
            " mm into the printed tube on the axis in the ", DR_NAME, "'s inboard end (bore ", torque_rod_d + spar_clearance, " mm)"));
   echo(str("servo_tray block: under each servo between a flat seat and the cavity floor", FS_TAB ? str(", lugs under the tabs (",
            servo_tabs[3], " mm pilot holes for the tab screws)") : "", ", ", FS_L, " x ", FS_W,
-           " mm, ", min(fs_mh()), " .. ", max(fs_mh()), " mm high, ~", fs_mount_m(), " g (screwed to the floor: servo_tray) -> ",
+           " mm, ", min(fs_mh()), " .. ", max(fs_mh()), " mm high, ~", fs_mount_m(), ST_SCR ? " g (screwed to the floor: servo_tray) -> " : " g (glued to the floor: servo_tray) -> ",
            ok(min(fs_mh()) >= 0.6, "TOO THIN")));
 }
 
@@ -238,6 +240,9 @@ module fp_report() {
 //      centre line, so both feet reach forward to one socket on the centre line ahead of the plugs, their ears stacked
 //      (right: on the floor, left: on top of it): one screw through both. Fit the right tray first.
 ST_ON  = FS && !FS_PR;
+// beside a drop bay (fservo_side): the trays are glued to the floor, not screwed - they stand on the steep side of the belly pod, where the ribs
+// round a socket would start in mid-air, and a screwdriver does not reach them beside the slot (the servos stay removable)
+ST_SCR = ST_ON && !FS_SIDE;
 ST_T   = servo_tray_screw[2];
 ST_ER  = 3.5;                                                    // ear half size
 ST_LIP = 1.2;                                                    // lip wall
@@ -280,7 +285,7 @@ module st_tray_rd() difference() {
                                        xb = k == 0 ? (FS_TAB ? FS_TX0 : FS_X0 - ST_LIP) + 0.01 : q[0] + ST_ER)
       height_slab(xa, xb, q[1] - ST_ER, q[1] + ST_ER, 4, 4, function(x, y) st_fz(x, y) + ST_T, function(x, y) st_fz(x, y));
   }
-  for (q = ST_EARS) translate([q[0], q[1], -50]) cylinder(d = servo_tray_screw[1], h = 100, $fn = 16);
+  if (ST_SCR) for (q = ST_EARS) translate([q[0], q[1], -50]) cylinder(d = servo_tray_screw[1], h = 100, $fn = 16);
   if (min(fs_mh()) >= 3.5) translate([FS_CX - 2, ST_YI - ST_LIP - 1, -FS_T/2 - 3]) cube([4, -ST_YI + ST_LIP + 3, 1.6]);   // cable tie
 }
 // horn: right (layer 0, its ear on the floor) / left (layer 1, its ear on top), both built on the right side
@@ -323,16 +328,27 @@ module st_cut(p, r, d0, d1) let(a = 2*r + 1) intersection() {
   st_foot(p, r);
   height_slab(p[0] - a, p[0] + a, p[1] - a, p[1] + a, 6, 6, function(x, y) cav_floor(x, abs(y)) + d1, function(x, y) cav_floor(x, abs(y)) - d0);
 }
-module st_sockets() if (ST_ON) both_sides() for (p = ST_PTS) {
+module st_sockets() if (ST_SCR) both_sides() for (p = ST_PTS) {
   st_cut(p, ST_RP, ST_SD, 1);
   for (r = ST_RR) difference() { st_cut(p, r + slit_w/2, ST_SD + 0.3, 1); st_cut(p, r - slit_w/2, ST_SD + 1.3, 2); }
 }
-module st_zones() if (ST_ON) both_sides() for (p = ST_PTS) st_foot(p, ST_RB + 1.5);
+module st_zones() if (ST_SCR) both_sides() for (p = ST_PTS) st_foot(p, ST_RB + 1.5);
+// drop bay: the servos' mounts beside the slot (the payload falls between them). Plan gap of a point [X, |Y|] to the slot
+// through the floor, the least of the mounts' footprints
+function fs_slot_gap(p) = p[0] < DR_X0 ? DR_X0 - p[0] : p[0] > DR_X1 ? p[0] - DR_X1 : abs(p[1]) - dr_wi(p[0]);
+FS_SLOT = !(FS && DR_ON) ? 99 : min([for (p = FS_PR ? [for (xs = FP_RAILS, u = [0:0.25:1], y = concat(FP_MY, FP_WEB)) [lerp(xs[0], xs[1], u), y]]
+    : concat([for (q = ST_EARS, dx = [-1, 1], dy = [-1, 1]) fs2a([q[0] + dx*ST_ER, q[1] + dy*ST_ER, 0])],
+             FS_HO ? [] : [for (u = [0:0.1:1], y = [ST_YI - ST_LIP, 0]) fs2a([lerp(FS_X0 - ST_LIP, FS_X1 + ST_LIP, u), y, 0])])) fs_slot_gap(p)]);
+module fs_slot_report() if (FS && DR_ON)
+  echo(str("fuselage servos beside the drop bay: ", FS_PR ? "servo_mounts" : "servo_trays", " ", FS_SLOT, " mm clear of the slot (the payload falls between them)",
+           FS_SLOT >= 1 ? " -> OK" : " -> DOES NOT FIT: OVERLAPS THE SLOT (move the servos outboard: fservo_y)",
+           "; glue them to the floor and reach the servos through the open door, without the payload"));
 module st_report() if (ST_ON)
   echo(str("servo_tray (2, PLA, 20 % infill): ", FS_HO ? str("a plug in the bay behind each servo (", ST_PX[1] - ST_PX[0], " x ", ST_PZ[1] - ST_PZ[0], " mm, ", ST_PY[1] - ST_PY[0],
              " mm long, 0.15 mm clearance; the gable ahead of the case stays free for the lead) holding the case against the end wall, its foot on the floor; both feet reach to one M2 screw on the centre line at X ",
              ST_PTS[0][0], " (ears stacked: fit the right tray first, the left one's ear on top of it)")
            : str("the block under each servo (seat to floor) with ", ST_LH, " mm lips round the case (dropped in from above)", min(fs_mh()) >= 3.5 ? ", a cable-tie tunnel under the seat" : "",
                  ", two ears on the floor at the case ends (X ", [for (p = ST_PTS) p[0]], ", |Y| ", [for (p = ST_PTS) p[1]], ")"),
-           "; ", len(ST_PTS)*(FS_HO ? 1 : 2), " M2 x ", FS_HO ? 8 : 6, " self-tapping screws (clearance ", servo_tray_screw[1], " mm) into sockets in the cavity floor (pilot ", servo_tray_screw[0], " mm, ", ST_SD,
-           " mm deep, 2 reinforcing ring slits); ears ", ST_T, " mm, ear clearance in the cavity ", st_ear_fit(), " mm -> ", ok(st_ear_fit() >= 0 && ST_SD >= 2, "TIGHT")));
+           !ST_SCR ? str("; glued to the cavity floor", drop_bay ? "" : " with the servos, before body_end closes the fuselage", "; ears ", ST_T, " mm, ear clearance in the cavity ", st_ear_fit(), " mm -> ", ok(st_ear_fit() >= 0, "TIGHT")) :
+           str("; ", len(ST_PTS)*(FS_HO ? 1 : 2), " M2 x ", FS_HO ? 8 : 6, " self-tapping screws (clearance ", servo_tray_screw[1], " mm) into sockets in the cavity floor (pilot ", servo_tray_screw[0], " mm, ", ST_SD,
+           " mm deep, 2 reinforcing ring slits); ears ", ST_T, " mm, ear clearance in the cavity ", st_ear_fit(), " mm -> ", ok(st_ear_fit() >= 0 && ST_SD >= 2, "TIGHT"))));

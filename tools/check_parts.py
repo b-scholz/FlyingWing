@@ -36,7 +36,7 @@ import numpy as np
 # vase-mode parts (the part list itself comes from the design: its PARTS echo, lib/parts.scad)
 VASE = ["root", "mid", "flap", "outer", "elevon", "elevon_tip", "tip", "body_nose", "body_tail", "body_end",
         "hatch_nose", "hatch_tail", "drop_door", "fin", "winglet_root", "winglet"]
-VASE_RE = re.compile(r"^(mid|flaperon)\d*$")              # mid2, mid3, ...; flaperon, flaperon2, ...
+VASE_RE = re.compile(r"^(mid|flaperon|elevon)\d*$")       # mid2, mid3, ...; flaperon, flaperon2, ...; elevon2, ...
 BODY_LW = ("body_", "hatch_", "drop_")                       # these use body_lw, every other vase part line_width
 REPORT_FAIL = re.compile(r"TOO [A-Z]+|DOES NOT FIT|TOUCHES|OVERLAPS|UNSTABLE|\bFAIL")
 REPORT_WARN = re.compile(r"OUTSIDE")
