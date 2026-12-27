@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Structural analysis (FEM) of a design: spars, shell, joints, elevon hinges, impacts, load limits.
 
 Finite-element models (PyNite, open source 3D frame FEM, MIT: https://github.com/JWock82/Pynite) built from
@@ -24,7 +26,9 @@ lifting-line load distributions, fuselage sections):
      tip forces up and aft; winglet: lateral), nose (the fuselage nose as a beam of its sandwich wall sections,
      head-on and 30 deg). For each: stiffness, force at first failure, elastic energy, the strike speed it takes
      elastically, the crush depth a strike at the scenario speed needs. LE construction study: spokes, nose-box
-     depth, skin lines.
+     depth, skin lines. LE crash (an obstacle at --vcrash): progressive crushing from the LE to the main spar, the
+     crush force from the walls the crush front cuts at their mean crush stress (or the buckling stress), the
+     energy against the strike's; crash construction study (no box, ribs through the box, spokes, box depth, skin).
   5  Limits: structural positive / negative load factors (governing component), V-n diagram with the stall
      lines and gust lines, manoeuvre speed.
   6  Spar joiner and centre fuselage (tools/joiner_fem.py): the clamped wing's root reactions (model B, both sides) on
@@ -37,7 +41,8 @@ lifting-line load distributions, fuselage sections):
 Writes output/<design>/report/fem.md (+ fem_*.png, fem.json): the results, a judgement of the design and
 recommendations for the CAD library (spars, hinges, leading edge, nose).
 
-Materials are ASSUMED typical values (see MAT): change them for your filament / rods. Vase parts are anisotropic:
+Materials are ASSUMED typical values (see MAT) until the bending-shear test (docs/print-test.md, step 5) has measured
+your LW-PLA's E, G, st_z and tau (printtest/material.json, loaded here); change the others for your rods. Vase parts are anisotropic:
 the wing sections print standing on their root face, so spanwise bending stresses in the skin act ACROSS the
 layers (interlayer strength); the section plane (LE impact) is the layer plane; the fuselage nose prints nose up.
 
@@ -45,7 +50,9 @@ usage: .venv/bin/python tools/fem_wing.py designs/wing1m_winglet.scad [--out out
        [--nlim 5 --nneg 2.5 --sf 1.5 --vd 25 --gust 5 --clmin -0.35] [--quick]
 """
 import argparse, json, math, os, re, shutil, subprocess, sys, itertools
+from fwrun import run          # subprocess.run that reports failed commands
 import numpy as np
+import material
 from shapely.geometry import Polygon, LineString, Point
 from Pynite import FEModel3D
 
@@ -66,6 +73,7 @@ MAT = {
     "glue_pla": dict(tau=5.0, st=5.0, name="epoxy PLA on PLA"),
     "screw_m2": dict(F=150.0, name="M2 self-tapping screw in printed PLA, shear (bearing in the pilot hole)"),
 }
+material.load(MAT["lwpla"])      # E, G, st_z, tau measured by the bending-shear test (printtest/material.json), if there
 # carbon rod / tube catalogue: (label, outer d, inner d)
 RODS_MAIN = [("3 rod", 3, 0), ("4x3 tube", 4, 3), ("4 rod", 4, 0), ("5x3 tube", 5, 3), ("5 rod", 5, 0), ("6x4 tube", 6, 4),
              ("8x6 tube", 8, 6), ("10x8 tube", 10, 8), ("12x10 tube", 12, 10), ("14x12 tube", 14, 12), ("16x14 tube", 16, 14)]
@@ -76,30 +84,47 @@ EXPORT = r"""
 include <@DESIGN@>
 part = "none";
 FX_S_END = winglet ? S + winglet_stub : S;
+// JSON objects (named keys): jobj([[key, value], ...]); a string value is quoted, [key, json, true] inserts json as is
+function FX_jv(v) = is_string(v) ? str("\"", v, "\"") : str(v);
+function FX_join(l, i = 0) = i >= len(l) ? "" : str(i > 0 ? ", " : "", l[i], FX_join(l, i + 1));
+function jobj(kv) = str("{", FX_join([for (p = kv) str("\"", p[0], "\": ", len(p) > 2 && p[2] ? p[1] : FX_jv(p[1]))]), "}");
 FX_SG = qsort(concat([for (k = [0:56]) FX_S_END*k/56], flaperon ? [FP_S0, FP_S1] : [], [s1, s2, s3, EL_S0, EL_S1, min(main_spar_end, FX_S_END), min(rear_spar_end, FX_S_END),
                    for (f = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]) FX_S_END*f]));
 FX_SS = [for (i = [0:len(FX_SG) - 1]) if (FX_SG[i] <= FX_S_END && (i == 0 || FX_SG[i] - FX_SG[i - 1] > 0.8)) FX_SG[i]];
 function FX_p2(r, s) = [for (q = r) let(p = to3d(q, s)) [p[0], p[1]]];
 function FX_in_face(s) = has_face(s) && s <= EL_S1;
 function FX_el_on(s) = (s >= EL_S0 && s <= EL_S1) || (flaperon && s >= FP_S0 && s <= FP_S1);   // a control surface
-FX_STN = [for (s = FX_SS) [s, xle(s), chord(s), twist(s), x_c4(s), af_blend(s, function(i) airfoils[i][3]),
-        FX_p2(FX_in_face(s) ? wing_ring(s) : foil_ring(s), s), FX_el_on(s) ? FX_p2(elevon_ring(s), s) : [],
-        hinge_pt(s), spar_axis_pt(0, s), spar_axis_pt(1, s), FX_p2([nose_hub(s)], s)[0], FX_p2(foil_ring(s), s), xte(s)]];
+FX_STN = [for (s = FX_SS) jobj([["s", s], ["xle", xle(s)], ["c", chord(s)], ["tw", twist(s)], ["xc4", x_c4(s)],
+        ["cm", af_blend(s, function(i) airfoils[i][3])], ["ring", FX_p2(FX_in_face(s) ? wing_ring(s) : foil_ring(s), s)],
+        ["elring", FX_el_on(s) ? FX_p2(elevon_ring(s), s) : []], ["hinge", hinge_pt(s)], ["main", spar_axis_pt(0, s)],
+        ["rear", spar_axis_pt(1, s)], ["hub", FX_p2([nose_hub(s)], s)[0]], ["foil", FX_p2(foil_ring(s), s)], ["xte", xte(s)]])];
 FX_LLX = [for (q = LL_G) [q[0], q[1], q[2], q[3], q[6], q[7], q[8], ll_cm(q[0])]];
 FX_XB = [for (k = [0:30]) lerp(X_NOSE + 0.5, JOINER_X0, k/30)];
 FX_BODY = [for (X = FX_XB) [X, f_ring(X), X >= CAV_X0 + 0.5 ? cav_ring(X) : [], X >= HATCH_X0 && X <= HT_X1 ? hatch_ho(X) : 0]];
 FX_HSX = [for (i = [0:HS_N - 1]) [hs_s(i), hs_len(i), hs_depth("wing", i), hs_depth("elevon", i)]];
 FX_WNG_M = [for (i = [0:NWS]) ITEMS[i][0]];
-FX_SCAL = [span, bw, S, FX_S_END, s1, s2, s3, AREA, MAC, AR, AUW, M_EMPTY, battery_mass, X_BATT_BUILT, CG_BUILT, NP,
-        cl_design, CL_STALL, LL_AT[0], LL_AA[0], line_width, slit_w, bridge_h, ribgrid, rho_wing, rho_body, body_lw, body_wall,
-        main_spar_d, rear_spar_d, main_spar_end, rear_spar_end, spar_clearance, main_spar_gpm, rear_spar_gpm,
-        joint_len, joint_gap, EL_S0, EL_S1, EL_SM, elevon_throw, hinge_gap, hinge_slot[0], hinge_slot[2], hinge_tpu[0], hinge_tpu[1],
-        hinge_tpu[2], FS ? 1 : 0, torque_rod_d, FS ? FS_ROD_L : 0, torque_len, nose_box ? 1 : 0, nose_box_pos, nose_spokes,
-        winglet ? 1 : 0, winglet ? WL_M : 0, winglet ? WL_HV : 0, winglet ? winglet_chord[0] : 0, winglet ? winglet_t : 0,
-        winglet ? WL_SV : 0, X_NOSE, JOINER_X0, JOINER_X1, CAV_X0, hatch_w, WS ? servo_cell()[1] : 0,
-        WS ? servo_mass + servo_box_mass : 0, FX_WNG_M, tip_cap_len, two_sec ? 1 : 0, wing_z,
-        winglet ? WL_L4 : 0, root_chord, ell_fill, sweep, motor ? motor_mass : 0, tail_x, CONE_X2, elevon_cap, body_split, ledge_len,
-        flaperon ? 1 : 0, FP_S0, FP_S1, WS ? 1 : 0];
+FX_SCAL = [["span", span], ["bw", bw], ["S", S], ["S_END", FX_S_END], ["s1", s1], ["s2", s2], ["s3", s3],
+        ["AREA", AREA], ["MAC", MAC], ["AR", AR], ["AUW", AUW], ["M_EMPTY", M_EMPTY], ["m_batt", battery_mass],
+        ["X_BATT", X_BATT_BUILT], ["CG", CG_BUILT], ["NP", NP], ["cl_design", cl_design], ["CL_STALL", CL_STALL],
+        ["AT0", LL_AT[0]], ["AA0", LL_AA[0]], ["lw", line_width], ["slit_w", slit_w], ["bridge_h", bridge_h],
+        ["ribgrid", ribgrid], ["rho_wing", rho_wing], ["rho_body", rho_body], ["body_lw", body_lw],
+        ["body_wall", body_wall], ["main_d", main_spar_d], ["rear_d", rear_spar_d], ["main_end", main_spar_end],
+        ["rear_end", rear_spar_end], ["spar_clear", spar_clearance], ["main_gpm", main_spar_gpm],
+        ["rear_gpm", rear_spar_gpm], ["joint_len", joint_len], ["joint_gap", joint_gap], ["EL_S0", EL_S0],
+        ["EL_S1", EL_S1], ["EL_SM", EL_SM], ["throw", elevon_throw], ["hinge_gap", hinge_gap],
+        ["hs_w", hinge_slot[0]], ["hs_t", hinge_slot[2]], ["hs_leaf", hinge_tpu[0]], ["hs_web", hinge_tpu[1]],
+        ["hs_flex", hinge_tpu[2]], ["FS", FS ? 1 : 0], ["torque_d", torque_rod_d], ["torque_L", FS ? FS_ROD_L : 0],
+        ["torque_len", torque_len], ["nose_box", nose_box ? 1 : 0], ["nose_pos", nose_box_pos],
+        ["nose_spokes", nose_spokes], ["winglet", winglet ? 1 : 0], ["WL_M", winglet ? WL_M : 0],
+        ["WL_HV", winglet ? WL_HV : 0], ["WL_C", winglet ? winglet_chord[0] : 0], ["WL_T", winglet ? winglet_t : 0],
+        ["WL_SV", winglet ? WL_SV : 0], ["X_NOSE", X_NOSE], ["JOINER_X0", JOINER_X0], ["JOINER_X1", JOINER_X1],
+        ["CAV_X0", CAV_X0], ["hatch_w", hatch_w], ["servo_s", WS ? servo_cell()[1] : 0],
+        ["servo_m", WS ? servo_mass + servo_box_mass : 0], ["WNG_M", FX_WNG_M], ["tip_cap", tip_cap_len],
+        ["two_sec", two_sec ? 1 : 0], ["wing_z", wing_z], ["WL_L4", winglet ? WL_L4 : 0], ["root_chord", root_chord],
+        ["ell_fill", ell_fill], ["sweep", sweep], ["motor_mass", motor ? motor_mass : 0], ["tail_x", tail_x],
+        ["CONE_X2", CONE_X2], ["elevon_cap", elevon_cap], ["body_split", body_split], ["ledge_len", ledge_len],
+        ["flaperon", flaperon ? 1 : 0], ["FP_S0", FP_S0], ["FP_S1", FP_S1], ["WS", WS ? 1 : 0],
+        ["ribs_nose", RIBS_NOSE ? 1 : 0]];
 // spar joiner and the fuselage between the root faces (tools/joiner_fem.py): Y stations (right side), per spar the
 // cavity floor / ceiling and half width at the sleeve axis, the fuselage's longitudinal section (X, top, bottom) at Y
 FX_JY = qsort(concat([for (k = [0:36]) bw*k/36], [joiner_a(0), joiner_rib_y, bw - body_wall/2, 0.5, joiner_gap/2, JB_W/2, JS_Y],
@@ -107,20 +132,20 @@ FX_JY = qsort(concat([for (k = [0:36]) bw*k/36], [joiner_a(0), joiner_rib_y, bw 
 FX_JS = [for (Y = FX_JY) [Y, [for (i = [0, 1]) let(P = joiner_p0(i) + Y*joiner_dir(i)) [P, cav_floor(P[0], Y), cav_ceil(P[0], Y), cav_a(P[0])]],
           let(x0 = b_xle(Y), x1 = b_xte(Y)) [for (k = [0:40]) let(X = lerp(x0, x1, k/40)) [X, b_up(X, Y), b_lo(X, Y)]],
           [for (k = [0:10]) cav_floor(lerp(JB_X[0], JB_X[1], k/10), min(Y, JB_W/2))]]];
-echo(str("JOINERJSON ", [[JOINER_T, joiner_a(0), joiner_d(0), joiner_d(1), joiner_dir(0), joiner_dir(1), joiner_p0(0), joiner_p0(1),
-          joiner_rib, joiner_rib_h, joiner_rib_y, joiner_plate, HATCH_X0, HT_X1, hatch_w, body_wall, body_lw, xle(0), xte(0), bw,
-          spar_clearance, drop_bay ? 1 : 0, JB_FLOOR ? 0 : 1, JB_W, JB_X, JB_ZT, JN_ZB, JS_P, JS_GRIP, joiner_gap, joiner_base_t,
-          joiner_screw, JOINER_X0, JOINER_X1], FX_JS]));
-echo(str("FEMJSON ", [FX_SCAL, FX_STN, FX_LLX, FX_BODY, FX_HSX, WSEC, [for (i = [0:len(ITEMS) - 1]) ITEMS[i]]]));
+echo(str("JOINERJSON ", jobj([["geo", jobj([["T", JOINER_T], ["a", joiner_a(0)], ["d0", joiner_d(0)],
+          ["d1", joiner_d(1)], ["dir0", joiner_dir(0)], ["dir1", joiner_dir(1)], ["p00", joiner_p0(0)],
+          ["p01", joiner_p0(1)], ["rib", joiner_rib], ["rib_h", joiner_rib_h], ["rib_y", joiner_rib_y],
+          ["plate", joiner_plate], ["hx0", HATCH_X0], ["hx1", HT_X1], ["hatch_w", hatch_w], ["wall", body_wall],
+          ["blw", body_lw], ["xle0", xle(0)], ["xte0", xte(0)], ["bw", bw], ["clear", spar_clearance],
+          ["drop", drop_bay ? 1 : 0], ["hang", JB_FLOOR ? 0 : 1], ["jb_w", JB_W], ["jb_x", JB_X], ["jb_zt", JB_ZT],
+          ["zb", JN_ZB], ["js_p", JS_P], ["js_grip", JS_GRIP], ["gap", joiner_gap], ["jb_t", joiner_base_t],
+          ["screw", joiner_screw], ["x0", JOINER_X0], ["x1", JOINER_X1]]), true],
+          ["stations", FX_JS]])));
+// FEMJSON: one object; tables: lifting line rows [s, ...], body rows [X, outer ring, cavity ring, hatch half width],
+// hinge slots [s, len, depth wing, depth elevon], wing sections, mass items
+echo(str("FEMJSON ", jobj([["scal", jobj(FX_SCAL), true], ["stations", str("[", FX_join(FX_STN), "]"), true],
+          ["ll", FX_LLX], ["body", FX_BODY], ["hinge_slots", FX_HSX], ["wsec", WSEC], ["items", [for (i = [0:len(ITEMS) - 1]) ITEMS[i]]]])));
 """
-SCN = ["span", "bw", "S", "S_END", "s1", "s2", "s3", "AREA", "MAC", "AR", "AUW", "M_EMPTY", "m_batt", "X_BATT", "CG", "NP",
-       "cl_design", "CL_STALL", "AT0", "AA0", "lw", "slit_w", "bridge_h", "ribgrid", "rho_wing", "rho_body", "body_lw", "body_wall",
-       "main_d", "rear_d", "main_end", "rear_end", "spar_clear", "main_gpm", "rear_gpm",
-       "joint_len", "joint_gap", "EL_S0", "EL_S1", "EL_SM", "throw", "hinge_gap", "hs_w", "hs_t", "hs_leaf", "hs_web",
-       "hs_flex", "FS", "torque_d", "torque_L", "torque_len", "nose_box", "nose_pos", "nose_spokes",
-       "winglet", "WL_M", "WL_HV", "WL_C", "WL_T", "WL_SV", "X_NOSE", "JOINER_X0", "JOINER_X1", "CAV_X0", "hatch_w", "servo_s",
-       "servo_m", "WNG_M", "tip_cap", "two_sec", "wing_z", "WL_L4", "root_chord", "ell_fill", "sweep", "motor_mass", "tail_x", "CONE_X2", "elevon_cap", "body_split", "ledge_len",
-       "flaperon", "FP_S0", "FP_S1", "WS"]
 
 
 JOINER_EXPORT = None      # the joiner / centre fuselage geometry of the last export (tools/joiner_fem.py)
@@ -133,18 +158,15 @@ def export(design):
     # FW_ENGINE=openscad forces desktop OpenSCAD
     js = os.environ.get("FW_ENGINE", "js") == "js" and shutil.which("node")
     cmd = ["node", os.path.join(ROOT, "web", "cli.mjs"), scad, "-o", echo] if js else ["openscad", "-o", echo, scad]
-    subprocess.run(cmd, capture_output=True, cwd=ROOT)
-    m = re.search(r"FEMJSON (\[.*\])\"", open(echo).read())
+    run(cmd, capture_output=True, cwd=ROOT)
+    m = re.search(r"FEMJSON (\{.*\})\"", open(echo).read())
     if not m:
         sys.exit(f"export of {design} failed, see {echo}")
-    sc, st, ll, body, hs, wsec, items = json.loads(m.group(1))
-    mj = re.search(r"JOINERJSON (\[.*\])\"", open(echo).read())
+    F = json.loads(m.group(1))
+    mj = re.search(r"JOINERJSON (\{.*\})\"", open(echo).read())
     global JOINER_EXPORT
     JOINER_EXPORT = json.loads(mj.group(1)) if mj else None
-    sc = dict(zip(SCN, sc))
-    keys = ["s", "xle", "c", "tw", "xc4", "cm", "ring", "elring", "hinge", "main", "rear", "hub", "foil", "xte"]
-    st = [dict(zip(keys, r)) for r in st]
-    return sc, st, np.array(ll), body, hs, wsec, items
+    return F["scal"], F["stations"], np.array(F["ll"]), F["body"], F["hinge_slots"], F["wsec"], F["items"]
 
 
 # ---------------------------------------------------------------- section properties
@@ -247,7 +269,7 @@ def solve(m):
                   for nd in m.nodes.values())
         rx = sum(nd.RxnFY[c] for nd in m.nodes.values() if c in nd.RxnFY)
         sp = sum(abs(nd.DY[c])*nd.spring_DY[0] for nd in m.nodes.values() if getattr(nd, "spring_DY", [None])[0])
-        if abs(app + rx) > 0.01*max(1e-6, sum(abs(v) for nd in m.nodes.values() for d, v, cs in nd.NodeLoads if d == "FY")) + sp:
+        if abs(app + rx) > 0.01*max(1e-6, sum(abs(v) for nd in m.nodes.values() for d, v, cs in nd.NodeLoads if d in ("FX", "FY", "FZ"))) + sp:
             raise RuntimeError(f"FE equilibrium check failed in {c}: applied {app:.4g}, reactions {rx:.4g}")
 
 
@@ -485,7 +507,7 @@ def elevon_analysis(D, a, env, add_hinge=None, surf="el"):
     torque = sc["FS"] and (surf == "fp" or not sc.get("flaperon"))
     if torque:
         dsteel = MAT["steel"]; Jr = math.pi*sc["torque_d"]**4/32
-        k_t = dsteel["G"]*Jr/max(1, sc["torque_L"])        # N mm / rad
+        k_t = dsteel["G"]*Jr/sc["torque_L"] if sc["torque_L"] > 0 else 2e5   # N mm / rad (no rod: the servo's horn in the root, stiff)
         drive_s = s[0]
     else:
         k_t = 2e5; drive_s = sc["servo_s"]                 # pushrod + horn: stiff (servo gears)
@@ -624,6 +646,110 @@ def le_section(D, k, spokes=None, pos=None, t_skin=None, F=1.0, ang=0.0):
     mass = (seg[-1]*t_skin + sum(L for _, L in webs)*2*lw)*b*MAT_RHO(D)  # g per rib pitch
     return dict(k=kk, F_fail=F_fail, mode="skin bending" if F_fail < buck else "spoke buckling",
                 U=F_fail**2/(2*kk), b=b, mass=mass, pts=pts, hub=hub, s=r["s"])
+
+
+# ---------------------------------------------------------------- leading-edge crash (progressive crushing)
+CRUSH_ETA = 0.5                                           # ASSUMED: mean crush stress of a stable (non-buckling) wall / compressive
+                                                          # strength (foamed LW-PLA fragments rather than folds)
+
+
+def le_crush(D, k, ribs_box=None, spokes=None, pos=None, t_skin=None, n_d=120, web_keep=None):
+    """Head-on crash of the LE of section k against a flat obstacle, per rib pitch b of span, as progressive crushing:
+    the crush front x = x_LE + d moves aft from the LE to the main spar's tube; the force is the sum over every wall the
+    front cuts (skins, the nose-box spokes, the diagonal rib webs: behind the aft wall, and inside the box with ribs_box)
+    of its cross-section in the front plane x its mean crush stress: CRUSH_ETA x the compressive strength, or less, the
+    stress at which the wall buckles (it then folds at about that stress):
+      skins      (their x part, cos of the wall's angle to the crush: the nose cap, across the crush, mostly flattens)
+                 curved panel 0.3 E t / R (R from the local curvature), or a flat plate between the ribs (3.6 E (t/b)^2,
+                 b = ribgrid/sqrt 2) where ribs back it, or a wide column between the LE and the aft wall in the box;
+      spokes     the forward spoke a wide column over the length left ahead of the hub (both ends held: 0.5 L); the
+                 ribs crossing it (ribs_box) hold it on diamonds of side ribgrid/sqrt 2 (plate, k = 4);
+      rib webs   2 lines between the skins (plate, k = 4, width = the local depth), crossing the front at 45 deg;
+                 web_keep(x): the mean fraction of their depth left at x by the lightening holes (tools/fem_holes.py).
+    The aft wall (perpendicular to the crush) only passes the load on; its fold is left out (conservative).
+    Returns the stroke d (mm), the force F(d) (N), the energy E(d) (mJ), the box depth, the depth to the spar, mass (g / pitch)."""
+    sc = D.sc; r = D.st[k]; lw = sc["lw"]; E = MAT["lwpla"]["E"]; sc_ = MAT["lwpla"]["sc"]
+    t_skin = t_skin or lw; b = sc["ribgrid"]/math.sqrt(2); g = sc["ribgrid"]; tw = 2*lw
+    if ribs_box is None: ribs_box = bool(sc.get("ribs_nose", 0))          # as built (ribs_nose)
+    box = bool(sc["nose_spokes"] if spokes is None else spokes) and (sc["nose_box"] or spokes is not None)
+    spokes = sc["nose_spokes"] if spokes is None else spokes
+    pos = sc["nose_pos"] if pos is None else pos
+    foil = np.array(r["foil"]); ile = int(np.argmin(foil[:, 0])); xle = foil[ile, 0]; c = r["c"]
+    up = foil[:ile + 1][::-1]; lo = foil[ile:]
+    up = up[np.argsort(up[:, 0])]; lo = lo[np.argsort(lo[:, 0])]
+    yu = lambda x: np.interp(x, up[:, 0], up[:, 1]); yl = lambda x: np.interp(x, lo[:, 0], lo[:, 1])
+    x_end = r["main"][0] - sc["main_d"]/2 - sc["spar_clear"] - 2*lw
+    hx = xle + c*pos/100 if box else xle
+    sig0 = CRUSH_ETA*sc_
+    def curv_R(f, x):
+        h = min(1.0, 0.5*(x - xle))
+        y0, y1, y2 = f(x - h), f(x), f(x + h)
+        d1 = (y2 - y0)/(2*h); d2 = (y2 - 2*y1 + y0)/h**2
+        return (1 + d1*d1)**1.5/max(abs(d2), 1e-6), d1
+    def plate(t, w):                                       # simply supported long plate, k = 4
+        return 4*math.pi**2*E/(12*(1 - 0.35**2))*(t/max(w, 1e-6))**2
+    def column(t, L):                                      # wide column, both ends held
+        return math.pi**2*E*t*t/(12*(0.5*max(L, 1e-6))**2)
+    ds = np.linspace(0, max(1.0, x_end - xle), n_d)
+    F = []
+    for d in ds:
+        x = xle + max(d, 0.05)
+        in_box = box and x < hx
+        ribs_here = not in_box or ribs_box
+        A_sig = 0.0
+        for f in (yu, yl):                                 # skins
+            R, sl = curv_R(f, x)
+            A = t_skin/math.sqrt(1 + sl*sl)                # wall force sigma t along the wall, its x part: sigma t cos(theta)
+            cr = 0.3*E*t_skin/R                            # (ribs only add support: the largest of the three)
+            if ribs_here:
+                cr = max(cr, 3.6*E*(t_skin/b)**2)
+            if in_box:
+                cr = max(cr, column(t_skin, hx - xle))
+            A_sig += A*min(sig0, cr)
+        if in_box:                                         # inner spokes (the aft wall pair is perpendicular: left out)
+            da = 180/(spokes - 1)
+            for j in range(1, spokes - 1):
+                a_ = math.radians(90 + j*da); ca = abs(math.cos(a_))
+                if ca < 0.2:
+                    continue
+                hy = (yu(hx) + yl(hx))/2; L_full = (hx - x)/ca
+                yy = hy + math.tan(a_)*(x - hx) if ca < 0.999 else hy        # the spoke's height at x
+                if not (yl(x) < yy < yu(x)):
+                    continue
+                cr = column(tw, L_full)
+                if ribs_box:
+                    cr = max(cr, plate(tw, b))
+                A_sig += tw*ca*min(sig0, cr)
+        if ribs_here:                                      # diagonal rib webs: 2/g webs per mm of span, each at 45 deg:
+            h = yu(x) - yl(x)                              # x part of sigma tw h per web (the side parts of the two families cancel)
+            if h > sc["bridge_h"] + 2*tw:
+                A_sig += 2/g*tw*h/math.sqrt(2)*min(sig0, plate(tw, h))*(web_keep(x) if web_keep else 1.0)
+        F.append(A_sig*b)
+    F = np.array(F); En = np.r_[0, np.cumsum((F[1:] + F[:-1])/2*np.diff(ds))]
+    # mass per pitch: skins to the spar, the spokes, the ribs (in the box only with ribs_box)
+    xs_ = np.linspace(xle, x_end, 80); hh = yu(xs_) - yl(xs_)
+    skin = sum(np.sum(np.hypot(np.diff(xs_), np.diff(f(xs_)))) for f in (yu, yl))*t_skin
+    spk = 0.0
+    if box:                                                # the aft wall plus each inner spoke from the hub to the skin
+        hy = (yu(hx) + yl(hx))/2; spk = yu(hx) - yl(hx)
+        for j in range(1, spokes - 1):
+            a_ = math.radians(90 + j*180/(spokes - 1)); u = np.array([math.cos(a_), math.sin(a_)])
+            for L_ in np.arange(0.5, 3*c, 0.5):
+                px, py = hx + L_*u[0], hy + L_*u[1]
+                if px <= xle or not (yl(px) < py < yu(px)):
+                    break
+            spk += L_
+        spk *= tw
+    sel = (xs_ >= hx) | bool(ribs_box)
+    ribs = 2*math.sqrt(2)/g*tw*np.trapezoid(np.where(sel, hh, 0), xs_)          # two families, sqrt2/g mm per mm^2 each
+    mass = (skin + spk + ribs)*b*MAT_RHO(D)
+    return dict(d=ds, F=F, E=En, box=hx - xle, depth=x_end - xle, mass=mass, s=r["s"], b=b,
+                E_box=float(np.interp(hx - xle, ds, En)), E_all=float(En[-1]), F_mean=float(En[-1]/max(ds[-1], 1e-6)))
+
+
+def crush_speed(Ej, me):
+    """strike speed (m/s) whose kinetic energy (effective mass me, kg) the crush energy Ej (mJ) takes"""
+    return math.sqrt(2*Ej/1000/me) if me > 0 else 0.0
 
 
 def MAT_RHO(D):
@@ -799,6 +925,7 @@ def main():
     ap.add_argument("--clmin", type=float, default=-0.35, help="negative stall CL (ASSUMED)")
     ap.add_argument("--defl", type=float, default=8.0, help="max tip deflection at limit load (%% of the half span)")
     ap.add_argument("--vland", type=float, default=8.0, help="nose-in speed for the nose crush case (m/s)")
+    ap.add_argument("--vcrash", type=float, default=10.0, help="flying speed of the LE obstacle strike (pole, branch) for the crush case (m/s)")
     ap.add_argument("--vtip", type=float, default=3.0, help="tip-first landing speed the wing must take elastically (m/s)")
     ap.add_argument("--quick", action="store_true")
     a = ap.parse_args()
@@ -894,6 +1021,22 @@ def report(D, a):
         q = le_section(D, kmid, spokes=sp, pos=pos, t_skin=sc["lw"]*tl)
         q45 = le_section(D, kmid, spokes=sp, pos=pos, t_skin=sc["lw"]*tl, ang=45.0)
         STUDY.append(dict(sp=sp, pos=pos, tl=tl, F0=q["F_fail"], F45=q45["F_fail"], k=q["k"], U=q["U"], mass=q["mass"], mode=q["mode"]))
+    # crash: progressive crushing of the LE against an obstacle one rib pitch wide, at the flying speed a.vcrash
+    def crush_case(k, **kw):
+        q = le_crush(D, k, **kw)
+        q["me"] = m_eff(m_all, Izz, (sc["bw"] + q["s"])/1000); q["Es"] = 0.5*q["me"]*a.vcrash**2*1000
+        q["v_box"] = crush_speed(q["E_box"], q["me"]); q["v_spar"] = crush_speed(q["E_all"], q["me"])
+        q["d_need"] = float(np.interp(q["Es"], q["E"], q["d"])) if q["Es"] <= q["E_all"] else None
+        q["F_peak"] = float(q["F"].max())
+        return q
+    CRASH = [crush_case(k) for k in ks]
+    CSTUDY = []
+    nsp = sc["nose_spokes"] if sc["nose_box"] and sc["nose_spokes"] else 3
+    for lbl, kw in [("as built", {}), ("no nose box", dict(spokes=0)), ("ribs stop at the aft wall" if sc.get("ribs_nose") else "ribs through the box", dict(spokes=nsp, ribs_box=not sc.get("ribs_nose"))),
+                    ("5 spokes", dict(spokes=5, ribs_box=False)), ("box to 18 % chord", dict(spokes=nsp, pos=18)), ("2-line skin", dict(t_skin=2*sc["lw"])),
+                    ("2-line skin, ribs stop at the aft wall" if sc.get("ribs_nose") else "ribs through the box + 2-line skin",
+                     dict(spokes=nsp, ribs_box=not sc.get("ribs_nose"), t_skin=2*sc["lw"]))]:
+        CSTUDY.append(dict(crush_case(kmid, **kw), lbl=lbl))
     TIP = [dict(tip_strike(D, wing_results(D, mA, rA, "T_up"), "up"), case="upward (lands on a tip)"),
            dict(tip_strike(D, wing_results(D, mA, rA, "T_aft"), "aft"), case="aft (tip catches the ground)")]
     if sc["winglet"]:
@@ -975,6 +1118,17 @@ def report(D, a):
         ax.plot(*q["hub"], "ro")
     ax.set_aspect("equal"); ax.set(title=f"LE model at s {D.s[kmid]:.0f}: skin, nose-box hub (red), clamped at the main rod", xlabel="x (mm)")
     fig.tight_layout(); fig.savefig(os.path.join(out, "fem_le.png"), dpi=120); plt.close(fig)
+    fig, ax = plt.subplots(1, 2, figsize=(11, 4))
+    for q in CSTUDY:
+        ax[0].plot(q["d"], q["F"], lw=1.6 if q["lbl"] == "as built" else 0.9, label=q["lbl"])
+    ax[0].axvline(CSTUDY[0]["box"], color="k", ls=":", lw=0.8)
+    ax[0].set(xlabel="crush stroke from the LE (mm)", ylabel=f"N per rib pitch ({CSTUDY[0]['b']:.0f} mm)",
+              title=f"Crush force at s {D.s[kmid]:.0f} (aft wall of the box dotted)"); ax[0].legend(fontsize=7)
+    for q in CRASH:
+        l_, = ax[1].plot(q["d"], q["E"]/1000, label=f"s {q['s']:.0f}: m_eff {q['me']*1000:.0f} g")
+        ax[1].axhline(q["Es"]/1000, color=l_.get_color(), ls="--", lw=0.8)
+    ax[1].set(xlabel="crush stroke from the LE (mm)", ylabel="J", title=f"Crush energy to the main spar; strike at {a.vcrash:g} m/s dashed")
+    ax[1].legend(fontsize=7); fig.tight_layout(); fig.savefig(os.path.join(out, "fem_le_crush.png"), dpi=120); plt.close(fig)
     if rows:
         fig, ax = plt.subplots(figsize=(8, 4.5))
         for r in rows:
@@ -1124,7 +1278,8 @@ def report(D, a):
     L += ["", f"* The sag is mostly the hinges' own springiness (P/k ≈ {max(EL[0]['P'])/EL[0]['k_h']:.1f} mm) plus the elevon's bending between and beyond them; "
           f"beyond {sc['hinge_gap']:g} mm (the radial gap) the elevon nose rests on the concave face: a stop, but friction.",
           f"* Drive torque {max(e['T'] for e in EL)/1000:.3f} N m at the worst case"
-          + (f"; torque rod {sc['torque_d']:g} mm: τ {16*max(e['T'] for e in EL)/(math.pi*sc['torque_d']**3):.0f} MPa" if EL[0]['torque'] else "")
+          + (f"; torque rod {sc['torque_d']:g} mm: τ {16*max(e['T'] for e in EL)/(math.pi*sc['torque_d']**3):.0f} MPa" if EL[0]['torque'] and sc['torque_L'] > 0
+             else "; the servo's cut horn in the root drives it directly" if EL[0]['torque'] else "")
           + " — far below a micro servo's 0.15–0.18 N m.", ""]
     if FP:
         L += ["### Flaperon", "",
@@ -1151,6 +1306,28 @@ def report(D, a):
         L.append(f"| {q['sp'] or 'none'} | {q['pos'] if q['sp'] else '–'} | {q['tl']} | {q['F0']:.1f} | {q['F45']:.1f} | {q['k']:.0f} | {q['mass']:.3f} | "
                  f"{q['F45']/q['mass']:.0f} | {q['mode']} |")
     bestle = max(STUDY, key=lambda q: min(q["F0"], q["F45"])/q["mass"])
+    L += ["", "#### Crash: progressive crushing", "", "![LE crush](fem_le_crush.png)", "",
+          f"An obstacle one rib pitch wide (a pole, a post, a branch) strikes the LE head-on at {a.vcrash:g} m/s (`--vcrash`) and crushes it back "
+          "towards the main spar. The force is the sum over the walls the crush front cuts (skins, the nose-box spokes, the diagonal rib webs) of "
+          f"their force along the crush: each wall at its mean crush stress, {CRUSH_ETA:g} × the compressive strength (ASSUMED: foamed LW-PLA "
+          "fragments rather than folds) or less, the stress at which it buckles (curved skin 0.3 E t / R, the skin between ribs as a plate, the "
+          "spokes as columns ahead of the hub, the rib webs as plates over the local depth). The aft wall of the box only passes the load on "
+          "(left out, conservative). The strike's energy, ½ m_eff v², with the effective mass of the strike point (yaw inertia), has to be taken "
+          "within the depth to the main spar; what is left hits the spar tube and the wing.", "",
+          "| station | m_eff (g) | strike (J) | mean force (N) | peak (N) | energy in the box (J) | to the spar (J) | taken up to (m/s), box / spar | crush depth needed (mm) |",
+          "|---:|---:|---:|---:|---:|---:|---:|---|---:|"]
+    for q in CRASH:
+        L.append(f"| s {q['s']:.0f} | {q['me']*1000:.0f} | {q['Es']/1000:.2f} | {q['F_mean']:.0f} | {q['F_peak']:.0f} | {q['E_box']/1000:.2f} | "
+                 f"{q['E_all']/1000:.2f} | {q['v_box']:.1f} / {q['v_spar']:.1f} | "
+                 + (f"{q['d_need']:.0f} of {q['depth']:.0f}" if q["d_need"] is not None else f"> {q['depth']:.0f}: **hits the spar**") + " |")
+    L += ["", f"**Crash construction study** (s {D.s[kmid]:.0f}, per rib pitch):", "",
+          "| construction | mean force (N) | peak (N) | energy to the spar (J) | mass (g / pitch) | J per g | taken up to (m/s) |",
+          "|---|---:|---:|---:|---:|---:|---:|"]
+    for q in CSTUDY:
+        L.append(f"| {q['lbl']} | {q['F_mean']:.0f} | {q['F_peak']:.0f} | {q['E_all']/1000:.2f} | {q['mass']:.2f} | "
+                 f"{q['E_all']/1000/q['mass']:.2f} | {q['v_spar']:.1f} |")
+    L += ["", "The crush force is far above the first-damage force (the obstacle dents the nose at once); what a crash leaves is set by the "
+          "energy taken per mm. The peak force is what the main spar and the root take when the crush reaches them.", ""]
     L += ["", "### Wing tips", "", "| strike | k (N/mm) | F at failure (N) | U (mJ) | m_eff (g) | elastic up to (m/s) |", "|---|---:|---:|---:|---:|---:|"]
     for q in TIP:
         L.append(f"| {q['case']} | {q['k']:.2f} | {q['F_fail']:.1f} | {q['U']:.0f} | {q['me']*1000:.0f} | {q['vcrit']:.1f} |")
@@ -1238,6 +1415,15 @@ def report(D, a):
                + (": a **2-line skin over the front 15 % of the chord** (two perimeters there, or a 0.8 mm extrusion width) quadruples the bending "
                   "strength of the curved skin, which is what fails" if bestle["tl"] == 2 else "")
                + ". More spokes add mass but little strength. Clear tape over the LE of the outer wing protects against grass and gravel.")
+    c0 = CSTUDY[0]                                         # the most energy per added gram among the changes that add >= 10 %
+    cb = max([q for q in CSTUDY[1:] if q["E_all"] >= 1.1*c0["E_all"]] or CSTUDY[:1],
+             key=lambda q: (q["E_all"] - c0["E_all"])/max(q["mass"] - c0["mass"], 0.05))
+    hit = [q for q in CRASH if q["d_need"] is None]
+    rec.append(f"**LE crash**: an obstacle strike at {a.vcrash:g} m/s "
+               + (f"crushes the LE through to the main spar at s {', '.join('%.0f' % q['s'] for q in hit)}" if hit else
+                  f"crushes at most {max(q['d_need'] for q in CRASH):.0f} mm of the LE, short of the main spar")
+               + f". Per rib pitch the LE takes {c0['E_all']/1000:.1f} J to the spar at s {c0['s']:.0f}; the most energy per added gram: "
+               f"{cb['lbl']} ({cb['E_all']/1000:.1f} J, {cb['mass'] - c0['mass']:+.2f} g per pitch).")
     jnt = [q for q in NSTUDY if q["var"].get("glued") and len(q["var"]) == 1][0]
     two = [q for q in NSTUDY if "faces" in q["var"] and len(q["var"]) == 1][0]
     grd = [q for q in NSTUDY if "grid" in q["var"]][0]
@@ -1259,6 +1445,8 @@ def report(D, a):
     open(os.path.join(out, "fem.md"), "w").write("\n".join(L) + "\n")
     json.dump(dict(n_pos=nfp/a.sf, n_neg=nfn/a.sf, gov_pos=gov(1)[0], gov_neg=gov(-1)[0], wrinkle=[wr_p, wr_n], va=env["va"],
                    tip_strike=TIP[0]["vcrit"], nose_F=NOSE[0]["F_fail"], nose_F30=NOSE[1]["F_fail"], nose_mode30=NOSE[1]["mode"], le_F=[le_mid[0]["F_fail"], le_mid[1]["F_fail"]],
+                   le_crash=dict(v=a.vcrash, s=[q["s"] for q in CRASH], E_spar=[q["E_all"]/1000 for q in CRASH], E_strike=[q["Es"]/1000 for q in CRASH],
+                                 d_need=[q["d_need"] for q in CRASH], v_spar=[q["v_spar"] for q in CRASH]),
                    hinge_web=worst_web, hinge_sag=worst_sag, elevon_twist=worst_tw,
                    joiner={k: jw(JR, k)[0] for k, _ in JCOMP} | dict(share=JR["P_A"]["share"], root_rot_n1=jrot, glue_area=gA, screws=jsc,
                                                                     relieved={k: jw(JR2, k)[0] for k, _ in JCOMP}),

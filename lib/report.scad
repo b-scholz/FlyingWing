@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Design report (echo)
 // =====================================================================
@@ -24,7 +26,8 @@ module report_performance() {
              twist_stations, "; effective c/4 sweep ", SWEEP_EFF, " deg; planform slopes LE / TE max ", PF_SLOPE, " (print overhang <= 1) -> ",
              ok(PF_SLOPE[0] <= 1 && PF_SLOPE[1] <= 1, "TOO STEEP"), "; spar clearance along the span main / rear ", SPAR_CLR, " mm -> ",
              ok(min(SPAR_CLR) >= 0, "TOO THIN")));
-  echo(str("Prandtl bell washout ", washout, " deg (aerodynamic incl. airfoil alpha0: ", WASHOUT_AERO, "), sweep (c/4) ", sweep,
+  echo(str(LS_ON ? str("load design (load_shape ", load_shape, ": twist from the lifting line), tip twist ", twist(S))
+                 : str("Prandtl bell washout ", washout), " deg (aerodynamic incl. airfoil alpha0: ", WASHOUT_AERO, "), sweep (c/4) ", sweep,
            " deg, est. L/D ", LD_EST, " at CL=", cl_design, " (", V_CRUISE, " m/s); best L/D ", LD_BEST[1], " at CL=", LD_BEST[0]));
   echo(str("airfoils root / tip: t/c ", polar_root[0], " / ", polar_tip[0], " %, alpha0 ", polar_root[2], " / ", polar_tip[2],
            " deg, cm_ac used ", cm_ac_root, " / ", cm_ac_tip, " (polar ", polar_root[1], " / ", polar_tip[1], "); at CL=", cl_design,
@@ -48,6 +51,9 @@ module report_performance() {
   echo(str("lifting line (actual twist, chord, alpha0): CL_alpha ", LL_CLA, " /rad, span efficiency e ", LL_E,
            " (bell ideal 2/3 .. 0.75), root incidence ", LL_ALPHA*180/PI, " deg at CL=", cl_design, ", NP X=", LL_NP, ", zero-trim CG X=", LL_CG,
            " -> static margin ", LL_SM, " %, max cl at eta=", LL_CLMAX_ETA));
+  echo(str("spanwise load at CL=", cl_design, " (lifting line, Gamma ~ sin(theta) + A3/A1 sin(3 theta) + ...): A3/A1 ", LL_A[1]/LL_A[0],
+           ", A5/A1 ", LL_A[2]/LL_A[0], ", A7/A1 ", LL_A[3]/LL_A[0], " (elliptic 0, Prandtl bell -1/3)",
+           LS_ON ? str("; target load_shape ", load_shape) : ""));
   echo(str("pitch: Cm_alpha ", ST_CMA, " /rad, Cm_q ", ST_CMQ, " (", ST_CMA < 0 ? "statically stable" : "UNSTABLE", ")"));
   echo(str("roll: Cl_beta ", ST_CLB, " /rad (sweep ", ST_CLB_SW, ", dihedral ", dihedral, " deg: ", ST_CLB_DH, ") -> ",
            ST_CLB < -0.03 ? "stable" : ST_CLB < 0 ? "weakly stable" : "UNSTABLE", "; Cl_p ", ST_CLP, ", Cl_r ", ST_CLR,
@@ -115,6 +121,14 @@ module report_servos() {
   if (WS) {
   echo(str("servo bay: ", servo_bay, servo_bay == "cutout" ? " (cut the lower skin along the groove)" : " (pocket modelled, open at the bottom)",
            " - opening half-diagonal ", bay_hd(), " mm"));
+  // the opening between the main spar's tube and the hinge face (at the cell's centre station, where its corners lie):
+  // material left between the pocket and the tube's ring slit / the concave face (> one line, or the slit opens into it)
+  let(c = servo_cell(), hd = bay_hd(), sp = main_spar_end > c[1] - hd,
+      ms = sp ? c[0] - hd - spar_axis_pt(0, c[1])[0] - tube_r(main_spar_d) : 99,
+      mf = c[1] > HS2 ? face_x(c[1]) - (c[0] + hd) : 99)
+    echo(str("servo bay opening: X ", c[0] - hd, " .. ", c[0] + hd, " at s ", c[1], "; material to the main spar's tube slit ",
+             sp ? str(ms, " mm") : "(no tube there)", ", to the hinge face ", mf < 99 ? str(mf, " mm") : "-", " -> ",
+             ok(ms >= line_width + 0.1 && mf >= line_width + 0.1, "TOO CLOSE (move servo_chord_pos / raise servo_inset)")));
   if (servo_diag)
     echo(str("servo box (servo ", servo_size, ", shaft ", SV_YAW, " deg off the hinge -> pushrod meets the horn at ",
              90 - SV_YAW, " deg, ", cos(SV_YAW)*100, " % of the stroke): diamond sleeve + tray, servo shifted [",
@@ -177,6 +191,13 @@ module report_joints() {
              "), glue area ~", round(L*joint_len), " mm2"));
   echo(str("lightening holes per side: ", len(HOLES_ROOT) + len(HOLES_MID) + len(HOLES_FLAP) + len(HOLES_TIP), ", saving ",
            2*sumv([for (H = concat(HOLES_ROOT, HOLES_MID, HOLES_FLAP, HOLES_TIP)) hole_area(H)])*2*line_width*rho_wing/1000, " g (both sides)"));
+  echo(str("wing rib grid: ", ribgrid, " mm diagonal cells, slits from both skins to the camber-line bridge (", bridge_h, " mm",
+           rib_stagger > 0 ? str(", staggered +-", rib_stagger, " x half the thickness") : "", "); ",
+           !nose_box ? "no nose box: the ribs run to the LE" :
+           RIBS_NOSE ? str("through the nose box (", nose_box_pos, " % chord) to the LE, a bridge short of its aft wall and forward spoke")
+                     : str("they stop at the nose box's aft wall (", nose_box_pos, " % chord)", ribs_nose ? " (ribs_nose needs nose_spokes = 3)" : ""),
+           "; at the hinge: ", ribs_hinge ? str("up to a bridge ahead of the local hinge face, and on into the elevon's nose (to ", EL_RIB0, " mm behind its front; LE web behind the axis)")
+                                          : str("rib-free strips along the axis (", FACE_EXT + 2*line_width + slit_w, " mm ahead of it in the wing)")));
   echo(str("trailing edge: ", te_thickness, " mm (airfoil opened linearly)"));
   if (motor) echo(str("thrust line Z = ", THR_Z, " (centre of the fuselage base); prop disc at X ", CONE_X1 + mount_t + 32, ", clearance to the wing TE ",
            CONE_X1 + mount_t + 32 - xte(prop_d/2 + 5 - bw), " mm"));
@@ -247,19 +268,31 @@ module report_fuselage() {
     echo(str("CG marker: ", cg_mark, " mm deep V-groove (", 2*cg_mark, " mm wide) in the fuselage skin at X = ", CG_TGT, " (", target_sm,
              " % static margin), across the underside and over the top beside the hatch seat (|Y| ", ht_wo(CG_TGT) + 3, " .. ", bw - 2, ")"));
   if (root_cap)
-    echo(str("root-face hole covers: bores through the side wall for the main spar (", 2*rc_r(0), " mm), rear spar (", 2*rc_r(1), " mm)",
-             FS ? str(", torque rod (", 2*rc_r(2), " mm)") : "", WS ? str(", servo lead (", 2*rc_r(RC_K), " mm)") : "",
-             ", each closed at the flat face |Y| = ", bw, " by a ", root_cap_t, " mm (2 lines) cap, chamfered 45 deg, ", root_cap_h,
+    echo(str("root-face hole covers: bores through the side wall for the main spar (", 2*rc_r(0), " mm), rear spar (", 2*rc_r(1),
+             " mm; both widened forward into a 45 deg V, tip ", sqrt(2)*rc_r(0), " / ", sqrt(2)*rc_r(1), " mm ahead of the axis: no overhang in the nose-up vase print, the rods lie loose in it, located by the joiner's glued sleeves)",
+             FS_HO ? str(", servo gear dome (", 2*rc_r(2), " mm, V)") : FS ? str(", torque rod (", 2*rc_r(2), " mm", TB_ON ? ", V; its bushing's seat too" : "", ")") : "", WS ? str(", servo lead (", 2*rc_r(RC_K), " mm, V)") : "",
+             ", each closed at the flat face |Y| = ", bw, " by a cap whose walls are ", root_cap_t, " mm (2 fused lines) wide in every print layer (the exit grown by that in Z, over the exit's own extent in X so every layer of it opens to the bore, a 45 deg chamfer underneath; its void starts at the face, so the cut leaves the bore's own outline), ", root_cap_h,
              " mm high (lower on small bores): cut all ", 2*(RC_K + 1), " off flush with a knife before gluing the wing (the torque rods and the servo leads pass through them)"));
+  if (root_cap && root_flange > 0)
+    echo(str("root-face flanges (the inner and outer wall lines fused into one ", root_cap_t, " mm plate round each hole behind the face, so the caps cut off cleanly): ",
+             [for (k = RF_K) str(k < 2 ? ["main spar", "rear spar"][k] : k == 2 && FS_HO ? "servo gear dome" : k == 2 && FS ? "torque rod" : "servo lead",
+                 jt_on(k) ? str(": joiner tunnel, radius ", jt_r(k), " (V), from the cavity at |Y| ", jt_y0(k), " to the plate at ", rf_y1(k), ", filled by a joiner_collar")
+               : rf_on(k) ? str(" to radius ", rf_R(k), " (", root_flange, " mm beyond the bore", rf_r(k) < rf_R(k) ? str("; following the skins ", root_cap_t, " mm inside them, down to ", rf_r(k) - rc_r(k), " mm beyond the bore") : "", "; pocket |Y| ", rf_y0(k), " .. ", rf_y1(k), ")")
+               : str(": the skins close in on the bore (", max(rf_sk(k)) - rc_r(k) + root_cap_t, " mm beyond it to the nearer skin), no pocket"))]));
+  if (len(JC_K))
+    echo(str("joiner_collar (left / right, PLA, solid, printed standing on the mouth faces): ", [for (k = JC_K) str(["main", "rear"][k], " ", jc_len(k), " mm long, radius ",
+             jt_r(k) - 0.3, " (V)")], ", rod bore ", [for (k = JC_K) joiner_d(k) + 0.2], " mm: where the cavity no longer holds the joiner's sleeve (|Y| ", [for (k = JC_K) jt_y0(k)],
+             ") the spar's tunnel runs on through the side wall to the fused plate behind the root face; push each collar along its rod into the tunnel from the cavity and glue it to the walls and against the plate (0.3 mm gap) before the joiner halves go in; the sleeves butt against the collars (glued)"));
   echo(str("joint X=", body_split, ": ledge ", LG_T, " mm (2 lines) x ", ledge_len, " mm on body_tail into body_nose's cavity (open under the hatch slot), ", ledge_clear,
            " mm clearance; ", len(LG_SCREWS), " M2 x 12 self-tapping screws at X ", LG_SCREWS[0][0], ", Y +-", abs(LG_SCREWS[0][1]), " (top, beside the slot) and +-12 (floor) through body_nose's walls (drill ",
            screw_pilot, " mm after fitting)"));
   echo(str("channels (rib ends cradle the rod, through the side wall into the cavity): main spar X ", spar_pt_ac(0, 0)[0], " .. ", spar_pt_ac(0, -body_wall)[0],
            ", rear spar X ", spar_pt_ac(1, 0)[0], " .. ", spar_pt_ac(1, -body_wall)[0], ", slit-free radius ", [sp_r(0), sp_r(1)], " +- ",
            [ch_dz(CHANNELS[0]), ch_dz(CHANNELS[1])], " mm vertical; ",
+           FS_HO ? str("servo dome bore on the hinge axis from the case top |Y| ", FS_YB, " to the face (X ", fs_ax(bw)[0], ", Z ", fs_ax(bw)[2], "), ", 2*FS_BORE_R, " mm (V)") :
            FS ? str("torque rod bearing bore on the hinge axis from |Y| ", FS_YB, " (X ", fs_ax(FS_YB)[0], ") to the face (X ", fs_ax(bw)[0], ", Z ", fs_ax(bw)[2], "), ", 2*FS_BORE_R, " mm", TB_ON ? " (brass bushing)" : "")
               : str("servo lead X ", CAB_X, ", Z ", CAB_Z, ", ", cable_d, " mm")));
-  echo(str("spar joiner (3 PLA parts, ~", JOINER_M, " g, built in body_tail's cavity through the hatch): joiner_left / joiner_right (printed on the flat top): main + rear V sleeves to the side wall (",
+  echo(str("spar joiner (", 3 + (len(JC_K) ? 2 : 0), " PLA parts, ~", JOINER_M, " g, built in body_tail's cavity through the hatch): joiner_left / joiner_right (printed on the flat top): main + rear V sleeves to the side wall", len(JC_K) ? " or the joiner_collar" : "", " (",
            joiner_a(0), " mm each), top plate ", joiner_plate, " mm, ribs ", joiner_rib, " x ", joiner_rib_h, " mm (centre, ", joiner_rib_y, "), X ", JOINER_X0, " .. ", JOINER_X1,
            ", Z ", JN_ZB, " .. ", JOINER_T, ", butting on the centre line (", joiner_gap, " mm glue gap); ",
            !JB_FLOOR ? str("joiner_base: ", JB_W, " x ", JB_X[1] - JB_X[0], " x ", joiner_base_t, " mm plate hanging under the sleeves (Z ", JB_Z0, " .. ", JB_ZT, drop_bay ? "; drop bay: the slot lies under the joiner)" : "; the floor lies too far below)")
@@ -270,6 +303,16 @@ module report_fuselage() {
   if (joiner_groove_h > 0)
     echo(str("joiner locating grooves: V-grooves ", joiner_groove_h, " mm deep (flat ", joiner_groove_tip, " mm, 45 deg flanks) all round body_tail's cavity at X ",
              GR_X, " (", joiner_groove_off, " mm ahead of the rods at the root face); the joiner's ridges (", joiner_groove_h - 0.3, " mm high, 0.3 mm glue gap) seat in them and fix X"));
+  if (AR_ON)
+    echo(str("alignment rods: 4 x ", align_rod[0], " mm (channels ", 2*AR_R, " mm, slit to the cavity) in the side walls at mid height across the joints; ",
+             "body_nose|body_tail at X ", body_split, ": |Y| ", ar_y(0), ", Z ", ar_z(0), ", ", AR_L[0][0], " + ", AR_L[0][1], " mm",
+             ar_on(0) ? "" : " - too short, none", "; body_tail|body_end at X ", tail_x, ": |Y| ", ar_y(1), ", Z ", ar_z(1), ", ", AR_L[1][0], " + ", AR_L[1][1], " mm",
+             ar_on(1) ? "" : " - too short, none", "; rods ", ar_on(0) ? AR_L[0][0] + AR_L[0][1] - 1 : 0, " and ", ar_on(1) ? AR_L[1][0] + AR_L[1][1] - 1 : 0, " mm long"));
+  if (JB_GR)
+    echo(str("joiner base locating groove: a V-groove ", joiner_groove_h, " mm deep along the cavity floor's centre line from X ", JB_GX[0], " to ", JB_GX[1],
+             " (vertical in body_tail's print, 45 deg ends); the base's ridge seats in it and fixes Y"));
+  echo(str("keel cut (the fuselage's top centre-line butt joint, slit ", slit_w, " mm): ", keel_stagger > 0 ? str("staggered +-", keel_stagger,
+           " mm in Y on alternate layers (each layer's joint lies on the solid wall of the layers above and below; straight over the fin slot)") : "straight"));
   if (body_ribs) echo(str("fuselage rib grid: the wing's ", ribgrid, " mm diagonal grid continued across the root face; slits from both skins to the mid band (",
            BR_B, " mm bridge) and from the skin to a bridge short of the single cavity line (", body_wall, " mm wall)"));
 }

@@ -1,0 +1,88 @@
+# CI: lint + Python smoke test + local server smoke test + unit tests, golden values, JS engine vs desktop OpenSCAD.
+# The browser designer is published to GitHub Pages on a release (pages.yml).
+# Locally the same checks: make test (see the Makefile).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: lint + Python tools
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - name: Install the locked dependencies
+        run: pip install -r requirements.lock
+      - name: Library layering (make lint)
+        run: make lint PY=python
+      - name: Compile + import the tools package (make pytest-smoke)
+        run: make pytest-smoke PY=python
+      # the server's jobs evaluate designs with the JS engine (web/cli.mjs: Node, no packages)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+      - name: Local server smoke test (make server-test)
+        run: make server-test PY=python
+      - name: Unit tests, Python and OpenSCAD on the JS engine (make unit)
+        run: make unit PY=python
+
+  golden:
+    name: golden values
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - name: Key figures of every design against tests/golden/*.json
+        run: node tests/golden.mjs
+      - name: The print-test page builds (web/dist/printtest.html)
+        run: node printtest.mjs
+        working-directory: web
+
+  engines:
+    name: JS engine vs OpenSCAD
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      # the designs need a current OpenSCAD (the 2021.01 of the Ubuntu archive is too old): the nightly package
+      - name: Install OpenSCAD (nightly)
+        run: |
+          repo=https://download.opensuse.org/repositories/home:/t-paul/xUbuntu_24.04
+          curl -fsSL "$repo/Release.key" | gpg --dearmor | sudo tee /usr/share/keyrings/openscad-nightly.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/openscad-nightly.gpg] $repo/ ./" | sudo tee /etc/apt/sources.list.d/openscad-nightly.list
+          sudo apt-get update -q
+          sudo apt-get install -y -q openscad-nightly
+          openscad-nightly --version
+      - name: Every design's report, JS engine against OpenSCAD
+        run: node test/engine_vs_native.mjs
+        working-directory: web
+        env:
+          OPENSCAD: openscad-nightly

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Airfoil study: L/D, static margin and structural fit for root/tip airfoil pairs.
 
 Each pair runs the design report with the airfoil stations overridden (root u = 0, tip u = 1) and
@@ -10,6 +12,7 @@ problems: spar (spar end too thin), fit (servo box / arm), battery (CG needs the
 outside its bay), elevon (touches the face), hinge-el / hinge-wing (slot < 3 mm)
 """
 import sys, shutil, subprocess, re, os, concurrent.futures as cf
+import fwrun                  # fwrun.run: subprocess.run that reports failed commands
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = os.path.join(os.environ.get("TMPDIR", "/tmp"), "afstudy"); os.makedirs(TMP, exist_ok=True)
 AF = sys.argv[1].split(",")
@@ -25,7 +28,7 @@ def run(pair):
     # the JS engine (web/cli.mjs, same echo, ~20x faster) when Node.js is installed; FW_ENGINE=openscad: desktop OpenSCAD
     cmd = (["node", os.path.join(ROOT, "web", "cli.mjs"), scad, "-o", scad.replace(".scad", ".echo")]
            if os.environ.get("FW_ENGINE", "js") == "js" and shutil.which("node") else ["openscad", "-o", scad.replace(".scad", ".echo"), scad])
-    out = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
+    out = fwrun.run(cmd, capture_output=True, text=True, cwd=ROOT)
     e = open(scad.replace(".scad", ".echo")).read() if os.path.exists(scad.replace(".scad", ".echo")) else ""
     g = lambda pat: (re.search(pat, e) or [None, None])[1]
     st = (re.search(r"STUDY ([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+)", e) or [None]*5)

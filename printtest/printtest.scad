@@ -1,10 +1,13 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Print test: slicer settings for the vase parts of every design (LW-PLA / PLA)
 // =====================================================================
 //  Generic: the test parts do not depend on an aircraft design. They find the nozzle temperature, flow,
 //  extrusion width and layer height, the rod bore clearance, the narrowest slit and the overhang limit;
 //  tools/print_test.py turns the measurements into the parameters every design file uses (line_width,
-//  bridge_h, rho_wing, spar_clearance, slit_w, rib_taper_angle). Instructions: docs/print-test.md.
+//  bridge_h, rho_wing, spar_clearance, slit_w, rib_taper_angle). The bending-shear test (test_beam_*, rig_*)
+//  measures the LW-PLA constants of the FEM (printtest/material.json). Instructions: docs/print-test.md.
 //
 //      make printtest          STLs in printtest/stl/, printtest/README.md (band table), measurements.csv
 //      make printtest-eval     printtest/results.md from the filled-in measurements.csv
@@ -13,7 +16,7 @@
 // =====================================================================
 
 /* [Part] */
-part = "test_tower";   // [test_tower, test_coupon, test_slits, test_overhang, test_fit_d2, test_fit_d4]
+part = "test_tower";   // [test_tower, test_coupon, test_slits, test_overhang, test_fit_d2, test_fit_d4, test_beam_l60, test_beam_l160, rig_root, rig_bar]
 
 /* [Nominal settings (the tower, fit combs, slits and overhang print with these)] */
 pt_line_width = 0.45;   // extrusion width (the coupons: one STL per pt_lws, -D pt_line_width=...)
@@ -39,10 +42,20 @@ pt_clearances = [0.1, 0.2, 0.3, 0.4, 0.5];       // bore clearances of every com
 pt_slits      = [0.02, 0.05, 0.1, 0.15, 0.2];    // rib slit widths of the slit test
 pt_angles     = [30, 40, 45, 50];                // overhang test: wall lean per band (deg from vertical)
 
+/* [Bending-shear test] */
+pt_beam_d     = 16;     // tube diameter at the line's centre (one skin of pt_line_width)
+pt_beam_l     = [60, 160];  // free lengths between the fittings (two: the difference removes the clamp's give)
+pt_beam_glue  = 12;     // glued overlap on each fitting's spigot
+pt_beam_gap   = 0.3;    // glue gap on the diameter
+pt_beam_arm   = 100;    // the crossbar's outer notches (mm from the tube's axis)
+pt_rig_bar    = [16, 8];       // crossbar: height x thickness (along the tube)
+pt_rig_tongue = [30, 16, 60];  // clamping tongue: width x thickness x length
+
 $fn = 40;
 
 include <../lib/util.scad>
 include <../lib/printtest.scad>
 print_test_part(part);
 echo(str("PTJSON ", [pt_temps, pt_band_h, pt_coupon_h, pt_lws, pt_clearances, pt_slits, pt_angles, pt_line_width, pt_slit,
-                     pt_bridge, pt_clearance, pt_rods, pt_section_rods, pt_parts()]));
+                     pt_bridge, pt_clearance, pt_rods, pt_section_rods, pt_parts(),
+                     pt_beam_d, pt_beam_l, pt_beam_glue, pt_beam_arm, pt_rig_bar[1]]));

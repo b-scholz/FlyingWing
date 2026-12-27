@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Design report: one folder per design, linked Markdown documents around the generated data.
 
 Reads what the other tools wrote into the report folder (run via `make report`):
@@ -15,6 +17,7 @@ nose weight for the target margin, mode verdicts). Also performance.csv and perf
 usage: python tools/make_report.py designs/wing1_8_default.scad --out reports/wing1_8_default [--stl stl]
 """
 import argparse, datetime, json, os, re, subprocess
+from fwrun import run          # subprocess.run that reports failed commands
 
 import numpy as np
 
@@ -46,8 +49,8 @@ def nav(current):
 
 def git_rev():
     try:
-        r = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
-        d = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True)
+        r = run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, quiet=True)
+        d = run(["git", "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, quiet=True)
         return r.stdout.strip() + (" + uncommitted changes" if d.stdout.strip() else "")
     except OSError:
         return "?"
@@ -189,10 +192,10 @@ PRINTED = {"root sections": "root_left/right", "mid sections": "mid_left/right",
            "elevons": "elevon + elevon_tip, left/right",
            "fuselage + hatches": "body_nose, body_tail, hatch_nose, hatch_tail (+ drop_door)", "joiner": "joiner left/right, joiner_base",
            "tail cone, mount, fin": "body_end, motor_mount, fin", "tail cone, fin": "body_end, fin", "ballast": "lead / steel (tail_ballast)", "servo boxes": "servo_box, servo_cover, servo_horn",
-           "servo mounts, torque rods": "servo_mount left/right (+ steel torque rods)",
+           "servo mounts, torque rods": "servo_tray left/right (pushrod: servo_mount; + steel torque rods)",
            "TPU hinges": "hinges", "winglets": "winglet_root + winglet, left/right",
            "elevons + flaperons": "elevon + elevon_tip, flaperon + flaperon2 ..., left/right",
-           "servo mounts, torque rods, servo boxes": "servo_mount (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right"}
+           "servo mounts, torque rods, servo boxes": "servo_tray (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right"}
 COUNTS |= {"elevons + flaperons": 2, "servo mounts, torque rods, servo boxes": 2}
 for _k in range(1, 9):                 # mid_count > 1: one item per mid section
     COUNTS[f"mid sections {_k}"] = 2; PRINTED[f"mid sections {_k}"] = f"{'mid' if _k == 1 else f'mid{_k}'}_left/right"
@@ -535,6 +538,23 @@ def main():
                "aircraft and only indicative for models. Full output: [vlm.txt](vlm.txt).*", ""]
     else:
         md += ["(VLM output not available)", ""]
+    for f, lab, mk in (("robustness.md", "Robustness", "robustness"), ("loaded.md", "Loaded shape and body-freedom flutter", "loaded"),
+                       ("sweep_corr.md", "Sweep load correction", "sweep-corr")):
+        t = read(os.path.join(out, f))
+        if t:
+            vd = t.split("## Verdict", 1)[1].strip().split("\n\n")[0].splitlines() if "## Verdict" in t else \
+                [l for l in t.splitlines() if l.startswith("Nominal:") or l.startswith("Neutral point at")]
+            md += [f"**{lab}**: [{f}]({f}) (`make {mk}`)", ""] + vd + [""]
+    avl = read(os.path.join(out, "avl.md"))
+    if avl:
+        vd = avl.split("## Verdict", 1)[-1].strip().split("\n\n")[0].splitlines()
+        md += ["**AVL cross-check** (lateral derivatives and modes from AVL, the tip-stall margin from the VLM strips; "
+               "[avl.md](avl.md), `make avl`):", ""] + vd + [""]
+    xf = read(os.path.join(out, "xfoil.md"))
+    if xf and "## Verdict" in xf:
+        vd = [l for l in xf.split("## Verdict", 1)[1].strip().split("\n\n")[0].splitlines() if not l.startswith("- The polar")]
+        md += ["**XFOIL cross-check** (NeuralFoil against XFOIL 6.99 on the design's own sections at its flight Re; "
+               "[xfoil.md](xfoil.md), `make xfoil`):", ""] + vd + [""]
 
     # ================================================================ 8 parts
     md += ["## 8 Parts and checks", "",
@@ -553,6 +573,9 @@ def main():
                table(["item", "qty", "specification", "where / use"], [tuple(r[:4]) for r in bom], ["l", "r", "l", "l"]), "",
                "*The printed parts are the STLs above (each part marked left / right twice). Cut lengths are rounded up; "
                "trim the rods to fit at assembly.*", ""]
+    if os.path.exists(os.path.join(out, "build.md")):
+        md += ["Step-by-step build instructions (printed and bought parts, slicer settings, assembly, balance, controls): "
+               "**[build.md](build.md)** (`make build-guide`).", ""]
     if os.path.exists(os.path.join(out, "vase_failures.png")):
         md += ["#### Failing vase-mode layers", "", img("vase_failures.png", "vase failures", out), ""]
     for t, f in (("geometry check", "geometry_check.txt"), ("vase-mode check", "vase_check.txt")):
@@ -681,6 +704,14 @@ def main():
                table(["", "value"], rows), ""]
     else:
         md += ["(not analysed: `make service`)", ""]
+    hj = os.path.join(out, "holes.json")
+    if os.path.exists(hj):
+        X = json.load(open(hj)); c, r = X["as_built"], X.get("recommended")
+        md += [f"Lightening holes (**[holes.md](holes.md)**, `make holes`): as built hole_len {c['hl']}, hole_height {c['hh']}, "
+               f"hole_shrink {c['shr']}: {c['n']} per side, {c['mass']:.1f} g saved"
+               + (f"; the lightest with margin: hole_len {r['hl']}, hole_height {r['hh']}, hole_shrink {r['shr']} ({r['mass']:.1f} g)"
+                  if r and (r['hl'], r['hh'], r['shr']) != (c['hl'], c['hh'], c['shr']) else " (the lightest with margin)" if r else "")
+               + ".", ""]
     oj = os.path.join(out, "spars.json")
     if os.path.exists(oj):
         X = json.load(open(oj)); b = X.get("best") or X.get("near")

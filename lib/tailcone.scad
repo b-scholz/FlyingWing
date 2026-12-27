@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Tail cone (body_end), motor mount and fin
 // =====================================================================
@@ -82,19 +84,26 @@ function tip_u(X) = clamp01((X - CONE_X1)/TIP_L);
 function cone_ring_x(X) = X <= CONE_X1 ? cone_ring(X) : cn_circle(tip_r(X));
 function cone_cav_x(X, d = 0) = X <= CONE_X1 ? cone_cav(X, d) : cn_circle(max(0.05, tip_cav_r(X) + d));
 CN_XC = motor ? CONE_X1 + 1 : CONE_X2 + 1;                             // end of the cavity loft (open: motor / vent)
-module cn_keel() ring_loft(x_seq(tail_x - 1, CN_XC), function(X) [[slit_w/2, THR_Z], [slit_w/2, 200], [-slit_w/2, 200], [-slit_w/2, THR_Z]]);
+// (staggered as the keel: lib/fuselage.scad, body_end's print frame)
+function cn_keel_ring(y) = [[y + slit_w/2, THR_Z], [y + slit_w/2, 200], [y - slit_w/2, 200], [y - slit_w/2, THR_Z]];
+module cn_keel() let(cs = x_seq(tail_x - 1, CN_XC))
+  if (keel_stagger <= 0) ring_loft(cs, function(X) cn_keel_ring(0));
+  else loft(stair_rings(cs, [for (X = cs) [for (p = cn_keel_ring(keel_a(X))) [X, p[0], p[1]]]],
+                            [for (X = cs) [for (p = cn_keel_ring(-keel_a(X))) [X, p[0], p[1]]]], CONE_X2, -1));
 module cn_slits() difference() {
   br_grid(tail_x, CONE_X1 + 1);
   ring_loft(x_seq(tail_x - 1, CONE_X1 + 1, 0, CN_BP), function(X) cn_band(X));
   ring_loft(x_seq(tail_x - 1, CONE_X1 + 1, 0, CN_BP), function(X) cone_cav(X, CZ_D));
   if (fin) fin_groove_zone();
+  ar_zone(tail_x, CONE_X1 + 1);
+  ar_end(1, BR_B);
 }
 // ledge (the connector into body_tail): the cone's cavity line continued ledge_len into body_tail's cavity, hat-shaped
 // (flat sides at |Y| LH_Y, lib/fuselage.scad)
 module cn_ledge() let(xa = tail_x - ledge_len, xb = tail_x) difference() {
   intersection() { cav_loft(xa, xb + 0.01, -ledge_clear, false); y_slab(xa - 1, xb + 1, LH_Y); }
   intersection() { cav_loft(xa - 1, xb + 1, -LG_I, false); y_slab(xa - 2, xb + 2, LH_Y - LG_T); }
-  keel(xa - 1, xb + 1);
+  keel(xa - 1, xb + 1, CONE_X2);
 }
 // the cone's cavity under the ledge: the same flat sides at the base (the ledge's side walls stand on its line, not
 // on air), widening back to the full cavity at 45 deg from 2 mm behind the base (as the joint inset cn_ins)
@@ -106,8 +115,11 @@ module cn_cav_limit() let(x0 = tail_x + 2, w = LH_Y - LG_T, D = cav_a(tail_x) + 
 module body_end() union() {
   difference() {
     ring_loft(x_seq(tail_x, CONE_X2, 0, CN_BP), function(X) cone_ring_x(X));
-    intersection() { ring_loft(x_seq(tail_x - 1, CN_XC, 0, CN_BP), function(X) cone_cav_x(X)); cn_cav_limit(); }
+    difference() { intersection() { ring_loft(x_seq(tail_x - 1, CN_XC, 0, CN_BP), function(X) cone_cav_x(X)); cn_cav_limit(); }
+                   ar_bosses(1, tail_x - 1, tail_x + AR_L[1][1], true); }
     cn_keel();
+    ar_voids(tail_x, CONE_X2 + 1);                       // (not into the ledge)
+    ar_end(1);                                           // (its aft end, the print floor)
     if (fin) fin_slot();
     if (body_ribs) cn_slits();
   }

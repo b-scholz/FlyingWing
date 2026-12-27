@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Rib grid, spar channels and tubes, slits, hat tapers (vase-mode construction)
 // =====================================================================
@@ -35,6 +37,34 @@ function channel(i, d, s0, s1, tube_end = undef, free = false) =
   [pa[0], pb[0], za, zb, tube_r(d) + tube_slit_w/2 + line_width + 3, "tube", pa, pt, tube_r(d), i, zt, free];
 
 // ---------------------------------------------------------------------
+//  Staggered rib joints (rib_stagger): the camber-line band, where the webs from the upper and the lower skin meet,
+//  moves up and down by stg_a on alternate layers (a staircase loft, util.scad: stair_rings), so the web ends of a
+//  layer sit on the opposite web of the layer below and the joints overlap instead of stacking into one butt seam.
+//  stg_a: rib_stagger x half the local profile thickness, at most what leaves both webs 2 lines long. At every tube channel
+//  (spar tubes, hinge-axis tubes) the band bridges the tube's ring slit on both sides: within 2 lines + 1 mm of the tube it
+//  moves by stg_tube_a only (the bridges slide up and down the ring's sides, staggered too, but stay on the ring: at most
+//  0.6 of the ring radius - half the bridge, less the axis' offset from the camber line), blending 1:1 into the ribs' value.
+// ---------------------------------------------------------------------
+function stg_tube_a(c, s, x) = let(t = clamp01((s - c[2])/max(1e-6, c[10] - c[2])), ay = lerp(c[6][1], c[7][1], t),
+                                   cy = to3d([x, fc(x, s)], s)[1])
+  max(0, 0.6*c[8] - bridge_h/2 - abs(ay - cy));
+function stg_a(x, s, chs) = rib_stagger <= 0 || x <= 0 || x >= 100 ? 0 :
+  let(t = thick(x, s), xm = xle(s) + chord(s)*x/100,
+      lim = min(concat([99], [for (c = chs) if (c[5] == "tube")
+                 let(ax = lerp(c[6][0], c[7][0], clamp01((s - c[2])/max(1e-6, c[10] - c[2]))))
+                 max(stg_tube_a(c, s, x), abs(xm - ax) - (c[8] + 2*line_width + 1))])))
+  max(0, min(rib_stagger*t/2, (t - bridge_h)/2 - 2*line_width, lim));
+// the band ring at s moved by sg*stg_a
+function band_ring_st(s, sg, chs) = let(h = mm2n(bridge_h/2, s)) concat(
+  [for (i = [N:-1:0]) let(x = XB[i]) [x, fc(x, s) + sg*mm2n(stg_a(x, s, chs), s) + h]],
+  [for (i = [0:N])    let(x = XB[i]) [x, fc(x, s) + sg*mm2n(stg_a(x, s, chs), s) - h]]);
+// the band from sa to sb of a part printed on its station s0
+module stg_band(s0, sa, sb, chs) if (rib_stagger <= 0) loft([for (i = [0:16]) let(s = lerp(sa, sb, i/16)) ring3d(band_ring(s), s)]);
+  else let(nc = max(2, ceil((sb - sa)/2.5)), cs = [for (j = [0:nc]) lerp(sa, sb, j/nc)],
+           P = [for (s = cs) ring3d(band_ring_st(s, 1, chs), s)], M = [for (s = cs) ring3d(band_ring_st(s, -1, chs), s)])
+    loft(stair_rings(cs, P, M, s0, 1));
+
+// ---------------------------------------------------------------------
 //  Spar hole (spar_style = "sparhole")
 // ---------------------------------------------------------------------
 function sparhole_ring(s, rng) =
@@ -67,14 +97,22 @@ module tube_contour(p0, p1, r, gap = 0) {
 
 module tube_slits(c) {
   dir = (c[7] - c[6])/norm(c[7] - c[6]);
-  difference() {
-    tube_contour(c[6], c[7], c[8], 0);
-    cyl_between(c[6] - dir, c[7] + dir, 2*c[8] - tube_slit_w, $fn = 64);
+  // (from the channel's flat start c[2] on: the ring's end is square to the swept axis, so below c[2] it would begin as a
+  // loose arc before the skin slits reach it - a tube starting inside a part, e.g. the elevon joint pin)
+  intersection() {
+    difference() {
+      tube_contour(c[6], c[7], c[8], 0);
+      cyl_between(c[6] - dir, c[7] + dir, 2*c[8] - tube_slit_w, $fn = 64);
+    }
+    translate([-2000, -2000, c[2]]) cube([4000, 4000, 4000]);
   }
 }
 
 module tube_rib_cutter(c, gap = tube_rib_gap) {
-  tube_contour(c[6], c[7], c[8], gap);
+  // the tube (r + gap) and its webs: gap at the skins, widening toward the tube (lib/planform.scad wall_stop), so a rib
+  // leaving a web starts at the skin instead of standing beside the web at full depth in its first layer
+  cyl_between(c[6], c[7], 2*(c[8] + gap) + tube_slit_w, $fn = 64);
+  wall_stop(function(s) spar_axis_pt(c[9], s)[0], c[2], c[10], gap + tube_slit_w/2, function(s) spar_axis_pt(c[9], s)[1]);
   // If the spar tube stops inside this section (c[10] < c[3]), cap the cutter
   // with a hat taper so ribs above the spar end grow smoothly from both skins.
   if (c[10] < c[3] - 0.1) {
@@ -104,8 +142,20 @@ module slits2d(xmin, xmax, z0, z1, origin, channels) {
       }
       for (c = channels, sg = [-1, 1]) if (c[5] == "webs") band_poly(c, sg*c[4], slit_w/2);
     }
-    for (c = channels) if (c[5] == "webs") band_poly(c, 0, c[4] - slit_w/2);
+    for (c = channels) if (c[5] == "webs") {
+      if (len(c) < 7) band_poly(c, 0, c[4] - slit_w/2);     // rib-free between the two webs
+      else web_zone(c);                                    // (ribs_hinge) ... narrowed to c[6](s) .. c[7](s)
+    }
   }
+}
+// rib-free zone of a "webs" channel c between its webs, narrowed (where given) to start at c[6](s) (the wing: a bridge
+// ahead of the local hinge face) and to end at c[7](s) (the elevon: behind its local nose)
+module web_zone(c, n = 32) {
+  zs = [for (i = [0:n]) lerp(c[2], c[3], i/n)];
+  xa = function(z) lerp(c[0], c[1], (z - c[2])/(c[3] - c[2]));
+  f  = function(z) let(w = xa(z) - c[4] + slit_w/2) is_function(c[6]) ? max(w, c[6](z)) : w;
+  a  = function(z) let(w = xa(z) + c[4] - slit_w/2) len(c) > 7 && is_function(c[7]) ? min(w, c[7](z)) : w;
+  polygon(concat([for (z = zs) [min(a(z) - 0.1, f(z)), z]], [for (i = [n:-1:0]) [a(zs[i]), zs[i]]]));
 }
 
 // ---------------------------------------------------------------------
@@ -117,8 +167,10 @@ function hat_core_ring(s, z0) =
       d_mm = max(0, s - z0)*tan(rib_taper_angle),
       dn = mm2n(d_mm, s))
   concat(
-    [for (i = [N:-1:0]) let(x = xs[i]) [x, max(fc(x, s), yu(x, s) - dn)]],
-    [for (i = [0:N])    let(x = xs[i]) [x, min(fc(x, s), yl(x, s) + dn)]]
+    // (0.01 mm either side of the camber line where the taper has closed: coincident edges would make the loft a
+    //  zero-thickness sheet there, which the staggered band no longer covers -> non-manifold slits)
+    [for (i = [N:-1:0]) let(x = xs[i]) [x, max(fc(x, s) + 0.01, yu(x, s) - dn)]],
+    [for (i = [0:N])    let(x = xs[i]) [x, min(fc(x, s) - 0.01, yl(x, s) + dn)]]
   );
 
 // pre: the untapered (full-section) part below z0 starts at z0 - pre
@@ -135,8 +187,11 @@ module slits3d(xmin, xmax, z0, z1, origin, channels, nose_stop = false)
       difference() {
         rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
           slits2d(xmin, xmax, z0, z1, origin, channels);
-        if (nose_stop) nose_rib_stop(z0 - 5, z1 + 5);
+        if (nose_stop) { if (RIBS_NOSE) nose_rib_zone(z0 - 5, z1 + 5); else nose_rib_stop(z0 - 5, z1 + 5); }
         for (c = channels) if (c[5] == "tube") tube_rib_cutter(c);
+        // (ribs_hinge: the stop a bridge ahead of the hinge face, widening toward the camber line: wall_stop)
+        for (c = channels) if (c[5] == "webs" && len(c) > 6 && is_function(c[6]))
+          wall_stop(function(z) c[6](z) + bridge_h, c[2], c[3], bridge_h, side = 1);
       }
       for (c = channels) if (c[5] == "tube") tube_slits(c);
     }

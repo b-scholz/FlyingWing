@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Exploded flap diagram (part = "exploded_flap"): the servo installation in the flap section
 // =====================================================================

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Checks of the exported parts (the STLs as they go to the slicer), with a diagram.
 
 geometry   every STL: not empty, closed and consistently oriented (each edge in exactly two triangles,
@@ -7,7 +9,17 @@ geometry   every STL: not empty, closed and consistently oriented (each edge in 
            design report (TOO TALL, DOES NOT FIT, TOO THIN, TOO SMALL, UNSTABLE, FAIL; OUTSIDE = warning)
 vase       every vase-mode part: sliced every --step mm over its print height; each layer, shrunk by half
            the part's extrusion width (as the slicer places its perimeter, like tools/vase_check.py), must
-           be ONE island, otherwise spiral mode cannot print it with one continuous line
+           be ONE island, otherwise spiral mode cannot print it with one continuous line; and it must stand on
+           the layer below (spiral mode prints the outline only - a line one extrusion width wide along it):
+             overhang          the line's band outside the band below grown by step x tan(--overhang, 45 deg) + half a
+                               line (a line resting on half the line below holds), more than --overhang-area mm2
+                               (~ 2 mm of line) in a layer; specks and jogs narrower than 3/4 line are ignored, and
+                               so are short bridges, listed but not failed: an unsupported stretch held at both ends
+                               <= --bridge-max (9 mm) long (a staggered slit wall stepping sideways, a rib web that
+                               starts across the section), or at one end <= 4 line widths (a short cantilever: a
+                               staggered web leaving the skin); the fuselage's root-face caps (beyond |Y| = bw: cut
+                               off) are not checked
+             unsupported island  a piece of the layer that touches nothing of the layer below (starts in the air)
 
 usage: python tools/check_parts.py [geometry] [vase] [--stl stl] [--design designs/wing1_8_default.scad]
                                    [--report stl/report.txt] [--out analysis] [--step 0.5] [--jobs 8]
@@ -15,6 +27,7 @@ Writes <out>/geometry_check.txt, <out>/vase_check.txt, <out>/checks.png and, for
 <out>/vase_failures.png (the section with its islands); exit code 1 on any failure.
 """
 import argparse, concurrent.futures as cf, os, re, struct, subprocess, tempfile
+from fwrun import run          # subprocess.run that reports failed commands
 from functools import reduce
 
 import numpy as np
@@ -24,8 +37,10 @@ VASE = ["root", "mid", "flap", "outer", "elevon", "elevon_tip", "tip", "body_nos
         "hatch_nose", "hatch_tail", "drop_door", "fin", "winglet_root", "winglet"]
 VASE_RE = re.compile(r"^(mid|flaperon)\d*$")              # mid2, mid3, ...; flaperon, flaperon2, ...
 BODY_LW = ("body_", "hatch_", "drop_")                       # these use body_lw, every other vase part line_width
-REPORT_FAIL = re.compile(r"TOO TALL|DOES NOT FIT|TOO THIN|TOO SMALL|UNSTABLE|\bFAIL")
+REPORT_FAIL = re.compile(r"TOO [A-Z]+|DOES NOT FIT|TOUCHES|OVERLAPS|UNSTABLE|\bFAIL")
 REPORT_WARN = re.compile(r"OUTSIDE")
+OVERHANG_DEG = 45.0       # largest printable overhang from vertical
+OVERHANG_AREA = None      # mm2 of unsupported line per layer that counts (default: 2 mm of line, 2 lw)
 
 
 def is_vase(name):
@@ -50,16 +65,16 @@ def design_params(design):
     with tempfile.TemporaryDirectory() as t:
         scad, echo = os.path.join(t, "p.scad"), os.path.join(t, "p.echo")
         open(scad, "w").write(f'include <{os.path.abspath(design)}>\npart = "none";\n'
-                              'echo(str("PARAMS ", [bed, line_width, body_lw]));\n')
-        subprocess.run(["openscad", "-o", echo, scad], capture_output=True)
+                              'echo(str("PARAMS ", [bed, line_width, body_lw, bw]));\n')
+        run(["openscad", "-o", echo, scad], capture_output=True)
         txt = open(echo).read()
-    m = re.search(r'PARAMS \[\[([^\]]+)\], ([^,]+), ([^\]]+)\]', txt)
+    m = re.search(r'PARAMS \[\[([^\]]+)\], ([^,]+), ([^,]+), ([^\]]+)\]', txt)
     pl = re.search(r'PARTS (\[.*\])"', txt)
     bed = [float(x) for x in m.group(1).split(",")]
     # every printable part: sided ones as <name>_left / _right
     parts = [f"{n}_{s}" if sided == "true" else n for n, sided in re.findall(r'\\?"(\w+)\\?", (true|false)', pl.group(1))
              for s in (("left", "right") if sided == "true" else ("",))]
-    return bed, float(m.group(2)), float(m.group(3)), parts
+    return bed, float(m.group(2)), float(m.group(3)), parts, float(m.group(4))
 
 
 # ---------------------------------------------------------------- geometry
@@ -159,13 +174,80 @@ def islands(T, z, lw):
     return len(isl), (g.area if g is not None else 0.0)
 
 
-def vase(name, path, lw, step):
+def band(g, lw):
+    """the printed line of a vase layer: the band one line width wide inside the outline (incl. slit walls)"""
+    return g.difference(g.buffer(-lw, join_style="bevel")) if g is not None else None
+
+
+BRIDGE_MAX = 9.0          # mm: an unsupported stretch of line anchored at both ends up to this long is a bridge
+                          # (e.g. a slit wall that steps sideways: its fused double line spans the hollow wall)
+
+
+def support(g, gp, lw, step, deg=None, amin=None, bmax=None):
+    """how the layer g stands on the layer gp below: (overhang area mm2 - unsupported line that is not a short
+    bridge -, unsupported islands, bridges [span mm], the overhanging region for the diagram)"""
+    deg = OVERHANG_DEG if deg is None else deg
+    amin = (2*lw if OVERHANG_AREA is None else OVERHANG_AREA) if amin is None else amin
+    bmax = BRIDGE_MAX if bmax is None else bmax
+    if g is None or gp is None:
+        return 0.0, 0, [], None
+    from shapely.ops import unary_union
+    b, bp = band(g, lw), band(gp, lw)
+    allow = step*np.tan(np.radians(deg)) + lw/2      # (a line resting on half the line below holds)
+    held = bp.buffer(allow, join_style="round")
+    free = b.difference(held)
+    sup = b.intersection(held)
+    over, bridges = [], []
+    for q in getattr(free, "geoms", [free]):
+        if q.area <= 1e-3: continue
+        r = q.minimum_rotated_rectangle
+        xy = np.array(r.exterior.coords)[:4]
+        sides = (np.linalg.norm(xy[1] - xy[0]), np.linalg.norm(xy[2] - xy[1]))
+        span = float(max(sides))
+        if q.area < lw*lw or q.area < 0.75*lw*span:      # a speck, or a jog / sliver narrower than 3/4 line (mean width
+            continue                                     # area / span): the line still rests on the one below
+        ends = q.buffer(lw/2).intersection(sup)
+        n_end = len([e for e in getattr(ends, "geoms", [ends]) if e.area > 1e-4]) if not ends.is_empty else 0
+        if n_end == 1:                                   # (one piece: held along a long edge too, which joins the two end
+            k = int(np.argmax(sides))                    # anchors - count the support beyond either end along the span)
+            u = (xy[k + 1] - xy[k])/sides[k]
+            t = lambda G: np.array([c for e in getattr(G, "geoms", [G]) if hasattr(e, "exterior") for c in e.exterior.coords]) @ u
+            tq, te = t(q), t(ends)
+            n_end = int(te.min() < tq.min() - lw/4) + int(te.max() > tq.max() + lw/4)
+        (bridges if (n_end >= 2 and span <= bmax) or (n_end >= 1 and span <= 4*lw) else over).append((q, span))   # (bridge / short cantilever)
+    area = sum(q.area for q, _ in over)
+    base = gp.buffer(allow)
+    lone = [q for q in getattr(g, "geoms", [g]) if q.area > 2*lw*lw and not q.intersects(base)]
+    show = unary_union([q for q, _ in over]) if area > amin else None
+    return (area if area > amin else 0.0), len(lone), [sp for _, sp in bridges], show
+
+
+def vase(name, path, lw, step, deg=None, amin=None, bmax=None, xlim=None):
     T = load_stl(path)
     z0, z1 = T[:, :, 2].min(), T[:, :, 2].max()
     zs = np.arange(z0 + 0.3, z1 - 0.3, step) + 0.0137          # off the vertex heights
-    rows = [(z, *islands(T, z, lw)) for z in zs]
+    rows, ovh, lone, gp, worst_ov, brs = [], [], [], None, None, []
+    for z in zs:
+        g, isl = section(T, z, lw)
+        rows.append((z, len(isl), g.area if g is not None else 0.0))
+        gs = g
+        if xlim is not None and g is not None:            # (body parts: without the root-face caps beyond |Y| = bw, cut off)
+            from shapely.geometry import box
+            gs = g.intersection(box(-xlim, -1e4, xlim, 1e4))
+            gs = gs if not gs.is_empty else None
+        a_ov, n_lone, br, free = support(gs, gp, lw, step, deg, amin, bmax)
+        if a_ov > 0: ovh.append((z, a_ov))
+        if br: brs.append((z, len(br), max(br)))
+        if n_lone: lone.append((z, n_lone))
+        if free is not None and (worst_ov is None or a_ov > worst_ov[1]):
+            worst_ov = (z, a_ov, g, free)
+        gp = gs
     bad = [(z, n) for z, n, a in rows if n > 1]
-    v = dict(name=name, lw=lw, height=z1 - z0, z0=z0, rows=rows, bad=bad, ok=not bad)
+    v = dict(name=name, lw=lw, height=z1 - z0, z0=z0, rows=rows, bad=bad, overhang=ovh, unsupported=lone, bridges=brs,
+             ok=not bad and not ovh and not lone)
+    if worst_ov is not None:                            # the worst overhang layer, for the failure diagram
+        shape = lambda G: [list(q.exterior.coords) for q in getattr(G, "geoms", [G]) if q.area > 0]
+        v["worst_overhang"] = dict(z=worst_ov[0] - z0, area=worst_ov[1], outline=shape(worst_ov[2]), free=shape(worst_ov[3]))
     if bad:                                             # the worst layer, for the failure diagram
         zb = max(bad, key=lambda r: r[1])[0]
         g, isl = section(T, zb, lw)
@@ -179,6 +261,7 @@ def vase(name, path, lw, step):
 def plot(G, Vs, bed, out):
     import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
     C1, OK, BAD, INK, INK2, MUTED, GRID, SURF = "#2a78d6", "#1baf7a", "#e34948", "#0b0b0b", "#52514e", "#8c8b86", "#e4e3df", "#fcfcfb"
+    WARN = "#eb6834"
     plt.rcParams.update({"figure.facecolor": SURF, "axes.facecolor": SURF, "savefig.facecolor": SURF, "axes.edgecolor": GRID,
                          "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2, "xtick.labelsize": 8,
                          "ytick.labelsize": 8, "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.6,
@@ -216,20 +299,25 @@ def plot(G, Vs, bed, out):
             a.scatter(z[n == 1], np.full((n == 1).sum(), k), s=4, color=OK, marker="|", linewidths=1)
             a.scatter(z[n == 0], np.full((n == 0).sum(), k), s=4, color=MUTED, marker="|", linewidths=1)
             a.scatter(z[n > 1], np.full((n > 1).sum(), k), s=40, color=BAD, marker="|", linewidths=2)
-            lab = f"✓ {len(v['rows'])} layers" if v["ok"] else f"✗ {len(v['bad'])} layers with 2+ islands"
+            zo = [q[0] - v["z0"] for q in v["overhang"]] + [q[0] - v["z0"] for q in v["unsupported"]]
+            a.scatter(zo, np.full(len(zo), k), s=40, color=WARN, marker="|", linewidths=2)
+            why = [f"{len(v['bad'])} layers with 2+ islands" if v["bad"] else "",
+                   f"{len(v['overhang'])} overhanging" if v["overhang"] else "",
+                   f"{len(v['unsupported'])} unsupported" if v["unsupported"] else ""]
+            lab = f"✓ {len(v['rows'])} layers" if v["ok"] else "✗ " + ", ".join(w for w in why if w)
             a.annotate(lab, (v["height"], k), xytext=(4, 0), textcoords="offset points", va="center",
                        color=INK2 if v["ok"] else BAD, fontsize=7)
         a.set_yticks(range(len(Vr)), [f"{v['name']} (lw {v['lw']:g})" for v in Vr]); a.grid(axis="y", visible=False)
         a.set_xlim(0, max(v["height"] for v in Vs)*1.35)
         nb = sum(not v["ok"] for v in Vs)
-        a.set(xlabel="print height (mm): green one island, red two or more, grey nothing left",
-              title=f"Vase mode: {len(Vs) - nb} ok, {nb} failed (one island per layer)")
+        a.set(xlabel="print height (mm): green one island, red two or more, orange overhang / unsupported, grey nothing left",
+              title=f"Vase mode: {len(Vs) - nb} ok, {nb} failed (one island per layer, each layer on the one below)")
     fig.tight_layout(); fig.savefig(os.path.join(out, "checks.png"), dpi=130, bbox_inches="tight", pad_inches=0.15)
     plt.close(fig)
     # failing vase layers: the section and its islands, one panel per part (left/right mirror pairs shown once)
     F, seen = [], set()
     for v in Vs:
-        if "worst" in v and base(v["name"]) not in seen:
+        if ("worst" in v or (v["overhang"] and "worst_overhang" in v)) and base(v["name"]) not in seen:
             seen.add(base(v["name"])); F.append(v)
     path = os.path.join(out, "vase_failures.png")
     if not F:
@@ -239,6 +327,17 @@ def plot(G, Vs, bed, out):
     ISL = [C1, "#eb6834", "#6250d6", "#eda100"]
     fig, ax = plt.subplots(len(F), 1, figsize=(11, 3.2*len(F)), squeeze=False)
     for a, v in zip(ax[:, 0], F):
+        if "worst" not in v:                       # overhang only: the layer and its unsupported line
+            w = v["worst_overhang"]
+            for o in w["outline"]:
+                a.fill(*zip(*o), color=GRID, lw=0); a.plot(*zip(*o), color=MUTED, lw=0.6)
+            for k, f in enumerate(w["free"]):
+                a.fill(*zip(*f), color=WARN, lw=0, label="unsupported line" if k == 0 else None)
+            a.set_aspect("equal"); a.grid(False); a.legend(loc="upper right", fontsize=7, frameon=False)
+            a.set_title(f"{v['name']}: print height {w['z']:.2f} mm, {w['area']:.1f} mm2 of line over nothing "
+                        f"(grey: the layer)")
+            a.set(xlabel="mm", ylabel="mm")
+            continue
         w = v["worst"]
         for o in w["outline"]:
             a.fill(*zip(*o), color=GRID, lw=0)
@@ -261,9 +360,12 @@ def main():
     ap.add_argument("--stl", default="output/wing1_8_default/stl"); ap.add_argument("--design", default="designs/wing1_8_default.scad")
     ap.add_argument("--report", default=None); ap.add_argument("--out", default="output/wing1_8_default/report")
     ap.add_argument("--step", type=float, default=0.5); ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    ap.add_argument("--overhang", type=float, default=OVERHANG_DEG, help="largest overhang from vertical (deg)")
+    ap.add_argument("--overhang-area", type=float, default=None, help="unsupported line per layer that counts (mm2; default 2 line widths)")
+    ap.add_argument("--bridge-max", type=float, default=BRIDGE_MAX, help="longest unsupported stretch anchored at both ends that passes as a bridge (mm)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    bed, lw, blw, PARTS = design_params(a.design)
+    bed, lw, blw, PARTS, bw = design_params(a.design)
     report = a.report or os.path.join(a.stl, "report.txt")
     G, Vs, fail = [], [], False
 
@@ -297,16 +399,28 @@ def main():
         names = [p for p in PARTS if is_vase(base(p))]
         lws = [blw if p.startswith(BODY_LW) else lw for p in names]
         with cf.ProcessPoolExecutor(a.jobs) as ex:
-            Vs = list(ex.map(vase, names, [os.path.join(a.stl, p + ".stl") for p in names], lws, [a.step]*len(names)))
-        lines = [f"vase-mode check of {a.stl}/: one island per layer, every {a.step:g} mm, section shrunk by half the line width", ""]
+            Vs = list(ex.map(vase, names, [os.path.join(a.stl, p + ".stl") for p in names], lws, [a.step]*len(names),
+                             [a.overhang]*len(names), [a.overhang_area]*len(names), [a.bridge_max]*len(names),
+                             [bw if p.startswith("body_") else None for p in names]))
+        lines = [f"vase-mode check of {a.stl}/: one island per layer, every {a.step:g} mm, section shrunk by half the line width; "
+                 f"each layer's line on the one below (overhang <= {a.overhang:g} deg, unsupported islands)", ""]
         for v in Vs:
             empty = sum(1 for r in v["rows"] if r[1] == 0)
             lines.append(f"{v['name']:20}{'ok' if v['ok'] else 'FAIL':6}{len(v['rows']):5} layers  lw {v['lw']:g}"
-                         + (f"  ({empty} layers vanish at the line width: thin tip / edge)" if empty else ""))
+                         + (f"  ({empty} layers vanish at the line width: thin tip / edge)" if empty else "")
+                         + (f"  ({len(v['bridges'])} layers with short bridges, longest {max(b[2] for b in v['bridges']):.1f} mm)" if v["bridges"] else ""))
             for z, n in v["bad"][:12]:
                 lines.append(f"{'':26}z {z - v['z0']:7.2f} mm: {n} islands")
             if len(v["bad"]) > 12:
                 lines.append(f"{'':26}... {len(v['bad']) - 12} more")
+            for z, ar in v["overhang"][:8]:
+                lines.append(f"{'':26}z {z - v['z0']:7.2f} mm: overhang, {ar:.1f} mm2 of line (~{ar/v['lw']:.0f} mm) beyond {a.overhang:g} deg")
+            if len(v["overhang"]) > 8:
+                lines.append(f"{'':26}... {len(v['overhang']) - 8} more overhanging layers")
+            for z, n in v["unsupported"][:8]:
+                lines.append(f"{'':26}z {z - v['z0']:7.2f} mm: {n} unsupported island{'s' if n > 1 else ''} (nothing below)")
+            if len(v["unsupported"]) > 8:
+                lines.append(f"{'':26}... {len(v['unsupported']) - 8} more layers with unsupported islands")
         nb = sum(not v["ok"] for v in Vs)
         lines += ["", f"vase: {'OK' if nb == 0 else f'{nb} parts FAILED'}"]
         fail |= nb > 0

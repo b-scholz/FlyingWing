@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Spar joiner and the centre fuselage as one FE model (called by tools/fem_wing.py, section 6 of fem.md).
 
 The wing model of tools/fem_wing.py is clamped at the root face. Here the root is what it really is: the wing's root
@@ -68,14 +70,17 @@ def line_props(segs, t):
 class Joiner:
     """geometry of the joiner and the centre fuselage from the export (fem_wing.JOINER_EXPORT)"""
     def __init__(self, D, J, rods):
+        g = J["geo"]                                       # (named keys: the JOINERJSON export of fem_wing.py)
         (self.T, self.a, d0, d1, dir0, dir1, p00, p01, self.rib, self.rib_h, self.rib_y, self.plate, self.hx0, self.hx1,
          self.hatch_w, self.wall, self.blw, self.xle0, self.xte0, self.bw, self.clear, self.drop, top, self.jb_w, self.jb_x,
-         self.jb_zt, self.zb, self.js_p, self.js_grip, self.gap, self.jb_t, self.screw, self.x0, self.x1) = J[0]
+         self.jb_zt, self.zb, self.js_p, self.js_grip, self.gap, self.jb_t, self.screw, self.x0, self.x1) = (g[k] for k in
+            "T a d0 d1 dir0 dir1 p00 p01 rib rib_h rib_y plate hx0 hx1 hatch_w wall blw xle0 xte0 bw clear drop hang jb_w jb_x "
+            "jb_zt zb js_p js_grip gap jb_t screw x0 x1".split())
         self.hang = bool(top)                              # the base: on the floor, or (drop bay) hanging under the sleeves
         self.d = [d0, d1]; self.dir = [np.array(dir0), np.array(dir1)]; self.p0 = [np.array(p00), np.array(p01)]
         self.rods = rods                                   # [(do, di) main, (do, di) rear]
         self.rows = []
-        for r in J[1]:                                     # (stations closer than 0.3 mm merged)
+        for r in J["stations"]:                                     # (stations closer than 0.3 mm merged)
             if not self.rows or r[0] - self.rows[-1][0] > 0.3:
                 self.rows.append(r)
         self.Y = np.array([r[0] for r in self.rows])

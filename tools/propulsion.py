@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Motor, propeller and battery selection for a powered design (not for gliders).
 
 Every motor of tools/data/motors.csv (or --motors file.csv) with every folding propeller (diameter x pitch) on the
@@ -34,6 +36,8 @@ usage: .venv/bin/python tools/propulsion.py designs/wing1_8_default.scad [--out 
        [--tw 0.6 --climb 3 --vtop-min 1.6 --vd 25 --cells 3 --capacity 2200 --c-rating 25 --install 0.92] [--apply]
 """
 import argparse, csv, json, math, os, re, shutil, subprocess, sys
+from fwrun import run          # subprocess.run that reports failed commands
+import design_io as D           # the design's propulsion_args
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -219,7 +223,7 @@ def prop_clearance(design):
                           "echo(str(\"PROPJSON \", [for (k = [6:32]) let(d = k*12.7) [d, CONE_X1 + mount_t + 32 - xte(min(d/2 + 5 - bw, S))]]));\n")
     js = os.environ.get("FW_ENGINE", "js") == "js" and shutil.which("node")
     cmd = ["node", os.path.join(ROOT, "web", "cli.mjs"), scad, "-o", echo] if js else ["openscad", "-o", echo, scad]
-    subprocess.run(cmd, capture_output=True, cwd=ROOT)
+    run(cmd, capture_output=True, cwd=ROOT)
     m = re.search(r"PROPJSON (\[.*\])\"", open(echo).read())
     return np.array(json.loads(m.group(1))) if m else None
 
@@ -318,6 +322,24 @@ def self_check():
 
 
 # ---------------------------------------------------------------- main
+def own_setup(design, out=None, motors_csv=None, install=0.92):
+    """the design's own motor (its kV, the Rm / I0 class of the nearest catalogue motor), prop and battery, as used by
+    main() for "design's own": the power model input of tools/vlm_eval.py's endurance / range objectives. Needs the
+    design's data.json (make diagrams). None for gliders."""
+    name = os.path.splitext(os.path.basename(design))[0]
+    out = out or os.path.join(ROOT, "output", name, "report")
+    sc = json.load(open(os.path.join(out, "data.json")))["sc"]
+    if not sc.get("motor", 1):
+        return None
+    motors = [dict(r, **{k: float(r[k]) for k in ("kv", "Rm", "I0", "Imax", "Pmax", "mass", "can_d", "shaft_d", "cells")})
+              for r in csv.DictReader(l for l in open(motors_csv or os.path.join(ROOT, "tools", "data", "motors.csv")) if not l.startswith("#"))]
+    own_m = min(motors, key=lambda m: abs(m["kv"] - sc["motor_kv"])/sc["motor_kv"] + abs(m["mass"] + 15 - sc["motor_mass"])/max(sc["motor_mass"], 1))
+    cells = int(sc["battery_cells"]); cap = battery_capacity(design, cells, sc["m_batt"]); li = battery_li_ion(design)
+    return dict(motor=dict(kv=float(sc["motor_kv"]), Rm=own_m["Rm"], I0=own_m["I0"], name=f"{sc['motor_kv']:g} kV ({own_m['stator']}-class)"),
+                d_in=float(round(sc["prop_d"]/25.4)), p_in=float(sc["prop_pitch"]), cells=cells, cap=float(cap), li_ion=li,
+                cell_v=3.5 if li else 3.7, install=install, usable_ah=0.8*cap/1000)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("design"); ap.add_argument("--out", default=None)
@@ -337,7 +359,7 @@ def main():
     ap.add_argument("--objective", default="endurance", choices=["endurance", "climb", "mass"],
                     help="the choice among the combinations that meet the requirements")
     ap.add_argument("--apply", action="store_true")
-    a = ap.parse_args()
+    a = ap.parse_args(D.with_design_args("propulsion_args", positional=True))   # the design's propulsion_args, then the CLI
     name = os.path.splitext(os.path.basename(a.design))[0]
     a.out = a.out or os.path.join(ROOT, "output", name, "report")
     dj = json.load(open(os.path.join(a.out, "data.json")))

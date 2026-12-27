@@ -147,6 +147,11 @@ export class Viewer {
   setWire(on) { this.wire = on; for (const m of this.group.children) m.material.wireframe = on; }
   setGrid(on) { if (this.grid) this.grid.visible = on; this.axes.visible = on; }
   screenshot() { return this.renderer.domElement.toDataURL("image/png"); }
+  // the view as JPEG bytes (the PDF report), with its pixel size
+  screenshotJpeg(q = 0.9) {
+    const c = this.renderer.domElement, b = atob(c.toDataURL("image/jpeg", q).split(",")[1]);
+    return { jpeg: Uint8Array.from(b, (ch) => ch.charCodeAt(0)), w: c.width, h: c.height };
+  }
   stats() {
     let t = 0;
     for (const m of this.group.children) t += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;

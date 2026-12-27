@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Control surfaces: elevon (1 or 2 parts) and flaperon (one part per root / mid section)
 // =====================================================================
@@ -7,8 +9,14 @@ ELEVON = function(s) elevon_ring(s);
 
 // (ends with the ribs, before the closing outboard end: above the camber band it would cut through)
 // (axis_channel runs 3 mm past its end: with -3 its web stops 1 mm inside the band, which ends at rib_z1 + 2)
-function el_channel() = axis_channel(EL_S0, EL_S1 - elevon_cap - 3, hx_ext(function(s) el_r(s), EL_S0, EL_S1) + 1, hinge_gap/2 + EL_LEW);
-function fp_channel() = axis_channel(FP_S0, FP_S1 - elevon_cap - 3, hx_ext(function(s) el_r(s), FP_S0, FP_S1) + 1, hinge_gap/2 + EL_LEW);
+// (ribs_hinge: the ribs run on into the convex nose up to EL_RIB0 behind its local front - closer, a rib slit runs along the
+//  steep nose skin and the strip between them breaks off; the LE web behind the axis stays)
+EL_RIB0 = bridge_h + 2*line_width + SL_D;     // (+ SL_D: an inset neck at a part's start moves the nose back by that much)
+function el_rib_x(z) = el_nose_x(min(max(z, 0), S)) + EL_RIB0;
+function el_channel() = concat(axis_channel(EL_S0, EL_S1 - elevon_cap - 3, hx_ext(function(s) el_r(s), EL_S0, EL_S1) + 1, hinge_gap/2 + EL_LEW),
+                               ribs_hinge ? [undef, function(z) el_rib_x(z)] : []);
+function fp_channel() = concat(axis_channel(FP_S0, FP_S1 - elevon_cap - 3, hx_ext(function(s) el_r(s), FP_S0, FP_S1) + 1, hinge_gap/2 + EL_LEW),
+                               ribs_hinge ? [undef, function(z) el_rib_x(z)] : []);
 
 // Elevon (separate vase part, printed standing on its inboard end): rib grid, LE web,
 // hinge slots, horn pad; ribs end before the closing outboard end.
@@ -17,9 +25,10 @@ function fp_channel() = axis_channel(FP_S0, FP_S1 - elevon_cap - 3, hx_ext(funct
 // (servo_place = "fuselage": the torque rod tube on the axis in the inboard end, open through the bottom layers)
 // (flaperon: the torque rod drives the flaperon, the wing servo the elevon)
 module elevon_in_section() difference() {
-  ribbed(ELEVON, EL_S0, EL_SM, concat([el_channel()], FS && !flaperon ? [fs_tube_channel()] : [], EL_PIN ? [el_pin_channel(0)] : []),
-         pad = horn_pad, slots = "elevon", nose = false, sleeve = true, jt = EL_JOINT);
+  ribbed(ELEVON, EL_S0, EL_SM, concat([el_channel()], FS_RD && !flaperon ? [fs_tube_channel()] : [], EL_PIN ? [el_pin_channel(0)] : []),
+         pad = horn_pad, slots = "elevon", nose = false, sleeve = true, jt = EL_JOINT, hzone = FS_HO);
   if (!flaperon) fs_tube_opening();
+  horn_slot();                                   // (fservo_drive = "horn": the cut servo horn's slot)
 }
 module elevon_tip_section() difference() {
   ribbed(ELEVON, EL_SM, EL_S1, concat([el_channel()], EL_PIN ? [el_pin_channel(1)] : []), rib_z1 = EL_S1 - elevon_cap - 1,
@@ -54,7 +63,7 @@ module elevon_section() { if (EL_TWO) { elevon_in_section(); elevon_tip_section(
 // "fuselage") on the axis in its inboard end.
 module flaperon_part(j) if (flaperon) let(a = FP_J[j], b = FP_J[j + 1], last = j == FP_N - 1)
   difference() {
-    ribbed(ELEVON, a, b, concat([fp_channel()], FS && j == 0 ? [fs_tube_channel()] : []), slots = "elevon", nose = false,
+    ribbed(ELEVON, a, b, concat([fp_channel()], FS_RD && j == 0 ? [fs_tube_channel()] : []), slots = "elevon", nose = false,
            sleeve = !last, neck = j > 0, jt = EL_JOINT, cap = last ? elevon_cap : 0, rib_z1 = last ? b - elevon_cap - 1 : undef);
     if (j == 0) fs_tube_opening();
   }

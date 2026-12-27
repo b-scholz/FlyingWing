@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """HTML and PDF versions of a design's report folder (output/<design>/report).
 
   report.html   the design report (README.md), styled (tools/report.css, embedded), its images next to it
@@ -16,6 +18,7 @@ anchors); the contents links use GitHub-style heading ids, as in the markdown.
 usage: tools/export_report.py output/<design>/report [--html] [--pdf] [--chrome PATH]
 """
 import argparse, os, shutil, subprocess, sys, tempfile
+from fwrun import run          # subprocess.run that reports failed commands
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CSS, LUA = os.path.join(HERE, "report.css"), os.path.join(HERE, "report_links.lua")
@@ -29,7 +32,7 @@ def pandoc(inputs, out, mode, title):
         h.write("<style>\n" + open(CSS).read() + "\n</style>\n")
         head = h.name
     try:
-        subprocess.run(["pandoc", *inputs, "-f", "markdown+gfm_auto_identifiers",
+        run(["pandoc", *inputs, "-f", "markdown+gfm_auto_identifiers",
                         "-t", "html5", "--standalone", "--wrap=none", "--lua-filter", LUA,
                         "--metadata", f"link_mode={mode}", "--metadata", f"pagetitle={title}",
                         "--include-in-header", head, "-o", out], check=True)
@@ -59,8 +62,9 @@ def main():
     name = os.path.basename(os.path.dirname(d))
     ae, pr = os.path.join(d, "aeroelastic.md"), os.path.join(d, "propulsion.md")
     fl, sv, sp = os.path.join(d, "flight.md"), os.path.join(d, "service.md"), os.path.join(d, "spars.md")
-    fc = os.path.join(d, "fc.md")
-    docs = [readme] + [x for x in (fem, ae, sp, pr, fl, sv, fc) if os.path.exists(x)]
+    fc, ho = os.path.join(d, "fc.md"), os.path.join(d, "holes.md")
+    bg = os.path.join(d, "build.md")
+    docs = [readme] + [x for x in (bg, fem, ae, sp, pr, fl, sv, ho, fc) if os.path.exists(x)]
     if a.html:
         pandoc([readme], os.path.join(d, "report.html"), "html", f"{name}: design report")
         if os.path.exists(fem):
@@ -69,7 +73,7 @@ def main():
             pandoc([ae], os.path.join(d, "aeroelastic.html"), "html", f"{name}: aeroelastics and hinges")
         if os.path.exists(pr):
             pandoc([pr], os.path.join(d, "propulsion.html"), "html", f"{name}: propulsion")
-        for x, t in ((fl, "flight checks"), (sv, "service loads"), (sp, "spar sizing for flutter"), (fc, "flight-controller parameters")):
+        for x, t in ((fl, "flight checks"), (sv, "service loads"), (sp, "spar sizing for flutter"), (ho, "lightening holes"), (fc, "flight-controller parameters"), (bg, "build instructions")):
             if os.path.exists(x):
                 pandoc([x], os.path.join(d, os.path.basename(x)[:-3] + ".html"), "html", f"{name}: {t}")
         print(f"html -> {d}/report.html" + (", fem.html" if os.path.exists(fem) else ""))
@@ -81,7 +85,7 @@ def main():
         pandoc(docs, tmp, "pdf", f"{name}: report")
         pdf = os.path.join(d, "report.pdf")
         with tempfile.TemporaryDirectory() as prof:
-            r = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", "--no-first-run",
+            r = run([chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", "--no-first-run",
                                 f"--user-data-dir={prof}", "--allow-file-access-from-files", "--virtual-time-budget=20000",
                                 f"--print-to-pdf={pdf}", "file://" + tmp], capture_output=True, text=True, timeout=300)
         os.remove(tmp)

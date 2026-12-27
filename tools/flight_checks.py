@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Flight checks from the VLM and the FEM: trim on the flexible wing, servo torque, the CG envelope, stall progression,
 roll (adverse yaw, aileron differential) and, for gliders, the circling polar.
 
@@ -353,7 +355,7 @@ def main():
     rep = os.path.join(ROOT, "output", name, "report")
     D = F.Design(a.design, argparse.Namespace(**dict(vars(a), out=rep))); sc = D.sc
     env = F.envelope(D, a)
-    m = VW.Model(a.design, 12, 40)
+    m = VW.Model(a.design, 12, 40, loaded=False)          # as built: the elastic deformation is computed here
     AEx = AE.export_ae(a.design)
     surfs = [AE.Surface(D, AEx, "el", a)] + ([AE.Surface(D, AEx, "fp", a)] if sc.get("flaperon") else [])
     hs = {S.surf: sorted(S.hs) for S in surfs}

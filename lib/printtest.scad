@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Print test geometry (generic: no aircraft design involved)
 // =====================================================================
@@ -14,7 +16,11 @@
 //    test_slits        rib slits of pt_slits widths: does the slicer keep them (gap closing radius), do the two
 //                      lines fuse -> slit_w
 //    test_overhang     a plain section whose aft wall leans pt_angles per band -> how far a foamed wall leans
-//  All print in spiral vase mode, standing on their flat bottom (0 bottom layers).
+//    test_beam_l<L>    bending-shear test: a round tube of one skin (pt_beam_d: diameter of the line's centre), L mm free
+//                      between its two end fittings; printed standing, so bending pulls across the layers as in the wing
+//    rig_root, rig_bar the fittings (PLA, normal print): a tongue to clamp to the table and a crossbar for the weights,
+//                      each with a spigot glued pt_beam_glue mm deep into the tube -> E, G, st_z, tau of the FEM
+//  All test_* pieces print in spiral vase mode, standing on their flat bottom (0 bottom layers).
 // =====================================================================
 
 PT_W = pt_section[0]; PT_T = pt_section[1]; PT_R = min(6, PT_T/2 - 0.5);
@@ -82,12 +88,41 @@ module test_overhang() let(n = len(pt_angles)) for (k = [0:n - 1]) hull()
   for (z = [k*pt_band_h, (k + 1)*pt_band_h + (k == n - 1 ? 0 : 0.01)])
     translate([pt_ox(z), 0, z]) linear_extrude(height = 0.01) pt_outline(30, 14, 5);
 
+// bending-shear test: the tube (vase: the outer perimeter's centre line runs at pt_beam_d) and its fittings
+function pt_beam_name(L) = str("test_beam_l", L);
+PT_SPIGOT = pt_beam_d - pt_line_width - pt_beam_gap;              // spigot diameter: the tube's bore less the glue gap
+module test_beam(L) cylinder(d = pt_beam_d + pt_line_width, h = L + 2*pt_beam_glue, $fn = 96);
+module rig_spigot(z) translate([0, 0, z]) {
+  cylinder(d = PT_SPIGOT, h = pt_beam_glue - 1, $fn = 96);
+  translate([0, 0, pt_beam_glue - 1]) cylinder(d1 = PT_SPIGOT, d2 = PT_SPIGOT - 1.5, h = 1, $fn = 96);
+}
+// tongue on the tube's axis (clamped flat on the table, the tube past its edge), printed standing on its end
+module rig_root() {
+  translate([-pt_rig_tongue[0]/2, -pt_rig_tongue[1]/2, 0]) cube(pt_rig_tongue);
+  rig_spigot(pt_rig_tongue[2]);
+}
+// crossbar square to the tube: V-notches for the thread at the centre and at +-pt_beam_arm, in both long edges
+module rig_bar() {
+  difference() {
+    translate([-pt_beam_arm - 8, -pt_rig_bar[0]/2, 0]) cube([2*pt_beam_arm + 16, pt_rig_bar[0], pt_rig_bar[1]]);
+    for (x = [-pt_beam_arm, 0, pt_beam_arm], y = [-1, 1]) translate([x, y*pt_rig_bar[0]/2, -1]) rotate(45)
+      translate([-1.5, -1.5, 0]) cube([3, 3, pt_rig_bar[1] + 2]);
+  }
+  rig_spigot(pt_rig_bar[1]);
+}
+
 // every test part by name (pt_parts(): the list of names)
-function pt_parts() = concat(["test_tower", "test_coupon", "test_slits", "test_overhang"], [for (d = pt_rods) pt_fit_name(d)]);
+function pt_parts() = concat(["test_tower", "test_coupon", "test_slits", "test_overhang"], [for (d = pt_rods) pt_fit_name(d)],
+                             [for (L = pt_beam_l) pt_beam_name(L)], ["rig_root", "rig_bar"]);
 module print_test_part(p) {
   if (p == "test_tower") test_tower();
   else if (p == "test_coupon") test_coupon();
   else if (p == "test_slits") test_slits();
   else if (p == "test_overhang") test_overhang();
-  else for (d = pt_rods) if (p == pt_fit_name(d)) test_fit(d);
+  else if (p == "rig_root") rig_root();
+  else if (p == "rig_bar") rig_bar();
+  else {
+    for (d = pt_rods) if (p == pt_fit_name(d)) test_fit(d);
+    for (L = pt_beam_l) if (p == pt_beam_name(L)) test_beam(L);
+  }
 }

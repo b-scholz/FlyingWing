@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Drawing helpers for the assembly, exploded and installation views (no airframe geometry)
 // =====================================================================

@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
+"""Build instructions of one design: output/<design>/report/build.md (make build-guide; make report adds build.html).
+
+Everything comes from the design file: the parts it has (lib/parts.scad ALL_PARTS), their print heights and
+footprints, the bill of materials with the cut lengths (lib/bom.scad), the features that decide the steps (wing
+sections, control drive, joiner, hatch, tail, winglets, drop bay, camera), the balance point and battery position,
+the control throws, the slicer values (line widths, layer height, slits) and the design's own build_notes. The
+renders of the report folder (assembly, exploded views) are shown where they exist.
+
+usage: tools/build_guide.py designs/<name>.scad [--out output/<name>/report] [--stl output/<name>/stl]
+"""
+import argparse
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import design_io as D
+
+VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "battery_cells", "battery_size", "CG_TGT",
+                       "CG_BUILT", "X_NOSE", "X_BATT_BUILT", "target_sm", "elevon_throw", "line_width", "body_lw",
+                       "layer_height", "slit_w", "two_sec", "mid_count", "FS", "FS_HO", "FS_RD", "FS_PR", "FS_CO", "TB_ON",
+                       "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "drop_bay", "cam_mount", "AR_ON",
+                       "ALL_PARTS", "HS_N", "cg_mark", "tail_ballast", "DE_BUILT", "servo_place", "build_notes",
+                       "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed")}
+VALS.update(xle0="xle(0)", ar_on=f"[for (j = [0, 1]) AR_ON && ar_on(j)]", dr_name="FS ? DR_NAME : \"\"",
+            fp_n="flaperon ? FP_N : 0", af_st="[for (a = airfoils) [a[0], bw + a[0]*S, chord(a[0]*S), xle(a[0]*S)]]")
+
+# per part kind: material, slicer mode, print orientation, bottom layers, what it is
+PART_INFO = {
+    "root": ("LW-PLA", "vase", "root face down", "2", "inboard wing section, its closed root face glued to the fuselage"),
+    "mid": ("LW-PLA", "vase", "inboard end down", "0", "middle wing section (slides into the sleeve below)"),
+    "flap": ("LW-PLA", "vase", "inboard end down", "0", "outboard section with the hinge face (and the servo bay)"),
+    "tip": ("LW-PLA", "vase", "inboard end down", "0", "wing tip section with the hinge face"),
+    "outer": ("LW-PLA", "vase", "inboard end down", "0", "outer wing: hinge face, closed tip"),
+    "elevon": ("LW-PLA", "vase", "inboard end down", "3", "control surface"),
+    "elevon_tip": ("LW-PLA", "vase", "inboard end down", "3", "outboard part of the control surface"),
+    "flaperon": ("LW-PLA", "vase", "inboard end down", "3", "inboard control surface"),
+    "hinges": ("TPU 95A", "normal, 100 % infill", "flat, groove up", "-", "flat hinges of one wing (print twice)"),
+    "servo_box": ("PLA", "normal", "flat", "-", "wing servo tray"),
+    "servo_cover": ("PLA", "normal", "flat (a pod cover: rim down, supports)", "-", "flush servo cover with arm fairing"),
+    "servo_horn": ("PLA", "normal", "flat", "-", "elevon horn"),
+    "servo_tray": ("PLA", "normal, 20 % infill", "as placed by the STL", "-", "holds the fuselage servo"),
+    "servo_mount": ("PLA", "normal", "flat top down", "-", "fuselage servo rails"),
+    "servo_coupler": ("PLA", "normal", "as placed by the STL", "-", "servo-to-torque-rod coupler"),
+    "body_nose": ("LW-PLA", "vase", "joint face down, nose up", "3", "front fuselage"),
+    "body_tail": ("LW-PLA", "vase", "base down", "3", "centre fuselage with the wing root faces"),
+    "body_end": ("LW-PLA", "vase", "round end down", "3", "tail cone"),
+    "hatch_nose": ("LW-PLA", "vase", "split face down", "2", "front hatch (magnets, hook)"),
+    "hatch_tail": ("LW-PLA", "vase", "split face down", "2", "aft hatch (screwed)"),
+    "drop_door": ("LW-PLA", "vase", "flat aft end down", "2", "payload bay door"),
+    "cam_mount": ("PLA or PETG", "normal", "on its flat outer face", "-", "FPV camera mount half"),
+    "motor_mount": ("PETG", "normal", "firewall disc down", "-", "firewall (heat-set inserts)"),
+    "fin": ("LW-PLA", "vase", "flat root down", "2", "fin"),
+    "winglet_root": ("LW-PLA", "vase", "root face down", "0", "winglet stub and first half of the bend"),
+    "winglet": ("LW-PLA", "vase", "flat tip down", "3", "winglet"),
+    "joiner": ("PLA", "normal, 4 walls", "flat top down", "-", "spar joiner half"),
+    "joiner_base": ("PLA", "normal, 4 walls", "flat top down", "-", "joiner base plate"),
+    "joiner_collar": ("PLA", "solid", "standing on the mouth faces", "-", "spar joiner collar"),
+}
+
+
+def kind(p):
+    if re.fullmatch(r"mid\d*", p): return "mid"
+    if re.fullmatch(r"flaperon\d*", p): return "flaperon"
+    return p
+
+
+def table(head, rows, align=None):
+    align = align or ["l"]*len(head)
+    sep = ["---:" if a == "r" else "---" for a in align]
+    esc = lambda x: str(x).replace("|", "\\|")
+    return ["| " + " | ".join(head) + " |", "| " + " | ".join(sep) + " |"] + ["| " + " | ".join(esc(c) for c in r) + " |" for r in rows]
+
+
+def f1(x, d=0):
+    return f"{x:.{d}f}"
+
+
+def turbulators(design, v):
+    """the turbulator strips of the design's designed airfoils (generator parameter xt): positions per station"""
+    import optimize_wing as ow                       # (design_start: the airfoils with their generator parameters)
+    try:
+        afs, u = ow.design_start(os.path.relpath(design, D.ROOT) if os.path.isabs(design) else design)
+    except Exception:
+        return []
+    st = v.get("af_st") or []
+    if not u or len(u) != len(st) or len(afs["af"]) != len(st):
+        return []
+    xt = [float(a.get("xt", 1.0)) if isinstance(a, dict) else 1.0 for a in afs["af"]]
+    if all(x >= 1 for x in xt):
+        return []
+    rows = [(f"{q[0]:g}", f"{q[1]:.0f}", f"{q[2]:.0f}", f"{100*x:.0f} %" if x < 1 else "none",
+             f"{x*q[2]:.0f}" if x < 1 else "-") for q, x in zip(st, xt)]
+    md = ["## 4. Turbulators", "",
+          "The design's airfoils are tuned with a turbulator (forced transition on the upper surface against the laminar "
+          "separation bubble at low Reynolds numbers; the polars include it). Stick zig-zag turbulator tape (about 0.3 mm "
+          "thick, 3 - 4 mm wide, the points facing forward) on the upper surface of both wings, its front edge at:", ""]
+    md += table(["station u", "from the centre (mm)", "chord (mm)", "turbulator", "behind the leading edge (mm)"], rows,
+                ["r", "r", "r", "r", "r"])
+    md += ["", "Between two stations with a strip it runs straight; it ends at the last station that has one, and 5 mm short of the elevon hinge line. "
+           "Without the strips the wing still flies, with a little more drag at low speed.", ""]
+    return md
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("design")
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--stl", default=None)
+    a = ap.parse_args()
+    name = os.path.splitext(os.path.basename(a.design))[0]
+    out = a.out or os.path.join(D.ROOT, "output", name, "report")
+    stl = a.stl or os.path.join(D.ROOT, "output", name, "stl")
+    os.makedirs(out, exist_ok=True)
+    v, echo = D.evaluate(a.design, VALS)
+    title = D.design_title(os.path.join(D.ROOT, a.design) if not os.path.isabs(a.design) else a.design)
+    bom = [l.split("|")[1:] for l in echo if l.startswith("BOM|")]
+    rep = [l for l in echo if not l.startswith("BOM|")]
+    # print height / footprint per part from the report ("root: print height 237.05 ok, footprint 141.7 x 12.2 fits")
+    fit = {}
+    for l in rep:
+        m = re.match(r"(\w+): .*?print height ([\d.]+)[^,]*, footprint ([\d.]+) x ([\d.]+) (\w+)", l)
+        if m:
+            fit[m.group(1)] = (float(m.group(2)), float(m.group(3)), float(m.group(4)), m.group(5))
+    T = lambda k: bool(v.get(k))
+    cg_nose = v["CG_TGT"] - v["X_NOSE"]
+    md = [f"# {name}: build instructions", ""]
+    if title:
+        md += [f"*{title}*", ""]
+    md += ["Generated from the design file (`tools/build_guide.py`, `make build-guide`): parts, cut lengths and numbers are "
+           "this design's. The full analysis is in the [design report](README.md).", ""]
+    md += table(["", ""], [
+        ("span", f"{f1(v['span'])} mm"), ("wing area", f"{v['AREA']/1e4:.2f} dm²"),
+        ("empty / all-up weight", f"{f1(v['M_EMPTY'])} g / {f1(v['AUW'])} g"),
+        ("battery", f"{v['battery_cells']}S, {f1(v['battery_mass'])} g, {' x '.join(f1(x) for x in v['battery_size'])} mm"),
+        ("balance point (CG)", f"{cg_nose:.0f} mm behind the nose tip (X = {v['CG_TGT']:.1f} mm), {v['target_sm']:g} % static margin"),
+        ("speed at the design lift", f"{v['V_CRUISE']:.1f} m/s"),
+        ("control throw", f"elevons ±{v['elevon_throw']:g}°"),
+    ])
+    md += [""]
+    pics = [(p, t) for p, t in (("assembly.png", "assembly"), ("exploded.png", "exploded view"),
+                                ("exploded_drive.png", "control drive"), ("exploded_flap.png", "wing servo installation"))
+            if os.path.exists(os.path.join(out, p))]
+    if pics:
+        md += [f"![{pics[0][1]}]({pics[0][0]})", ""]
+
+    # ---- 1 parts
+    md += ["## 1. What you need", "", "### Printed parts", "",
+           "Sided parts are printed twice: the `_left` and the `_right` STL (mirror images)."
+           + (f" The STLs are in `output/{name}/stl/` (`make stl`)." if True else ""), ""]
+    rows = []
+    for p, sided in v["ALL_PARTS"]:
+        mat, mode, orient, bottom, what = PART_INFO.get(kind(p), ("PLA", "normal", "as placed by the STL", "-", ""))
+        files = [f"{p}_left.stl", f"{p}_right.stl"] if sided else [f"{p}.stl"]
+        have = all(os.path.exists(os.path.join(stl, f)) for f in files)
+        size = fit.get(p)
+        sz = f"{size[0]:.0f} mm high, {size[1]:.0f} x {size[2]:.0f}" if size else ""
+        if not sz and have:                              # (from the STL: its bounding box as printed)
+            import check_parts as C
+            P = C.load_stl(os.path.join(stl, files[0])).reshape(-1, 3)
+            e = P.max(axis=0) - P.min(axis=0)
+            sz = f"{e[2]:.0f} mm high, {e[0]:.0f} x {e[1]:.0f}"
+        rows.append((" + ".join(f"`{f}`" for f in files) + ("" if have else " *(not built yet)*"), "2" if sided else "1",
+                     mat, mode, orient, bottom, sz, what))
+    md += table(["STL", "qty", "material", "mode", "orientation", "bottom layers", "size", "part"], rows,
+                ["l", "r", "l", "l", "l", "r", "l", "l"]) + [""]
+    md += ["### Bought parts (cut lengths included)", ""]
+    md += table(["item", "qty", "specification", "where / use"], [tuple(r[:4]) for r in bom], ["l", "r", "l", "l"]) + [""]
+    drills = sorted(set(re.findall(r"(\d+(?:\.\d+)?) mm drill|drill [^)]*?(\d+(?:\.\d+)?) ?mm", " ".join(" ".join(r) for r in bom))))
+    drill_txt = ", ".join(sorted({x or y for x, y in drills}, key=float))
+    md += ["### Tools and consumables", "",
+           "30-min epoxy and thin CA, a sharp hobby knife and a razor saw, sanding sticks (240 / 400), a flat building "
+           "board, masking tape, a soldering iron" + (" (heat-set inserts)" if T("motor") else "")
+           + (f", drills {drill_txt} mm" if drill_txt else "") + ", a CG balancer or two fingertips, a servo tester or the radio.", ""]
+
+    # ---- 2 slicer
+    md += ["## 2. Printing", "",
+           "Print the generic print test first (`make printtest`, [docs/print-test.md](../../../docs/print-test.md)): it "
+           "chooses temperature, flow and line width for your filament.", ""]
+    md += table(["setting", "value"], [
+        ("nozzle", "0.4 mm"),
+        ("layer height", f"{v['layer_height']:g} mm"),
+        ("line width, wing parts (vase)", f"{v['line_width']:g} mm (must match `line_width`)"),
+        ("line width, fuselage parts (vase)", f"{v['body_lw']:g} mm (must match `body_lw`)"),
+        ("vase / spiral mode", "on for the parts marked *vase*; walls 1, top layers 0, infill 0"),
+        ("slits", f"the parts have {v['slit_w']:g} mm slits: slice gap closing radius 0 (or 0.01), no 'close holes'"),
+        ("bed", f"{v['bed'][0]:g} x {v['bed'][1]:g} x {v['bed'][2]:g} mm (every part checked to fit; a long one may be turned 45°)"),
+    ]) + ["", "Check every part before assembly: no layer gaps, slits open, rod channels clear (push the rod through).", ""]
+
+    # ---- 3 assembly
+    st = []
+    if T("FS") or True:
+        st.append(("Clean up the prints", "Cut the sacrificial hole covers off the fuselage's root faces flush (they print the "
+                   "spar and drive bores closed); open any tube end the slicer closed with a drill of the rod diameter; "
+                   "drill the printed hole markers where the bill of materials says so."))
+    spars = [r for r in bom if "spar" in r[0]]
+    st.append(("Cut the spars", "Cut the carbon rods to length: " + "; ".join(f"{r[1]} x {r[0]}: {r[2]}" for r in spars)
+               + ". Sand the cut ends round; check each slides through its channel."))
+    secs = ["root", "outer"] if T("two_sec") else (["root"] + [f"mid{'' if k == 0 else k + 1}" for k in range(int(v["mid_count"]))] + ["flap", "tip"])
+    st.append(("Wing halves", ("Run the servo extension lead through the sections first. " if T("WS") else "")
+               + f"Join {' → '.join(f'`{s}`' for s in secs)}: glue each section's inset end into the sleeve of the next with "
+               "30-min epoxy, the spars inside for alignment; cure flat on the board (left and right)."))
+    if T("winglet"):
+        st.append(("Winglets", f"Slide `winglet_root` onto the spar rods into `{secs[-1]}`'s tip sleeve and glue it; glue "
+                   "`winglet`'s neck into `winglet_root`'s sleeve (glue fills the chamfer groove)."))
+    el = "Glue `elevon_tip` into `elevon` on a flat surface" + (" with the steel joint pin on the hinge axis" if T("EL_PIN") else "") + ". " if T("EL_TWO") else ""
+    if v.get("fp_n"):
+        el += f"Glue the {v['fp_n']} flaperon parts together. "
+    st.append(("Control surfaces", el + f"Glue the {int(v['HS_N'])} TPU hinges per side into the wing's slots, then into the "
+               "control surface (keep glue off the flex zone); check free travel."))
+    if T("FS_HO"):
+        st.append(("Fuselage servos (horn drive)", "Cut the mounting tabs off the two servos and slide each into its pod bay in "
+                   "`body_tail`, case top against the end wall, shaft on the hinge axis; push the `servo_tray` plug in behind "
+                   "it (right tray first, the ears stack) and screw both through the stacked ears into the floor socket. "
+                   "Centre the servos, cut each stock horn to the elevon root's profile (sizes in the bill of materials), "
+                   "screw it on the spline; the horn is glued into the slot in the elevon's inboard end when the wings go on."))
+    elif T("FS_RD"):
+        st.append(("Fuselage servos (torque rods)", ("Glue the brass bushings into the torque-rod seats in `body_tail`'s side "
+                   "walls (see the bill of materials for the drilling). " if T("TB_ON") else "")
+                   + f"Push each torque rod from the cavity through the bearing bore into the {v['dr_name'] or 'elevon'}'s tube; "
+                   "fit the servos on their " + ("`servo_mount` rails" if T("FS_PR") else "`servo_tray` blocks")
+                   + (", connect arm and crank with the pushrod" if T("FS_PR") else "") + "; centre servo and control surface, "
+                   "glue the rod into the control surface, then fix the trays / mounts in the cavity."))
+    if T("WS"):
+        st.append(("Wing servos", "Glue `servo_box` into the bay, fit the servo, screw on `servo_cover`; glue `servo_horn` "
+                   "onto the horn pad and connect the pushrod (lengths in the bill of materials) with servo and elevon centred."))
+    st.append(("Spar joiner", "Inside `body_tail` through the hatch slot: glue `joiner_base` onto the cavity floor (ridge in the "
+               "floor's V-groove); lower each `joiner` half on edge through the slot, turn it flat and slide it outboard onto "
+               "the base until its sleeve sits against the side wall in the locating grooves; glue the feet and the centre "
+               "butt, drive the joiner screws, then push the spars in from the root faces to align the sleeves before the "
+               "epoxy cures." + (" Glue the `joiner_collar`s onto the sleeve mouths at the side walls." if any(p == "joiner_collar" for p, _ in v["ALL_PARTS"]) else "")))
+    fus = ["Fit the electronics (positions in the bill of materials)."]
+    if any(v.get("ar_on") or []):
+        fus.append("Glue the 1 mm alignment rods into one part of each fuselage joint; they slide into the other part's channels.")
+    fus.append("Fit `body_nose` over `body_tail`'s ledge and screw the joint; glue `body_end` into `body_tail`'s base.")
+    if T("fin"):
+        fus.append("Drop the `fin` into the tail cone's groove and glue it.")
+    if T("motor"):
+        fus.append("Press the heat-set inserts into `motor_mount`, run the motor wires through it, glue it into the cone's end; "
+                   "fit the motor and the folding prop.")
+    st.append(("Fuselage", " ".join(fus)))
+    st.append(("Hatch", "Glue the magnets into `hatch_nose` and its seat (mind the polarity); screw `hatch_tail` into the seat's "
+               "sockets with the countersunk screws (drill its printed markers first). The two hatch parts are not glued together."))
+    if T("drop_bay"):
+        st.append(("Drop bay", "Glue the door magnets (polarity!), mount the release under the joiner plate, fit `drop_door` "
+                   "(pivot plate forward, magnets aft) and test the release on the ground."))
+    if T("cam_mount"):
+        st.append(("FPV camera", "Screw the camera between the two `cam_mount` halves, glue them onto `hatch_nose` at the "
+                   "report's X, drill a hole for the lead just behind and fit a connector so the hatch stays removable."))
+    st.append(("Wings to fuselage", "Slide the wing halves onto the spars in the joiner and glue the root faces against the "
+               "fuselage's side faces" + (" (glue the cut servo horns into the elevon roots at the same time, servos and "
+               "elevons centred)" if T("FS_HO") else "") + "; check the wing is straight and untwisted before the epoxy cures."))
+    bal = (f"Put the battery into its bay, centred at X = {v['X_BATT_BUILT']:.0f} mm ({v['X_BATT_BUILT'] - v['X_NOSE']:.0f} mm "
+           f"behind the nose tip). Balance the model at {cg_nose:.0f} mm behind the nose tip"
+           + (f" - the V-groove across the underside marks it" if v.get("cg_mark", 0) > 0 else "") + ". ")
+    if v.get("tail_ballast") and v["tail_ballast"][0] > 0:
+        bal += f"Add {v['tail_ballast'][0]:g} g ballast at X = {v['tail_ballast'][1]:g} mm. "
+    bal += f"As built the estimate gives {v['SM_BUILT']:.0f} % static margin and {v['DE_BUILT']:+.1f}° elevon trim (+ = trailing edge down)."
+    st.append(("Balance", bal))
+    st.append(("Radio and controls", f"Elevons mixed for pitch and roll, at most ±{v['elevon_throw']:g}°; start with about "
+               "±10° pitch and ±15° roll and 30 % expo." + (" The flaperons: ailerons with the elevons, down together "
+               "as flaps for landing." if T("flaperon") else "") + " Flight-controller parameters: [fc.md](fc.md) (if built)."))
+    for i, n in enumerate(v.get("build_notes") or []):
+        st.append((f"Note {i + 1}", str(n)))
+    st.append(("Before the first flight", "Controls move the right way (stick back: both elevons up; stick right: right elevon "
+               "up), nothing binds over the full throw, the CG is at the mark, the battery cannot slide, the hatch is "
+               "closed. Hand launch level, holding the fuselage just ahead of the CG, into the wind."))
+    md += ["## 3. Assembly", ""]
+    for i, (h, t) in enumerate(st):
+        md += [f"{i + 1}. **{h}.** {t}"]
+    md += [""]
+    for p, t in pics[1:]:
+        md += [f"![{t}]({p})", ""]
+    md += turbulators(a.design, v)
+    path = os.path.join(out, "build.md")
+    open(path, "w").write("\n".join(md) + "\n")
+    print(f"build instructions -> {os.path.relpath(path, D.ROOT)} ({len(st)} steps, {len(rows)} printed parts, {len(bom)} bought items)")
+
+
+if __name__ == "__main__":
+    main()

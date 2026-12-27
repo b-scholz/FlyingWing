@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Wing sections: the generic ribbed vase section, channels and holes per section, root | mid ... | flap | tip
 // =====================================================================
@@ -7,7 +9,7 @@
 module ribbed(rf, s0, s1_, channels = [], origin = [0, 0], cell = undef,
               sleeve = false, neck = false, jt = undef, hl = [],
               hinged = false, rib_z1 = undef, steps = 16,
-              pad = false, slots = undef, nose = true, cap = 0) {
+              pad = false, slots = undef, nose = true, cap = 0, hzone = false) {
   // rib slits and nose spokes end 2 mm before the camber-line band does (S - 18.5, the tip closes over its last
   // 18 mm): beyond it a slit would cut the thin section through
   zr1  = min(is_undef(rib_z1) ? s1_ : rib_z1, TIP_RIB);   // (2 mm inside the band, which ends at TIP_BAND)
@@ -27,14 +29,15 @@ module ribbed(rf, s0, s1_, channels = [], origin = [0, 0], cell = undef,
     }
     below(s1_, sleeve) difference() {
       slits3d(xmin, xmax, s0, zr1, origin, channels, nose && nose_box);
-      loft([for (s = bs) ring3d(band_ring(s), s)]);
+      stg_band(s0, bs[0], bs[len(bs) - 1], channels);
       for (H = hl) hole_shape(H);
       if (pad) horn_pad_zone();             // no rib slits where the horn pad is printed solid
       if (!is_undef(slots)) hinge_slot_zones(slots);   // ... nor around the hinge slots
+      if (hzone) horn_slot(2*line_width + 0.3);   // ... nor around the horn slot (fservo_drive = "horn")
     }
     if (pad) horn_pad_slits(sa = neck ? s0 + SL_H + 1 : -1e9, sb = sleeve ? s1_ : 1e9);   // within the part: not in its sleeve / neck
     if (!is_undef(slots)) hinge_slot_cuts(slots);
-    if (nose && nose_box) below(s1_, sleeve) nose_star(s0, zr1);
+    if (nose && nose_box) below(s1_, sleeve) nose_star(s0, zr1, bed = s0);
     if (!is_undef(cell)) servo_pocket(cell, s0, s1_);
     if (neck) neck_cut(s0, jt);
   }
@@ -52,7 +55,9 @@ WINGF  = function(s) wing_ring(s);       // flap section, closed by the hinge fa
 function axis_channel(s0, s1_, a, b) =                  // rib-free from a ahead of to b behind the axis
   // (its webs end 2 mm before the camber-line band, which ends at S - 18.5, see ribbed)
   let(za = s0 - 3, zb = min(s1_ + 3, TIP_RIB), o = (b - a)/2) [hinge_x_mm(za) + o, hinge_x_mm(zb) + o, za, zb, (a + b)/2, "webs"];
-function face_channel(s0, s1_) = axis_channel(s0, s1_, FACE_EXT + 2*line_width + slit_w, 1);
+// (ribs_hinge: the ribs run on past the web to a bridge ahead of the local face, which is shallower than FACE_EXT outboard)
+function face_channel(s0, s1_) = concat(axis_channel(s0, s1_, FACE_EXT + 2*line_width + slit_w, 1),
+  ribs_hinge ? [function(z) face_x(min(max(z, 0), S)) - slit_w/2 - bridge_h] : []);
 // (elevon_root / flaperon: the root section also ends in the hinge face; flaperon: the mid sections too)
 CH_ROOT = concat([spar_channel(0, 0,  s1), spar_channel(1, 0,  s1)], sec_face(0) ? [face_channel(HS2, s1)] : []);
 function ch_mid(k) = let(a = mid_s(k), b = mid_s(k + 1))

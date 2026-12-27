@@ -20,22 +20,34 @@ library without installing anything: open it from disk (double-click), no server
 * **See**: the aircraft, the exploded view or any printable part in its print orientation in 3D (orbit, views
   from top / bottom / front / side, orthographic, wireframe, PNG). Key figures (geometry, mass, L/D, stability)
   and the design checks (TOO TALL, DOES NOT FIT, UNSTABLE, ...) update about 1–2 s after each change; the full
-  design report is one tab away.
+  design report is one tab away, and downloads as a standalone HTML page or a PDF (A4) - key figures, the
+  checks, the parameters changed from the base design, the 3D view as it is on screen and every report line - or
+  as plain text.
 * **Optimise**: the lifting-line optimiser of `tools/optimize_wing.py` (airfoil per station, sweep, washout,
   twist shape, plus any numeric parameter you add) on complete candidate designs, in parallel workers; "Apply
   best" writes the result into the design.
 * **Export**: the design as a `.scad` file in the repository's own form (`include <base.scad>` + the changed
   values, the Makefile flags repeated), and every printable part as STL, rendered by OpenSCAD compiled to
-  WebAssembly; a ZIP with the STLs, the `.scad` and the report.
+  WebAssembly; a ZIP with the STLs, the `.scad` and the report (text, HTML and PDF).
 
-The downloaded `.scad` goes into `designs/` of the repository: `make DESIGN=designs/<name>.scad report` then
-adds what needs Python (VLM, FEM, print checks, renders, the report documents).
+* **Server** (with `make serve` running in the repository, `tools/server.py`): saves the design into `designs/`,
+  runs the repository's tools on it - desktop OpenSCAD report and STLs, print checks, the full report (VLM, FEM,
+  ...), the optimisers with designed airfoils, propulsion, the build instructions - with their logs live in the
+  tab and their outputs a click away; an optimiser run with *apply* changes the design file, *Load result* brings it
+  back. *Use the repository's files* reloads `lib/`, `designs/` and `airfoils/` from the repository; *Open* loads any
+  design file. The page can be opened from the server (http://127.0.0.1:8765/) or from disk (it finds the server).
+
+Without the server, the downloaded `.scad` goes into `designs/` of the repository: `make DESIGN=designs/<name>.scad
+report` then adds what needs Python (VLM, FEM, print checks, renders, the report documents).
 
 ## Build
 
 ```sh
 make web          # = cd web && npm install && node build.mjs  ->  web/dist/flyingwing.html
 make web-test     # engine vs desktop OpenSCAD (needs `make reports` output to compare with)
+make engines      # engine vs a fresh desktop OpenSCAD run of every design (CI)
+make server-e2e   # the designer in headless Chrome driving the local server (save, build instructions, optimiser + apply, load)
+make report-e2e   # the report downloads (HTML, PDF, ZIP) in headless Chrome; checks their content and the PDF's structure
 ```
 
 Node.js 18+ is needed to build, not to use the page. `npm install` fetches esbuild, three.js and

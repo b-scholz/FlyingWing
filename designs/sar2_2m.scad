@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Design "sar2_2m": 2.2 m search-and-rescue flying wing with a payload drop bay
 // =====================================================================

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Stability / performance study: vary design parameters one at a time (or as a grid)
 and tabulate the lifting-line and stability estimate of lib/estimate.scad.
 
@@ -12,6 +14,7 @@ static margin at zero trim and as built, the elevon trim as built, Cl_beta (roll
 roll (+ proverse / - adverse), spiral (+ stable), Cm_q, stall CL and its span station.
 """
 import itertools, os, re, subprocess, sys, concurrent.futures as cf
+import fwrun                  # fwrun.run: subprocess.run that reports failed commands
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = os.path.join(os.environ.get("TMPDIR", "/tmp"), "stabstudy"); os.makedirs(TMP, exist_ok=True)
@@ -27,7 +30,7 @@ def run(design, over):
                           + "".join(f"{k} = {v};\n" for k, v in over)
                           + "echo(str(\"STAB \", " + ", \" \", ".join(KEYS) + "));\n")
     echo = scad.replace(".scad", ".echo")
-    subprocess.run(["openscad", "-o", echo, scad], capture_output=True, cwd=ROOT)
+    fwrun.run(["openscad", "-o", echo, scad], capture_output=True, cwd=ROOT)
     m = re.search(r"STAB ([^\"]+)", open(echo).read()) if os.path.exists(echo) else None
     return over, ([float(x) for x in m.group(1).split()] if m else None)
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Assembly view (part = "assembly") and exploded view (part = "exploded")
 // =====================================================================
@@ -109,8 +111,14 @@ module exploded() {
   translate([bo[1], 0, ex*60]) color("DarkSlateGray") {
     joiner();
   }
+  // alignment rods: half way between the parts they join, pulled out beside the fuselage so they show
+  color("Black") { ar_rods(0, (bo[0] + bo[1])/2, ex*40, 3); ar_rods(1, bo[1] + ex*20, ex*40, 3); }
+  if (AR_ON && (ar_on(0) || ar_on(1)))
+    label(str(2*((ar_on(0) ? 1 : 0) + (ar_on(1) ? 1 : 0)), " x ", align_rod[0], " mm ALIGNMENT RODS (side-wall channels across the fuselage joints)"),
+          [(bo[0] + bo[1])/2 + body_split - 70, -(bw + ex*40 + 20), 20], 10);
   translate([bo[1], 0, ex*60]) fs_parts(ex);
-  if (FS) label(str("2 SERVOS on mounts, torque rods (on the hinge axes)", TB_ON ? ", brass bushings in the side walls" : ""), [60 + bo[1] + 40, 120, ex*100 + 30], 10);
+  if (FS) label(FS_HO ? "2 SERVOS in the pods' bays, shafts on the hinge axes, cut horns in the elevons"
+                      : str("2 SERVOS on mounts, torque rods (on the hinge axes)", TB_ON ? ", brass bushings in the side walls" : ""), [60 + bo[1] + 40, 120, ex*100 + 30], 10);
   label("FUSELAGE: 2 upright vase parts, constant ribbed wall around the cavity (NOSE: battery hatch, TAIL: joint ledge, spar channels)", [-270 + bo[0], 0, 20], 11);
   label(str("electronics cavity: battery, flight computer + Rx, ESC; ", len(LG_SCREWS), " x M2 into the ledge"), [-305 + bo[0], 0, 20], 11);
   label(motor ? "TAIL CONE (vase) + MOTOR MOUNT + MOTOR + PROP" : "TAIL CONE (vase, closed blunt tail tip)", [CONE_X1 + bo[1] + ex*80 + 40, -230, 20], 12);
@@ -133,6 +141,7 @@ module assembly() {
   fs_parts();
   color("Black") {
     joiner();
+    for (j = [0, 1]) ar_rods(j);                            // the alignment rods (inside the side walls)
     both_sides() {
       let(p = spar_pt_ac(0, main_spar_end), q = spar_pt_ac(0, 0),
           dir = (p - q)/(p[1] - q[1])) cyl_between(q - bw*dir, p, main_spar_d);

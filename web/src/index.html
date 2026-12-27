@@ -48,14 +48,14 @@
   <aside id="right">
     <nav id="tabs">
       <button data-tab="summary">Summary</button><button data-tab="report">Report</button><button data-tab="opt">Optimise</button>
-      <button data-tab="export">Export STL</button><button data-tab="scad">.scad</button><button data-tab="help">Help</button>
+      <button data-tab="export">Export STL</button><button data-tab="scad">.scad</button><button data-tab="server">Server</button><button data-tab="help">Help</button>
     </nav>
     <div class="tab" id="t-summary">
       <div id="checks"></div>
       <div id="figures"></div>
     </div>
     <div class="tab" id="t-report" hidden>
-      <div class="bar"><button id="dlReport">Download report</button></div>
+      <div class="bar">Download report: <button id="dlReportHtml" title="a standalone HTML page: key figures, checks, the 3D view, the changed parameters and the report">HTML</button><button id="dlReportPdf" title="the same as a PDF (A4)">PDF</button><button id="dlReport" title="the plain report text (as lib/report.scad echoes it)">Text</button></div>
       <pre id="reportText"></pre>
     </div>
     <div class="tab" id="t-opt" hidden>
@@ -66,8 +66,9 @@
       <div id="optAf" class="afgrid"></div>
       <div class="form">
         <label>Sweep candidates (°) <input id="optSweeps"></label>
-        <label>Washout candidates (°) <input id="optWash"></label>
-        <label><input type="checkbox" id="optShape"> vary the twist shape (prandtl_twist_k)</label>
+        <label>Twist law <select id="optTwist"><option value="load">spanwise load free (load_shape; the twist follows)</option><option value="prandtl">Prandtl washout polynomial</option></select></label>
+        <label>Washout candidates (°, Prandtl law) <input id="optWash"></label>
+        <label><input type="checkbox" id="optShape"> vary the twist shape (prandtl_twist_k, Prandtl law)</label>
         <label>Static margins tried (%) <input id="optSms"></label>
         <label>Battery position <select id="optBay"><option value="design">in the design's bay</option><option value="hatch">X −125 … 0 (1.86 m hatch)</option><option value="any">anywhere (ballast)</option></select></label>
         <label>Yaw in a steady roll ≥ <input id="optYaw" type="number" step="0.005"></label>
@@ -102,12 +103,40 @@
       <div class="bar"><button id="copyScad">Copy</button><button id="dlScad">Download</button></div>
       <pre id="scadText"></pre>
     </div>
+    <div class="tab" id="t-server" hidden>
+      <p class="hint">The local server (<code>make serve</code>, <code>tools/server.py</code>) runs the repository's tools on this
+        design: desktop OpenSCAD reports and STLs, print checks, the full report (VLM, FEM, ...), the optimisers, propulsion and
+        the build instructions. The design is saved as <code>designs/&lt;name&gt;.scad</code>: it holds everything (options
+        included), every output is derived from it into <code>output/&lt;name&gt;/</code>.</p>
+      <div class="bar"><label>Server <input id="srvUrl" size="24"></label><button id="srvConnect">Connect</button><span id="srvStatus"></span></div>
+      <div id="srvBody" hidden>
+        <div class="bar"><button id="srvSync" title="load lib/, designs/ and airfoils/ from the repository (after edits or an applied optimisation)">Use the repository's files</button>
+          <select id="srvOpen" title="a design file of the repository"></select><button id="srvOpenBtn">Open</button></div>
+        <div class="bar"><span>Runs on <b id="srvTarget"></b></span></div>
+        <div class="bar"><button id="srvSave" title="write the generated design file into designs/">Save to the repository</button><span id="srvSaved" class="hint"></span></div>
+        <h4>Run</h4>
+        <div id="srvTasks" class="bar srvtasks"></div>
+        <div class="form">
+          <label>Options for the optimisers / propulsion (added after the design's <code>optimize_args</code> ...) <input id="srvArgs" placeholder="--sms 10 --rounds 2"></label>
+          <label><input type="checkbox" id="srvApply"> apply: write the result into the design file</label>
+        </div>
+        <div class="bar"><span id="srvJob"></span><button id="srvCancel" disabled>Cancel</button></div>
+        <div id="srvResult" class="bar" hidden><span>The job changed the design file.</span><button id="srvLoad" class="primary">Load result</button></div>
+        <pre id="srvLog"></pre>
+        <h4>Outputs</h4>
+        <div id="srvOut"></div>
+        <h4>Recent jobs</h4>
+        <div id="srvJobs"></div>
+      </div>
+    </div>
     <div class="tab" id="t-help" hidden>
       <h4>What this is</h4>
       <p>A design tool for the FlyingWing OpenSCAD library that runs entirely in this HTML file. <b>New design…</b> asks for the main
         configuration (size, motor or glider, fin or winglets, control surfaces, printer) and starts from the closest repository design;
         then you change parameters (the essentials first, every parameter in its group below), see the aircraft and the design checks update, optimise, and finally download the design as a
         <code>.scad</code> file (the repository's own format: <code>include &lt;base.scad&gt;</code> + the changed values) and the STL files.</p>
+      <p>Before the first print: the <a href="https://b-scholz.github.io/FlyingWing/printtest.html" target="_blank" rel="noopener">print test</a> finds your slicer settings and
+        measures the stiffness and strength of your LW-PLA (test pieces and instructions).</p>
       <h4>How it works</h4>
       <ul>
         <li><b>Engine</b>: the library's OpenSCAD code (<code>lib/</code>, <code>designs/</code>, <code>airfoils/</code>, embedded) is compiled to
@@ -123,8 +152,9 @@
         <li>Hover a parameter name for its documentation and base value. Values are OpenSCAD expressions: <code>[40, 22]</code>,
           <code>span/2</code> … all work.</li>
         <li>Your work is kept in this browser (local storage) between sessions.</li>
-        <li>The VLM analysis, FEM study and print checks of the repository (<code>make report</code>) need Python: run them on the downloaded
-          design in the repository.</li>
+        <li>The VLM analysis, FEM study, print checks, optimisers with designed airfoils and the build instructions need Python:
+          start the local server in the repository (<code>make serve</code>) and run them from the <b>Server</b> tab - or run
+          <code>make report</code> on the downloaded design.</li>
       </ul>
       <p class="hint" id="buildInfo"></p>
     </div>

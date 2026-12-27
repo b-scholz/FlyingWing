@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Figures for docs/print-test.md: renders of the test pieces, the annotated test section, the workflow, the tower
 with its bands and measurements, bead shapes (flow / foaming), and the foaming concept chart.
 
@@ -6,6 +8,7 @@ usage: .venv/bin/python tools/print_test_figures.py [--dir printtest] [--out doc
        (make printtest first: the STLs are read from <dir>/stl, the parameters from <dir>/plan.json)
 """
 import argparse, os, subprocess, sys, tempfile
+from fwrun import run          # subprocess.run that reports failed commands
 import numpy as np
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -30,9 +33,9 @@ def render(stl, png, cam="0,0,0,60,0,30,0"):
     with tempfile.TemporaryDirectory() as t:
         scad = os.path.join(t, "v.scad")
         open(scad, "w").write(f'color("#9cc3ea") import("{os.path.abspath(stl)}");\n')
-        subprocess.run(["openscad", "-q", "--render", "--imgsize=1000,900", f"--camera={cam}", "--viewall", "--autocenter",
+        run(["openscad", "-q", "--render", "--imgsize=1000,900", f"--camera={cam}", "--viewall", "--autocenter",
                         "--projection=p", "--colorscheme=Tomorrow", "-o", png, scad], capture_output=True)
-    subprocess.run([sys.executable, os.path.join(HERE, "autocrop.py"), png, "--margin", "20"])
+    run([sys.executable, os.path.join(HERE, "autocrop.py"), png, "--margin", "20"])
 
 
 def fig_pieces(stl_dir, out):

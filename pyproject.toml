@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flyingwing-tools"
+version = "0.1.0"
+description = "Analysis, optimisation and print-check tools for the FlyingWing OpenSCAD designs"
+requires-python = ">=3.11"
+# ranges as in requirements.txt; the tested set is locked in requirements.lock
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.11",
+    "matplotlib>=3.8",
+    "aerosandbox>=4.2",
+    "neuralfoil>=0.3",
+    "shapely>=2.0",
+    "pillow>=10",
+    "PyNiteFEA>=3.2",
+]
+
+[tool.setuptools]
+packages = ["tools"]

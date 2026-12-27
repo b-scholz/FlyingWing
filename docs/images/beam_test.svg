@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430" font-family="system-ui, sans-serif" font-size="14" role="img" aria-label="Bending-shear test: set-up from the side, and the crossbar seen from its end in the bending and the bending plus twist step">
+<rect width="900" height="430" fill="#ffffff"/>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#1d2733"/></marker></defs>
+<text x="24" y="30" font-weight="700" font-size="16" fill="#1d2733">Side view</text>
+<rect x="24" y="172" width="150" height="16" fill="#c9b79c"/><rect x="36" y="188" width="12" height="190" fill="#c9b79c"/>
+<text x="62" y="215" fill="#66727f">table</text>
+<rect x="84" y="148" width="104" height="24" fill="#8aa4c4"/>
+<text x="24" y="146" fill="#1d2733">rig_root</text>
+<path d="M112 128h34v-6h-34zM126 128h8v20h-8zM112 188h34v6h-34z" fill="#4a5a6c"/>
+<text x="108" y="114" fill="#66727f">clamp</text>
+<rect x="188" y="150" width="24" height="20" fill="#8aa4c4"/><rect x="366" y="150" width="24" height="20" fill="#8aa4c4"/>
+<rect x="188" y="146" width="202" height="28" fill="#2a6fdb" fill-opacity=".28" stroke="#2a6fdb"/>
+<text x="204" y="136" fill="#1c55ad">test_beam (one vase skin)</text>
+<rect x="390" y="148" width="12" height="24" fill="#8aa4c4"/><text x="398" y="136" fill="#1d2733">rig_bar</text>
+<path d="M396 172V268" stroke="#1d2733"/><path d="M382 268h28l6 40h-40z" fill="#4a5a6c"/><text x="312" y="295" fill="#1d2733">weight F</text>
+<path d="M212 206H366" stroke="#1d2733" marker-start="url(#a)" marker-end="url(#a)"/><path d="M212 178V212M366 178V212" stroke="#66727f" stroke-dasharray="3 3"/>
+<text x="246" y="226" fill="#1d2733">free length L</text>
+<text x="188" y="250" fill="#66727f" font-size="12">12 mm glued at each end</text>
+<path d="M24 378H440" stroke="#66727f" stroke-width="2"/><text x="190" y="400" fill="#66727f">fixed surface: measure down to it</text>
+<path d="M470 20V410" stroke="#dfe4ea"/>
+<text x="494" y="30" font-weight="700" font-size="16" fill="#1d2733">Crossbar, seen from its end</text>
+<text x="494" y="62" fill="#1d2733">Step A: weight at the centre, the tube bends</text>
+<rect x="530" y="88" width="320" height="16" fill="none" stroke="#66727f" stroke-dasharray="4 4"/>
+<rect x="530" y="118" width="320" height="16" fill="#8aa4c4"/><circle cx="690" cy="126" r="11" fill="#2a6fdb" fill-opacity=".28" stroke="#2a6fdb"/>
+<path d="M690 134V164" stroke="#1d2733"/><path d="M680 164h20l5 24h-30z" fill="#4a5a6c"/>
+<path d="M540 96V126" stroke="#1d2733" marker-end="url(#a)"/><path d="M840 96V126" stroke="#1d2733" marker-end="url(#a)"/>
+<text x="490" y="152" fill="#1d2733">drop_l0</text><text x="814" y="152" fill="#1d2733">drop_r0</text>
+<text x="494" y="230" fill="#1d2733">Step B: same weight on the right arm, it bends and twists</text>
+<rect x="530" y="272" width="320" height="16" fill="none" stroke="#66727f" stroke-dasharray="4 4"/>
+<g transform="rotate(8 690 310)"><rect x="530" y="302" width="320" height="16" fill="#8aa4c4"/></g><circle cx="690" cy="310" r="11" fill="#2a6fdb" fill-opacity=".28" stroke="#2a6fdb"/>
+<path d="M836 336V362" stroke="#1d2733"/><path d="M826 362h20l5 24h-30z" fill="#4a5a6c"/>
+<path d="M862 280V330" stroke="#1d2733" marker-end="url(#a)"/><text x="846" y="264" fill="#1d2733">drop_r</text>
+<text x="490" y="314" fill="#1d2733">drop_l</text>
+<path d="M690 398H836" stroke="#1d2733" marker-start="url(#a)" marker-end="url(#a)"/><path d="M690 324V404" stroke="#66727f" stroke-dasharray="3 3"/><text x="720" y="418" fill="#1d2733">arm 100 mm</text>
+</svg>

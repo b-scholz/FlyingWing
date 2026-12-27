@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  FPV camera mount (cam_mount = true): a bracket glued on top of hatch_nose that holds a micro / nano FPV
 //  camera by its two side screws (the camera pivots on them: the tilt is set by hand, cam_tilt is drawn)

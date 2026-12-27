@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Spar sizing with an aeroelastic constraint: the lightest carbon rod layout (main and rear rod: catalogue rods and
 tubes, end stations) that carries the loads and keeps flutter, divergence and roll reversal above margin x V_D.
 
@@ -50,7 +52,7 @@ class Study:
         rep = os.path.join(ROOT, "output", os.path.splitext(os.path.basename(a.design))[0], "report")
         self.D0 = F.Design(a.design, argparse.Namespace(**dict(vars(a), out=rep))); sc = self.D0.sc
         self.env = F.envelope(self.D0, a)
-        self.m = VW.Model(a.design, 12, 40)
+        self.m = VW.Model(a.design, 12, 40, loaded=False)
         self.AEx = AE.export_ae(a.design)
         self.surfs = [AE.Surface(self.D0, self.AEx, "el", a)] + ([AE.Surface(self.D0, self.AEx, "fp", a)] if sc.get("flaperon") else [])
         self.hs = {S.surf: sorted(S.hs) for S in self.surfs}
@@ -105,7 +107,7 @@ def engine_check(design, md, me, rd, re_):
     txt = AE.engine(scad, echo)
     if not txt.strip():
         return ["engine export failed"], ov
-    bad = [l for l in txt.splitlines() if re.search(r"TOO TALL|DOES NOT FIT|TOO THIN|TOO SMALL|UNSTABLE|\bFAIL|HIT BY|TOUCHES|TOO STEEP", l)]
+    bad = [l for l in txt.splitlines() if re.search(r"TOO [A-Z]+|DOES NOT FIT|TOUCHES|OVERLAPS|UNSTABLE|\bFAIL|HIT BY", l)]
     return bad, ov
 
 

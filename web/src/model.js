@@ -106,6 +106,14 @@ export function airfoilCatalog(files) {
     if (q) cat[q[1]] = { ...(cat[q[1]] || {}), polar: p };
   }
   for (const k of Object.keys(cat)) if (!cat[k].file || !cat[k].polar) delete cat[k];
+  // designed airfoils defined inside a design file (its generated block, tools/optimize_wing.py --apply): usable
+  // with that design (and the designs built on it), not included from a file
+  for (const [p, src] of Object.entries(files)) {
+    if (!p.startsWith("designs/")) continue;
+    for (const m of src.matchAll(/function airfoil_([A-Za-z0-9_]+?)_slice\s*\(/g))
+      if (!cat[m[1]] && new RegExp(`function airfoil_${m[1]}_polar\\s*\\(`).test(src))
+        cat[m[1]] = { file: p, polar: p, inline: true, title: `designed airfoil (in ${p})` };
+  }
   return cat;
 }
 
@@ -152,7 +160,7 @@ export function airfoilRefs(text) { return [...new Set([...text.matchAll(/airfoi
 export const MAKE_FLAGS = ["wing_sections", "elevon_root", "servo_place", "mid_count", "flaperon", "flaperon_sections", "winglet", "motor", "fin"];
 
 // the generated design file
-export function generateDesign({ name, base, title, notes, overrides, params, files, catalog }) {
+export function generateDesign({ name, base, title, notes, overrides, params, files, catalog, blocks }) {
   const baseFile = base.replace(/^designs\//, "");
   const byName = new Map(params.map((p) => [p.name, p]));
   const lines = [];
@@ -170,7 +178,7 @@ export function generateDesign({ name, base, title, notes, overrides, params, fi
   for (const v of Object.values(overrides)) for (const a of airfoilRefs(v)) need.add(a);
   for (const a of need) {
     const c = catalog[a];
-    if (!c) continue;
+    if (!c || c.inline) continue;        // (a designed airfoil: in the base design's file or in the blocks below)
     for (const f of [c.file, c.polar]) if (!chainText.includes(`<../${f}>`)) lines.push(`include <../${f}>`);
   }
   lines.push("");
@@ -206,16 +214,22 @@ export function generateDesign({ name, base, title, notes, overrides, params, fi
     }
     lines.push("");
   }
+  // generated blocks of the design (designed airfoils ...), kept as they are
+  if (blocks && blocks.trim()) lines.push(blocks.trim(), "");
   return lines.join("\n");
 }
 
 // a design file loaded by the user: its base (the design it includes) and its assignments as overrides
+export const BLOCK_RE = /\/\/ ==== generated: (.+?) ====\n[\s\S]*?\/\/ ==== end: \1 ====\n?/g;
 export function importDesign(files, path, text) {
+  // generated blocks (tools/design_io.py set_block: designed airfoils, airfoil includes): kept verbatim
+  const blocks = [...text.matchAll(BLOCK_RE)].map((m) => m[0].trim()).join("\n\n");
+  text = text.replace(BLOCK_RE, "");
   const inc = [...text.matchAll(/^\s*include\s*<([^>]+)>/gm)].map((m) => m[1].trim());
   const baseInc = inc.find((i) => !i.includes("airfoils/") && files[`designs/${i.replace(/^\.\.\/designs\//, "")}`] !== undefined);
   if (!baseInc) throw new Error("the design must include one of the repository designs (include <wing1_8_default.scad> ...)");
   const base = `designs/${baseInc.replace(/^\.\.\/designs\//, "")}`;
   const overrides = {};
   for (const a of scanAssignments(text, path)) overrides[a.name] = a.expr;
-  return { base, overrides };
+  return { base, overrides, blocks };
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Payload in the drop bay (lib/dropbay.scad): its model, its fit under the joiner and through the slot,
 //  the door's mass estimate

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Vase-mode sanity check.
 
 For each part and print height z: cut the part, shrink the section by half an
@@ -10,6 +12,7 @@ spiral mode.
 usage: tools/vase_check.py part z1 z2 ... [--design designs/x.scad] [--lw 0.45] [-D name=value ...]
 """
 import os, re, subprocess, sys, tempfile
+from fwrun import run          # subprocess.run that reports failed commands
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DESIGN = os.path.join(HERE, "..", "designs", "wing1_8_default.scad")
@@ -39,7 +42,7 @@ def islands(part, z, lw, defs=(), design=DESIGN):
         scad = os.path.join(td, "c.scad"); svg = os.path.join(td, "c.svg")
         open(scad, "w").write(f'include <{os.path.abspath(design)}>\n'
             f'offset(delta=-{lw/2}, chamfer=true) projection(cut=true) translate([0,0,-{z}]) print_part("{part}");\n')
-        r = subprocess.run(["openscad", "--backend=Manifold", "-D", 'part="none"', *[a for d in defs for a in ("-D", d)], "-o", svg, scad],
+        r = run(["openscad", "--backend=Manifold", "-D", 'part="none"', *[a for d in defs for a in ("-D", d)], "-o", svg, scad],
                            capture_output=True, text=True)
         if not os.path.exists(svg):
             return None, r.stderr[-300:]

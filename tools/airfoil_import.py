@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bernhard Scholz
 """Import an airfoil coordinate file (.dat / .txt, Selig or Lednicer format) as airfoils/<name>.scad.
 
 Writes the library's slice format: rows [x %, upper y %, lower y %] at the union of the x stations of both

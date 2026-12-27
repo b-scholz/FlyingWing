@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Section layout: panel span, wing sections and joints, tip type, control surfaces and servos
 // =====================================================================
