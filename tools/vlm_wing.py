@@ -740,8 +740,8 @@ def main():
                 tot = np.nanmax([abs(r["de"]) + r["da07"], abs(r["de2"])])
                 amax.append(tot)
                 d2 = f"{r['de2']:+9.1f}" if np.isfinite(r["de2"]) else f"{'stall':>9}"
-                print(f"  {r['V']:6.1f}{r['CL']:6.2f}{r['alpha']:7.1f}{r['de']:+7.1f}{r['LD']:7.1f}{r['sink']:7.2f}"
-                      f"{d2}{r['da07']:15.1f}{tot:9.1f}{r['pmax']:9.0f}")
+                print(f"  {r['V']:6.1f}{r['CL']:6.2f}{r['alpha']:7.1f} {r['de']:+6.1f} {r['LD']:6.1f} {r['sink']:6.2f} "
+                      f"{d2.strip():>8}{r['da07']:15.1f}{tot:9.1f}{r['pmax']:9.0f}")
             de_all = [r["de"] for r in rows] + [r["de2"] for r in rows if np.isfinite(r["de2"])]
             print(f"  elevator (trim + 2 g) {min(de_all):+.1f} .. {max(de_all):+.1f} deg; aileron for pb/2V 0.07 up to "
                   f"{np.nanmax([r['da07'] for r in rows]):.1f} deg; total up to {np.nanmax(amax):.1f} deg "

@@ -155,7 +155,7 @@ def parse_vlm(txt):
         for l in blk.splitlines()[2:]:
             if not l.strip():                      # the table ends at the first blank line (the flaperon study follows)
                 break
-            f = l.split()
+            f = re.sub(r"(?<=\d)(?=[+-]\d)", " ", l).split()        # (a wide angle may touch the column before it)
             if len(f) >= 6 and re.match(r"^[\d.]+$", f[0]):
                 rows.append(dict(V=float(f[0]), CL=float(f[1]), trim=float(f[3]), LD=float(f[4]), sink=float(f[5])))
         out["env"]["built" if m.group(1).startswith("as built") else "target"] = dict(

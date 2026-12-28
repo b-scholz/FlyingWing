@@ -85,6 +85,15 @@ def test_parse_vlm():
     assert MR.parse_vlm("") == {}
 
 
+def test_parse_vlm_touching_columns():
+    """a trim angle of four digits (just above the stall) runs into the column before it"""
+    v = MR.parse_vlm("flight envelope, as built (SM 17.7 %), CG X 46.9: trimmed stall CL 1.13 -> 6.8 m/s\n"
+                     "   V m/s    CL  alpha   trim    L/D   sink  2g pull  ail pb/2V .07  max |d|  roll@10\n"
+                     "     6.8  1.12  367.0-1093.7   -9.2  -0.74    stall            7.0   1100.7      134\n")
+    r = v["env"]["built"]["rows"][0]
+    assert (r["trim"], r["LD"], r["sink"]) == (-1093.7, -9.2, -0.74)
+
+
 def test_parse_modes_and_verdicts():
     (blk,) = MR.parse_modes(VLM)
     assert blk["label"] == "SM 10 %, CL 0.44 (9.7 m/s)"
