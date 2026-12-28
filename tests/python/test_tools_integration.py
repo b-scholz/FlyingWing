@@ -66,6 +66,7 @@ def test_aeroelastic(run_tool):
     out = run_tool(AE, "--vmax", "40")
     js = load(out, "aeroelastic.json")
     assert js["design"] == "wing1000_fin_motor" and js["applied"] is False
+    assert js["params"] and all(k.endswith("hinge_stations") for k in js["params"])
     assert js["v_div"] > js["vd"]                              # a swept-back wing does not diverge
     assert 0 < js["roll_eff_vd"] <= 1.05
     assert "flutter" in (out / "aeroelastic.md").read_text().lower()
@@ -101,4 +102,5 @@ def test_spar_opt(run_tool):
     out = run_tool(SO, "--top", "1")
     js = load(out, "spars.json")
     assert js["design"] == "wing1000_fin_motor" and js["applied"] is False and js["current"]
+    assert js["params"] and js["best"]                        # lighter rods exist for this wing (4x3 / 1.5 mm)
     assert (out / "spars.md").exists()

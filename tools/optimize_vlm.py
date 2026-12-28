@@ -299,6 +299,11 @@ def main():
                     help="winglet_toe candidates (deg, + toe-out / nose outboard, - toe-in); only for winglet designs; empty: fixed")
     ap.add_argument("--winglet-cant", default="10,15,20,25,30,40",
                     help="winglet_cant candidates (deg outward from vertical); only for winglet designs; empty: fixed")
+    ap.add_argument("--no-structure", action="store_true", help="with --apply: leave the carbon rods and hinge stations as they are "
+                    "(default: size them for the new wing, tools/optimize_structure.py)")
+    ap.add_argument("--min-gain", type=float, default=0, metavar="PCT",
+                    help="with --apply: keep the design's wing when the search improves the objective by less than this (%%); "
+                    "below about 1 %% the gain is within what balancing the new wing costs")
     ap.add_argument("--apply", action="store_true", help="write the result into the design file (the varied values; "
                     "designed airfoils as a generated block in it)")
     ap.add_argument("--cl-points", default="0.25,design,0.6", help="CL points of the objective (design = cl_design; best: the "
@@ -439,7 +444,7 @@ def main():
               + f", spiral {r['spiral']:+.3f}, "
               f"structure {r['struct']:.2f}" + (f", CDi {r['cdi']:.5f}" if r.get("cdi") is not None else "") + f"; {ow.station_tables(d).replace(chr(10), ' ')}{'' if s > 0 else ' [INFEASIBLE: ' + why + ']'}", flush=True)
     show("start", cur)
-    best = score(cur)[0]
+    best, base_why = score(cur)[0], score(cur)[2]
     with cf.ThreadPoolExecutor(A.jobs) as ex:
         for rnd in range(A.rounds):
             improved = False
@@ -450,9 +455,12 @@ def main():
                     + [(v, f"{u:g}") for v in ("chord", "dsw", "dtw") for u in stations[v]]
                     + ([("tip", None)] if A.tip_depth else []) + [(v, None) for v, _ in wl_vars])
             want = None if A.vars == "all" else set(A.vars.split(","))
-            for var, i in [(v, i) for v, i in allv if want is None or v in want or (v == "ls" and "load" in want)
-                           or (v == "afgen" and "af" in want)
-                           or (v in ("chord", "dsw", "dtw") and "stations" in want)]:
+            todo = [(v, i) for v, i in allv if want is None or v in want or (v == "ls" and "load" in want)
+                    or (v == "afgen" and "af" in want)
+                    or (v in ("chord", "dsw", "dtw") and "stations" in want)]
+            for n, (var, i) in enumerate(todo):
+                if os.environ.get("FW_PROGRESS"):        # (tools/pipeline.py: the share done, for the progress bar)
+                    print(f"@step {(rnd + n/len(todo))/A.rounds:.3f}", flush=True)
                 trials = make_trials(var, i, cur, cand, wl_keys=dict(wl_vars), fin0=fin0, tip_depth=A.tip_depth,
                                      load_bounds=lb)
                 if not trials: continue
@@ -464,6 +472,11 @@ def main():
             if not improved:
                 break
     show("best", cur)
+    if A.apply and A.min_gain and ev(cur) and base_why in ("", "reflex rule"):       # (the start flies: only the airfoils' rule of thumb may be missed)
+        gain = (ev(cur)["ld"]/base["ld"] - 1)*100
+        if gain < A.min_gain:
+            print(f"the wing shape stays as it is: the search found only {gain:+.1f} % (--min-gain {A.min_gain:g} %)", flush=True)
+            return
     bj = os.path.join(ow.TMP, f"best_vlm_{os.path.splitext(os.path.basename(A.design))[0]}.json")
     json.dump(dict(cur, u=ow.U), open(bj, "w")); print(f"(the result: {bj}; --start it --rounds 0 --apply writes it)", flush=True)
     want = None if A.vars == "all" else set(A.vars.split(","))
@@ -475,6 +488,9 @@ def main():
         ow.write_design(A.design, vals, designed, lib_afs, "tools/optimize_vlm.py --apply")
         print("check the balance: a new sweep or winglet moves the neutral point. Set np_shift = the VLM's (tools/vlm_eval.py: NP) - "
               "the lifting line's (report: NP X), and see that the battery reaches target_sm in its bay", flush=True)
+        if not A.no_structure:                               # the rods and hinges of the new shape
+            import optimize_structure
+            sys.exit(1 if optimize_structure.structure(A.design, apply=True, jobs=A.jobs) else 0)
     else:
         print("\ndesign lines (paste into the design, or run with --apply):")
         for k, v in vals.items():

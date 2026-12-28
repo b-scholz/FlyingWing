@@ -94,7 +94,7 @@ module cn_slits() difference() {
   br_grid(tail_x, CONE_X1 + 1);
   ring_loft(x_seq(tail_x - 1, CONE_X1 + 1, 0, CN_BP), function(X) cn_band(X));
   ring_loft(x_seq(tail_x - 1, CONE_X1 + 1, 0, CN_BP), function(X) cone_cav(X, CZ_D));
-  if (fin) fin_groove_zone();
+  if (fin) fin_groove_zone(tail_x - 1, CONE_X1 + 1);
   ar_zone(tail_x, CONE_X1 + 1);
   ar_end(1, BR_B);
 }
@@ -114,7 +114,7 @@ module cn_cav_limit() let(x0 = tail_x + 2, w = LH_Y - LG_T, D = cav_a(tail_x) + 
 }
 module body_end() union() {
   difference() {
-    ring_loft(x_seq(tail_x, CONE_X2, 0, CN_BP), function(X) cone_ring_x(X));
+    union() { ring_loft(x_seq(tail_x, CONE_X2, 0, CN_BP), function(X) cone_ring_x(X)); fin_saddle(tail_x, CONE_X2); }
     difference() { intersection() { ring_loft(x_seq(tail_x - 1, CN_XC, 0, CN_BP), function(X) cone_cav_x(X)); cn_cav_limit(); }
                    ar_bosses(1, tail_x - 1, tail_x + AR_L[1][1], true); }
     cn_keel();
@@ -151,49 +151,65 @@ MOUNT_MASS = !motor ? 0 : (PI*pow(cone_d/2, 2)*mount_t + 2*PI*(CN_RC - mount_cle
 // ---------------------------------------------------------------------
 //  Fin (fin = true): a separate vase part like a wing section: NACA 00xx, swept LE, TE straight at the
 //  cone's end (in front of the motor mount), diagonal ribs (fin_ribgrid) from both skins to a mid band,
-//  the tip closed over fin_cap. Its root section continues down as a tab to a flat (plane) bottom that
-//  sits on the flat floor of a blind groove in the cone's top wall: the groove is closed below (its floor
-//  and the cavity line fuse, 2 lines; only the keel slit runs through), so the fin drops in from above,
-//  bottoms out on the floor and is aligned by the groove's walls. The floor is the plane Z = fg_z(X) (a
-//  slight slope along X, constant across Y): the top wall thins from body_wall to cone_wall and the
-//  skin dips, so the slope is chosen to keep the groove as deep as possible everywhere along the root
-//  while the floor stays BR_B above the cavity. The fin prints standing on its bottom plane.
+//  the tip closed over FIN_CP (fin_cap, or as much as the tip's thickness needs to close at 45 deg). Its root section continues down as a tab to a flat (plane) bottom that
+//  sits on the flat floor of a blind groove in the fuselage's top wall (body_tail and the cone: a long fin root
+//  crosses the joint). The groove is closed below (its floor and the cavity line fuse, 2 lines; only the keel slit runs
+//  through), so the fin drops in from above, bottoms out on the floor and is held upright and in line by the groove's
+//  walls, fin_groove_d deep over the whole root. The floor is the plane Z = fg_z(X), BR_B above the cavity at the
+//  closest, its slope chosen so that the skin dips as little as possible below the groove's top edge; where it does
+//  (the wall is thin and the skin curves), two cheeks beside the fin (the saddle, 45 deg to the skin) make up the depth.
+//  The groove starts behind the access hatch (FIN_XF); a fin root that is longer is cut off at 45 deg from there forward, so
+//  the hatch comes out under it. The fin prints standing on its bottom plane (the 45 deg edge without support).
 // ---------------------------------------------------------------------
 FIN_XTE = CONE_X1;
 FIN_XLE = FIN_XTE - fin_chord[0];
-FIN_Z0  = cn_top(FIN_XLE + fin_chord[0]/2);                 // root reference: cone top at mid root chord
+FIN_XF  = max(FIN_XLE, HT_X1 + HT_E + 2);                    // front end of the groove's floor
+// skin and cavity top on the centre line (body_tail ahead of tail_x, the cone behind it)
+function fin_top(X) = X < tail_x ? b_up(X, 0) : cn_top(X);
+function fin_cav(X) = X < tail_x ? cav_ceil(X, 0) + gr_p(X) : max([for (p = cone_cav(X)) p[1]]);
+// groove floor plane: [X, skin top, cavity top] along the root, then the slope b (grid) that maximises the
+// smallest depth below the skin with the floor at least BR_B above the cavity (its lowest allowed height for that slope)
+FG_S = [for (k = [0:30]) let(X = lerp(FIN_XF, FIN_XTE, k/30)) [X, fin_top(X), fin_cav(X)]];
+function fg_a(b) = max([for (q = FG_S) q[2] + BR_B - b*(q[0] - FIN_XF)]);
+function fg_dmin(b) = min([for (q = FG_S) q[1] - fg_a(b) - b*(q[0] - FIN_XF)]);
+FG_BS = [for (k = [-60:60]) k*0.005];
+FG_B  = let(d = [for (b = FG_BS) fg_dmin(b)], m = max(d)) [for (i = [0:len(d) - 1]) if (d[i] == m) FG_BS[i]][0];
+FG_A  = fg_a(FG_B);
+function fg_z(X) = FG_A + FG_B*(X - FIN_XF);
+FG_SK = [fg_dmin(FG_B), max([for (q = FG_S) q[1] - fg_z(q[0])])];   // the skin above the floor, min / max
+FG_D  = [max(fin_groove_d, FG_SK[0]), max(fin_groove_d, FG_SK[1])]; // groove depth min / max (skin or saddle)
+FG_H  = max(0, fin_groove_d - FG_SK[0]);                            // height of the saddle's cheeks over the skin
+// the fin's bottom edge: the floor, ahead of FIN_XF up at 45 deg from it
+FG_K  = 1.02 + abs(FG_B);
+function fg_zb(X) = fg_z(X) + max(0, FIN_XF - X)*FG_K;
+FIN_ZB  = min(fg_z(FIN_XF), fg_z(FIN_XTE));                 // lowest point of the fin's bottom
+FIN_Z0  = max(fg_z(FIN_XF), fg_z(FIN_XTE)) + fin_groove_d;  // root reference: the groove's top edge (the root section runs down from it)
 FIN_DX  = fin_h*tan(fin_sweep);
+FIN_CP  = max(fin_cap, fin_t*fin_chord[1]);
 function fin_c(z)  = lerp(fin_chord[0], fin_chord[1], clamp01(z/fin_h));
 function fin_xl(z) = FIN_XLE + FIN_DX*clamp01(z/fin_h);
-function fin_k(z)  = let(u = clamp01((z - (fin_h - fin_cap))/fin_cap)) 0.04 + 0.96*(1 - u*u);   // closing tip
-FIN_S   = fin ? (fin_chord[0] + fin_chord[1])/2*fin_h : 0;          // exposed area (mm2)
+function fin_k(z)  = let(u = clamp01((z - (fin_h - FIN_CP))/FIN_CP)) 0.04 + 0.96*(1 - u*u);   // closing tip
+// (less the corner cut off ahead of the hatch's end: a triangle between the LE, the root reference and the 45 deg edge)
+FIN_CUT = let(L = FIN_XF - (FIN_Z0 - fg_z(FIN_XF))/FG_K - FIN_XLE) L <= 0 ? 0 : L*L/(tan(fin_sweep) + 1/FG_K)/2;
+FIN_S   = fin ? (fin_chord[0] + fin_chord[1])/2*fin_h - FIN_CUT : 0;   // exposed area (mm2)
 FIN_MAC = 2/3*(pow(fin_chord[0], 2) + fin_chord[0]*fin_chord[1] + pow(fin_chord[1], 2))/(fin_chord[0] + fin_chord[1]);
 FIN_ZM  = fin_h/3*(fin_chord[0] + 2*fin_chord[1])/(fin_chord[0] + fin_chord[1]);
 FIN_XAC = fin_xl(FIN_ZM) + FIN_MAC/4;
 FIN_ZAC = FIN_Z0 + FIN_ZM;
 FIN_AR  = 1.3*fin_h*fin_h/max(1, FIN_S);                            // effective: the fuselage end-plates the root
 FIN_A   = 2*PI*FIN_AR/(2 + sqrt(FIN_AR*FIN_AR + 4));
-// groove floor plane: [X, skin top, cavity top] along the root, then the slope b (grid) that maximises the
-// smallest depth with the floor at least BR_B above the cavity (its lowest allowed height for that slope)
-FG_S = [for (k = [0:20]) let(X = lerp(FIN_XLE, FIN_XTE, k/20)) [X, cn_top(X), max([for (p = cone_cav(X)) p[1]])]];
-function fg_a(b) = max([for (q = FG_S) q[2] + BR_B - b*(q[0] - FIN_XLE)]);
-function fg_dmin(b) = min([for (q = FG_S) q[1] - fg_a(b) - b*(q[0] - FIN_XLE)]);
-FG_BS = [for (k = [-40:40]) k*0.005];
-FG_B  = let(d = [for (b = FG_BS) fg_dmin(b)], m = max(d)) [for (i = [0:len(d) - 1]) if (d[i] == m) FG_BS[i]][0];
-FG_A  = fg_a(FG_B);
-FG_D  = [fg_dmin(FG_B), max([for (q = FG_S) q[1] - FG_A - FG_B*(q[0] - FIN_XLE)])];   // groove depth min / max
-function fg_z(X) = FG_A + FG_B*(X - FIN_XLE);
-FIN_ZB  = min(fg_z(FIN_XLE), fg_z(FIN_XTE));                 // lowest point of the fin's bottom
-module fin_bottom_cut() translate([FIN_XLE, 0, FG_A]) rotate([0, -atan(FG_B), 0]) translate([-500, -500, 0]) cube(1000);
+// (the space above the bottom edge, as a prism across Y)
+module fin_bottom_cut() rotate([90, 0, 0]) translate([0, 0, -500]) linear_extrude(height = 1000)
+  polygon([[FIN_XF - 300, fg_zb(FIN_XF - 300)], [FIN_XF, FG_A], [FIN_XF + 500, fg_z(FIN_XF + 500)], [FIN_XF + 500, 1000], [FIN_XF - 300, 1000]]);
 function fin_y(x) = 5*fin_t*(0.2969*sqrt(x) - 0.1260*x - 0.3516*x*x + 0.2843*x*x*x - 0.1036*x*x*x*x);
 FIN_U = [for (i = [0:24]) (1 - cos(180*i/24))/2];
 // section at height z above FIN_Z0 (z < 0: the root section, the tab), placed at height zz
 function fin_ring(z, zz) = let(c = fin_c(z), x0 = fin_xl(z), k = fin_k(z))
   concat([for (u = FIN_U) [x0 + c*u, -k*max(fin_y(u)*c, 0.45), zz]], [for (i = [23:-1:1]) [x0 + c*FIN_U[i], k*max(fin_y(FIN_U[i])*c, 0.45), zz]]);
-FIN_ZS = concat([FIN_ZB - FIN_Z0 - 1], [for (k = [0:12]) (fin_h - fin_cap)*k/12], [for (k = [1:6]) fin_h - fin_cap + fin_cap*k/6]);
+FIN_ZS = concat([FIN_ZB - FIN_Z0 - 1], [for (k = [0:12]) (fin_h - FIN_CP)*k/12], [for (k = [1:6]) fin_h - FIN_CP + FIN_CP*k/6]);
 module fin_slits() difference() {
   rotate([90, 0, 0]) linear_extrude(height = 100, center = true) intersection() {
-    translate([FIN_XLE - 5, FIN_ZB - FIN_Z0 - 1]) square([FIN_XTE - FIN_XLE + FIN_DX + 10, fin_h - fin_cap - 1 - (FIN_ZB - FIN_Z0) + 1]);
+    translate([FIN_XLE - 5, FIN_ZB - FIN_Z0 - 1]) square([FIN_XTE - FIN_XLE + FIN_DX + 10, fin_h - FIN_CP - 1 - (FIN_ZB - FIN_Z0) + 1]);
     diag_lines(FIN_XLE - 5, FIN_XTE + FIN_DX + 5, FIN_ZB - FIN_Z0 - 1, fin_h, [FIN_XLE, 0], fin_ribgrid);
   }
   translate([-1000, -bridge_h/2, -1000]) cube([2000, bridge_h, 2000]);
@@ -205,21 +221,33 @@ module fin_ac() if (fin) intersection() {
   }
   fin_bottom_cut();
 }
-// blind groove in the cone's top wall down to the floor plane: the fin's root section + fin_clear, closing
-// within 0.5 mm ahead of the LE (a short bridge over the narrow nose)
+// blind groove in the top wall down to the floor plane: the fin's root section + fin_clear, closing
+// within 0.5 mm ahead of the LE (a short bridge over the narrow nose); ahead of FIN_XF it runs out with the fin's 45 deg edge
 function fin_hw(X) = X < FIN_XLE ? 0 : max(0.45, fin_y(clamp01((X - FIN_XLE)/fin_chord[0]))*fin_chord[0]);
 function fin_sw(X) = X >= FIN_XLE ? fin_hw(X) + fin_clear : max(0.05, 0.45 + fin_clear - (FIN_XLE - X));
-FG_W = max([for (u = FIN_U) fin_sw(FIN_XLE + fin_chord[0]*u)]);   // widest groove half width
-module fin_slot() ring_loft(x_seq(FIN_XLE - 1, CONE_X1 + 1, 0, [for (u = FIN_U) FIN_XLE + fin_chord[0]*u]),
-  function(X) let(w = fin_sw(X), z = fg_z(X)) [[w, z], [w, 200], [-w, 200], [-w, z]]);
+FG_W = max([for (u = FIN_U) if (FIN_XLE + fin_chord[0]*u >= FIN_XF - 1) fin_sw(FIN_XLE + fin_chord[0]*u)]);   // widest groove half width
+FIN_BP = [for (u = FIN_U) FIN_XLE + fin_chord[0]*u];
+module fin_slot() ring_loft(x_seq(max(FIN_XLE - 1, FIN_XF - 12), CONE_X1 + 1, 0, concat(FIN_BP, [FIN_XF, tail_x])),
+  function(X) let(w = fin_sw(X), z = X < FIN_XLE ? fg_z(X) : fg_zb(X)) [[w, z], [w, 200], [-w, 200], [-w, z]]);
+// saddle: two cheeks FG_CH thick (two fused lines) beside the groove up to fin_groove_d above its floor, 45 deg down to the
+// skin outside, at the ends too (both parts print nose up)
+FG_CH = 2*body_lw + 0.1;
+function fg_zs(X) = fg_z(X) + fin_groove_d - max(0, FIN_XF - 1.5 - X) - max(0, X - FIN_XTE);
+module fin_saddle(xa, xb) if (fin && FG_H > 0) let(x0 = max(xa, FIN_XF - 1.5 - 8), x1 = min(xb, FIN_XTE + (motor ? 0 : 8)))
+  ring_loft(x_seq(x0, x1, 0, concat(FIN_BP, [FIN_XF - 1.5, FIN_XF, FIN_XTE])),
+    function(X) let(w = fin_sw(max(X, FIN_XF)) + FG_CH, zl = fin_top(min(X, CONE_X1)) - 2.5, zs = max(fg_zs(X), zl + 0.1))
+      [[w, zs], [-w, zs], [-w - (zs - zl), zl], [w + (zs - zl), zl]]);
 // rib-free zone beside the groove: no rib slits within |Y| <= FG_W + CZ_D through the whole top wall (down
-// to the thrust line, i.e. into the cavity), so the webs end a bridge short of the groove's walls and fuse
+// into the cavity), so the webs end a bridge short of the groove's walls and fuse
 // with them, and no slit is left closed off under the groove (it would print as a separate loop). The
-// floor is tied to the cavity line by the keel web. Ahead of the LE (print-upward) the zone narrows at
+// floor is tied to the cavity line by the keel web. Ahead of the groove (print-upward) the zone narrows at
 // rib_taper_angle, so the webs come back from the sides.
-FG_L = (FG_W + CZ_D)/TN;
-module fin_groove_zone() ring_loft(x_seq(FIN_XLE - FG_L, CONE_X1 + 1, 0, [FIN_XLE]),
-  function(X) let(w = max(0.05, FG_W + CZ_D - max(0, FIN_XLE - X)*TN)) [[w, THR_Z], [w, 200], [-w, 200], [-w, THR_Z]]);
+FG_ZW = FG_W + max(CZ_D, FG_H > 0 ? FG_CH + 0.5 : 0);
+FG_L = FG_ZW/TN;
+function fg_zc(X) = X < tail_x ? cav_mid(X) : THR_Z;
+module fin_groove_zone(xa, xb) let(x0 = max(xa, FIN_XF - FG_L), x1 = min(xb, CONE_X1 + 1)) if (x1 > x0)
+  ring_loft(x_seq(x0, x1, 0, [FIN_XF]),
+    function(X) let(w = max(0.05, FG_ZW - max(0, FIN_XF - X)*TN)) [[w, fg_zc(X)], [w, 200], [-w, 200], [-w, fg_zc(X)]]);
 // vase fin: shell (1 line) + rib webs (2 lines, web area = section area x 2 sqrt2 / fin_ribgrid), rho_wing
 FIN_M = fin ? sumv([for (k = [0:len(FIN_ZS) - 2]) let(z = (FIN_ZS[k] + FIN_ZS[k + 1])/2, r = [for (p = fin_ring(z, 0)) [p[0], p[1]]])
                  (perim(r)*line_width + area2d(r)*2*sqrt(2)/fin_ribgrid*2*line_width)*(FIN_ZS[k + 1] - FIN_ZS[k])])*rho_wing/1000 : 0;

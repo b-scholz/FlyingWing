@@ -14,6 +14,7 @@ contributions; matplotlib draws them as PNG sheets:
 usage: python tools/plot_analysis.py [designs/wing1860_fin_motor.scad] [--out analysis]
 """
 import argparse, json, os, re, subprocess, tempfile
+import design_io as D
 from fwrun import run          # subprocess.run that reports failed commands
 
 import matplotlib
@@ -46,11 +47,11 @@ def item_names(n, sc):
               "flap sections", "tip sections"]) + ITEM_REST
     names += (["drop door", "payload"] if sc["drop_bay"] else []) + (["camera + mount"] if sc["cam_mount"] else [])
     names += [f"further equipment {k + 1}" for k in range(n - len(names))]
-    # servo_place = "fuselage": the servo-side item is the servo mounts and the torque rods;
+    # servo_place = "fuselage": the servo-side item is the servo trays;
     # glider (motor = false): no motor mount, and esc_mass is the BEC that feeds the receiver and the servos
-    ren = {"servo boxes": "servo mounts, torque rods"} if fs else {}
+    ren = {"servo boxes": "servo trays"} if fs else {}
     if flaperon:                       # both: fuselage servos for the flaperons, wing servos for the elevons
-        ren = {"servo boxes": "servo mounts, torque rods, servo boxes", "elevons": "elevons + flaperons"}
+        ren = {"servo boxes": "servo trays, servo boxes", "elevons": "elevons + flaperons"}
     if not motor:
         ren |= {"tail cone, mount, fin": "tail cone, fin", "ESC": "BEC"}
     return [ren.get(m, m) for m in names]
@@ -74,7 +75,7 @@ def export(design):
     with tempfile.TemporaryDirectory() as t:
         scad, echo = os.path.join(t, "x.scad"), os.path.join(t, "x.echo")
         open(scad, "w").write(EXPORT.format(design=d, data=DATA))
-        r = run(["openscad", "-o", echo, scad], capture_output=True, text=True)
+        r = run(D.engine_cmd(scad, echo), capture_output=True, text=True)
         txt = open(echo).read() if os.path.exists(echo) else ""
     m = re.search(r"PLOTJSON (\[.*\])\"", txt)
     if not m:

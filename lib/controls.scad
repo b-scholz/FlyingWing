@@ -23,22 +23,20 @@ function fp_channel() = concat(axis_channel(FP_S0, FP_S1 - elevon_cap - 3, hx_ex
 // Two or more parts (EL_J, lib/hingeaxis.scad): elevon (inboard, C sleeve on top), with elevon_root on 4 sections elevon2,
 // elevon3 ... (inset bottom end, C sleeve on top), and elevon_tip (inset bottom end, closing outboard end), rigidly joined
 // by the flush sleeve joints at EL_JS. The horn pad is in the part (or parts) it lies in.
-// (servo_place = "fuselage": the torque rod tube on the axis in the inboard end, open through the bottom layers)
-// (flaperon: the torque rod drives the flaperon, the wing servo the elevon)
+// (servo_place = "fuselage": the slot of the cut servo horn in the inboard end; with a flaperon the fuselage servo drives that)
 module elevon_part(j) let(a = EL_J[j], b = EL_J[j + 1], first = j == 0, last = j == EL_N - 1) difference() {
-  ribbed(ELEVON, a, b, concat([el_channel()], first && FS_RD && !flaperon ? [fs_tube_channel()] : [],
+  ribbed(ELEVON, a, b, concat([el_channel()],
                               EL_PIN && !first ? [el_pin_channel(1, a)] : [], EL_PIN && !last ? [el_pin_channel(0, b)] : []),
          pad = horn_pad && WS && (first ? EL_N == 2 || HP_S0 < b : HP_S1 > a + SL_H + 2 && HP_S0 < b), slots = "elevon", nose = false,
-         sleeve = !last, neck = !first, jt = EL_JOINT, hzone = first && FS_HO,
+         sleeve = !last, neck = !first, jt = EL_JOINT, hzone = first && FS && !flaperon,
          rib_z1 = last ? b - elevon_cap - 1 : undef, cap = last ? elevon_cap : 0);
-  if (first && !flaperon) fs_tube_opening();
-  if (first) horn_slot();                        // (fservo_drive = "horn": the cut servo horn's slot)
+  if (first && !flaperon) horn_slot();           // (fuselage servos: the cut servo horn's slot)
   if (EL_PIN && !first) el_pin_opening(a);
 }
 // Joint pins (elevon_pin): a steel pin on the hinge axis across each joint sj, glued elevon_pin[1] into a printed
 // tube in each part. Inboard part: the tube from sj - L up through its top end (the pin goes in from there);
 // outboard part (printed standing on its joint end): the tube from its bottom end to sj + L, opened through the
-// bottom layers like the torque rod tube.
+// bottom layers.
 EL_PIN = EL_TWO && elevon_pin[0] > 0;
 EL_PIN_Z = !EL_PIN ? [] : [for (sj = EL_JS) [sj - elevon_pin[1], sj + elevon_pin[1]]];
 function el_pin_channel(k, sj) = k == 0 ? channel(2, elevon_pin[0], sj - elevon_pin[1], sj + SL_H)
@@ -59,13 +57,13 @@ module elevon_section() { if (EL_TWO) { for (j = [0:EL_N - 1]) elevon_part(j); }
 
 // Flaperon part j (0 .. FP_N - 1), FP_J[j] .. FP_J[j + 1]: like the elevon parts (vase, rib grid, LE web, hinge slots),
 // a C sleeve on top of every part but the last, an inset bottom end on every part but the first; the last closes over
-// elevon_cap at the flaperon's outboard end (s2 - flap_end_gap/2). The first carries the torque rod tube (servo_place =
-// "fuselage") on the axis in its inboard end.
+// elevon_cap at the flaperon's outboard end (s2 - flap_end_gap/2). The first carries the slot of the
+// fuselage servo's cut horn in its inboard end.
 module flaperon_part(j) if (flaperon) let(a = FP_J[j], b = FP_J[j + 1], last = j == FP_N - 1)
   difference() {
-    ribbed(ELEVON, a, b, concat([fp_channel()], FS_RD && j == 0 ? [fs_tube_channel()] : []), slots = "elevon", nose = false,
-           sleeve = !last, neck = j > 0, jt = EL_JOINT, cap = last ? elevon_cap : 0, rib_z1 = last ? b - elevon_cap - 1 : undef);
-    if (j == 0) fs_tube_opening();
+    ribbed(ELEVON, a, b, [fp_channel()], slots = "elevon", nose = false,
+           sleeve = !last, neck = j > 0, jt = EL_JOINT, cap = last ? elevon_cap : 0, rib_z1 = last ? b - elevon_cap - 1 : undef, hzone = j == 0);
+    if (j == 0) horn_slot();
   }
 module flaperon_section() if (flaperon) for (j = [0:FP_N - 1]) flaperon_part(j);
 

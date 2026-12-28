@@ -153,3 +153,23 @@ def test_support_ignores_an_enclosed_speck_but_not_a_real_hole():
     assert CP.support(speck, plain, 0.6, 0.2)[0] == 0
     hole = plain.difference(box(-2, -2, 2, 2))                  # its wall starts in the air
     assert CP.support(hole, plain, 0.6, 0.2)[0] > 10
+    hair = plain.difference(box(-2, 0, 2, 0.004))               # 4 mm long, 0.004 mm wide: two faces that should be one
+    assert CP.support(hair, plain, 0.6, 0.2)[0] == 0
+    end = plain.difference(box(-0.9, 0, 0.9, 0.08))             # a rib slit's end, closed in on all sides
+    assert CP.support(end, plain, 0.6, 0.2, amin=0.1)[0] == 0
+    slit = plain.difference(box(-4, 0, 4, 0.05))                # an enclosed slit has two walls
+    assert CP.support(slit, plain, 0.6, 0.2, amin=0.1)[0] > 0
+
+
+def outline_mesh(P, z0, z1):
+    """the side walls of a prism on the outline P (all a slice needs)"""
+    q = np.roll(P, -1, axis=0); up = lambda p, z: np.c_[p, np.full(len(p), z)]
+    return np.concatenate([np.stack([up(P, z0), up(q, z0), up(q, z1)], 1), np.stack([up(P, z0), up(q, z1), up(P, z1)], 1)])
+
+
+def test_section_line_runs_through_a_waist_a_little_under_its_width():
+    dumbbell = lambda w: np.array([(0, -2), (5, -2), (5, -w/2), (8, -w/2), (8, -2), (13, -2), (13, 2), (8, 2), (8, w/2), (5, w/2), (5, 2), (0, 2)], float)
+    assert len(CP.section(outline_mesh(dumbbell(0.36), 0, 4), 2, 0.4)[1]) == 1    # 0.9 of a line: one loop
+    assert len(CP.section(outline_mesh(dumbbell(0.3), 0, 4), 2, 0.4)[1]) == 2     # 0.75: the loop falls into two
+    thin = np.concatenate([box_mesh(0, 0, 0, 5, 5, 4), box_mesh(8, 0, 0, 8.45, 5, 4)])
+    assert len(CP.section(thin, 2, 0.4)[1]) == 2                                  # a thin piece of its own still counts

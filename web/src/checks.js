@@ -25,7 +25,7 @@ const GROUPS = [
   ["Print size", /^[a-z]\w*: .*print height [\d.]+ (ok|TOO TALL)/],
   ["Weights and balance", /^(wing structure|battery|CG marker|payload|drop|ballast)/],
   ["Aerodynamics and stability", /^(span|planform|Prandtl|load design|airfoils|NP X|stability|trimmed|lifting line|spanwise|pitch|roll|yaw|stall|sweep correction|elastic|winglets? aero)/i],
-  ["Servos, control surfaces and hinges", /^(servo|fuselage servo|horn|elevon|flaperon|hinge|torque|pushrod|cut servo)/],
+  ["Servos, control surfaces and hinges", /^(servo|fuselage servo|horn|elevon|flaperon|hinge|cut servo)/],
   ["Spars, ribs and wing joints", /^(main spar|rear spar|sleeve joint|lightening|wing rib|trailing edge|third spar|spar(?! joiner))/],
   ["Fuselage, hatch and tail", /./],
 ];

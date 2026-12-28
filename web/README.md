@@ -3,8 +3,7 @@
 One self-contained HTML file (`dist/flyingwing.html`, ~15 MB) that designs an aircraft with the FlyingWing
 library without installing anything: open it from disk (double-click), no server, nothing uploaded.
 
-* **New design** (wizard, opens on the first visit): the main configuration in six steps - size (the
-  repository's spans), mission (sport / soaring, FPV, payload drop), motor or glider, fin / winglets / both, control
+* **New design** (wizard, opens on the first visit): the main configuration in six steps - wingspan (any from 50 cm to 3 m: the number of wing sections follows from it and the printer), mission (sport / soaring, FPV, payload drop), motor or glider, fin / winglets / both, control
   surfaces (wing servos, full-span elevons with wing or fuselage servos, elevons + flaperons), printer and name. Every
   option is offered at every size. It starts from the closest repository design (never from one made with the designer) and overrides the flags that differ,
   with the values that go with them from a same-size design that has the feature; where no design of that size has it,
@@ -35,24 +34,26 @@ library without installing anything: open it from disk (double-click), no server
   materials, all parameters), opened by a sheet of the key figures, as a standalone HTML page, a PDF (A4) or formatted
   plain text. Dynamic modes, structure, aeroelastics, propulsion, flight checks and service loads need the desktop tools
   and are named there with their make target.
-* **Optimise**: the lifting-line optimiser of `tools/optimize_wing.py` (airfoil per station, sweep, washout,
+* **Quick optimise**: the lifting-line optimiser of `tools/optimize_wing.py` (airfoil per station, sweep, washout,
   twist shape, plus any numeric parameter you add) on complete candidate designs, in parallel workers. The
   battery must balance each candidate from inside its bay: where it cannot, the nose grows (`nose_ext`). Limits the start
   design itself misses (yaw, stall, hinge depth, ...) are loosened to its values and named in the log, unless you choose
-  "strict". "Apply best" writes the result into the design, with its static margin as `target_sm`.
+  "strict". Its last step sizes the carbon rods and places the hinges of the result (`src/structure.js`: strength, a flutter estimate
+  fitted to the desktop tool, hinge loads from the lifting line); **Rods and hinges only** does just that for the design as it is.
+  "Apply best" writes the result into the design, with its static margin as `target_sm`.
 * **Export**: the design as a `.scad` file in the repository's own form (`include <base.scad>` + the changed
   values, the Makefile flags repeated), and every printable part as STL, rendered by OpenSCAD compiled to
   WebAssembly. Each part has a preview window with its size as it stands on the bed (drag to turn, click to enlarge):
   its outer shape first, the STL itself once exported. Single STLs, or a ZIP with the STLs, the `.scad` and the report
   (text, HTML and PDF). A change of the design drops the STLs exported before it.
 
-* **Server** (with `start_server.bat` / `.command` / `.sh` or `make serve` running in the repository, `tools/server.py`): saves the design into `designs/`,
-  runs the repository's tools on it - desktop OpenSCAD report and STLs, print checks, the full report (VLM, FEM,
-  ...), the optimisers with designed airfoils, propulsion, the build instructions - with their logs live in the
-  tab and their outputs a click away; an optimiser run with *apply* changes the design file, *Load result* brings it
-  back. *Use the repository's files* reloads `lib/`, `designs/` and `airfoils/` from the repository; *Open* loads any
-  design file. Open the page from the server (http://localhost:8765/) or from disk (it finds the server there); the
-  server refuses the page on github.io.
+* **Full run** (with the local server, `tools/server.py`, http://localhost:8765): one button saves the design into `designs/` and runs
+  `tools/pipeline.py`: analyse the configuration, optimise it into a new design (`<name>_opt`), analyse that, check every part for
+  vase mode, write the full report and the build instructions. A progress bar, then the figures before and after, the documents (HTML, PDF, one ZIP)
+  and *Open the new configuration*. Without a server the tab says how to install and start it and offers the scripts of `setup/`.
+  *Repository and single tasks* has the single tools with their logs, opens any design file and reloads `lib/`, `designs/` and
+  `airfoils/`. Open the page from the server or from disk (it finds the server there); the server refuses the page on github.io.
+* **Panes**: drag the bars beside the 3D view to change the widths of the parameters and the tabs (double click: default; kept in the browser; `src/panes.js`).
 
 Without the server, the downloaded `.scad` goes into `designs/` of the repository: `make DESIGN=designs/<name>.scad
 report` then adds what needs Python (VLM, FEM, print checks, renders, the report documents).
@@ -63,11 +64,11 @@ report` then adds what needs Python (VLM, FEM, print checks, renders, the report
 make web          # = cd web && npm install && node build.mjs  ->  web/dist/flyingwing.html
 make web-test     # engine vs desktop OpenSCAD (needs `make reports` output to compare with)
 make engines      # engine vs a fresh desktop OpenSCAD run of every design (CI)
-make server-e2e   # the designer in headless Chrome driving the local server (save, build instructions, optimiser + apply, load)
+make server-e2e   # the designer in headless Chrome driving the local server (a short full run with progress, documents and the new design; a single optimiser task)
 make report-e2e   # the Report tab and its downloads (HTML, PDF, ZIP) in headless Chrome; checks their content and the PDF's structure
-make flight-check # the flight and load estimates against closed forms and the desktop tools' results (CI)
+make flight-check # the flight, load, carbon rod and hinge estimates against closed forms and the desktop tools' results (CI)
 make parts-e2e    # the view menu and the part previews of the Export STL tab (turn, enlarge, export, design change) in headless Chrome
-make wizard-e2e   # the wizard's balance (longer nose), the optimiser and Apply on its design, and loading the file again, in headless Chrome
+make wizard-e2e   # the wizard's balance (longer nose), the optimiser and Apply on its design, loading the file again, and "Rods and hinges only", in headless Chrome
 make report-parity # the report's text against tools/make_report.py on the same data, every design (CI)
 ```
 
@@ -104,7 +105,7 @@ variables; `[b : e]` with `b > e` is empty.
 
 Pages: `src/index.html`, `src/style.css`, `src/app.js` (UI), `src/viewer.js` (three.js), `src/model.js`
 (parameters from the design files, the generated `.scad`), `src/optimizer.js`, `src/pool.js` (workers from Blob
-URLs: they work from `file://`), `src/zip.js`. The report: `src/report_data.js` (numbers of `tools/report_data.scad`, text as in
+URLs: they work from `file://`), `src/zip.js`, `src/server.js` (full run), `src/panes.js`. The report: `src/report_data.js` (numbers of `tools/report_data.scad`, text as in
 `tools/make_report.py`), `src/report_charts.js` (charts), `src/flight.js`, `flight_figs.js`, `flight_text.js` (flight and load estimates: numbers,
 pictures, text), `src/report_doc.js` (HTML with `tools/report.css`, PDF). `build.mjs` bundles it all with esbuild into one HTML file.
 
@@ -113,6 +114,10 @@ pictures, text), `src/report_doc.js` (HTML with `tools/report.css`, PDF). `build
 `node web/cli.mjs design.scad -o out.echo [-D name=value ...]` evaluates a design like `openscad -o out.echo`
 (echo, warnings; no geometry) on the same engine, without npm packages. `tools/optimize_wing.py` uses it to
 evaluate its candidates ~20x faster than desktop OpenSCAD.
+
+`node web/stl.mjs designs/x.scad outdir [--parts a,b] [--one-side] [--jobs N]` writes the STLs of a design with the page's own engine and
+WebAssembly OpenSCAD: no desktop OpenSCAD needed. `node web/fix.mjs designs/x.scad` prints the wizard's balance and fits for a design file,
+`node web/md2html.mjs` converts the reports to HTML.
 
 ## Verification (`make web-test`)
 

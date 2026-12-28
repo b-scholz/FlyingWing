@@ -193,7 +193,7 @@ def servo_torque(D, m, surfs, a, env):
         k_t = S.k_t                                                  # N mm / rad at the surface
         blow = math.degrees(abs(cases[1]["H"])/k_t)
         need = max(abs(c["H"]) for c in cases)*a.torque_margin/1000
-        out.append(dict(surf=S.surf, cases=cases, H0=H0, need=need, d_stall=d_stall, blow=blow, k_t=k_t, torque=S.torque))
+        out.append(dict(surf=S.surf, cases=cases, H0=H0, need=need, d_stall=d_stall, blow=blow, k_t=k_t, fs=S.fs))
     return out
 
 
@@ -574,7 +574,7 @@ def write(a, D, m, env, T, SV, CG, ST, RY, CI, glider, TU=None, GU=None):
     for s in SV:
         nm = "Elevon" if s["surf"] == "el" else "Flaperon"
         L.append(f"* **{nm}**: needs **{s['need']:.3f} N m** ({a.torque_margin:g} × the largest hinge moment"
-                 + (", through the torque rod" if s["torque"] else "") + f"). The assumed servo stalls at {s['d_stall']:.0f}° at V_D; "
+                 + (", at its inboard end" if s["fs"] else "") + f"). The assumed servo stalls at {s['d_stall']:.0f}° at V_D; "
                  f"blow-back at V_D with 10°: {s['blow']:.1f}° (servo + linkage stiffness {s['k_t']/1000:.2f} N m/rad).")
     L += ["", "Choose a servo by torque **and** by stiffness: the flutter analysis assumes a play-free, metal-gear servo (freeplay lowers the "
           "flutter speed, see [aeroelastics](aeroelastic.md)).", ""]

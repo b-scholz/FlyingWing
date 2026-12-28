@@ -33,18 +33,18 @@ jobs:
         run: make lint PY="$(command -v python)"
       - name: Compile + import the tools package (make pytest-smoke)
         run: make pytest-smoke PY="$(command -v python)"
-      # the server's jobs evaluate designs with the JS engine (web/cli.mjs: Node, no packages)
+      # the server's jobs evaluate designs with the JS engine and render the parts with WebAssembly OpenSCAD (Node, web/)
       - uses: actions/setup-node@v4
         with:
           node-version: "lts/*"
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
       - name: Local server smoke test (make server-test)
         run: make server-test PY="$(command -v python)"
       - name: Unit tests, Python and OpenSCAD on the JS engine (make unit)
         run: make unit PY="$(command -v python)"
-      - run: npm ci --no-audit --no-fund
-        working-directory: web
       - name: The browser's design report against make_report.py (web/test/report_parity.mjs)
         run: node test/report_parity.mjs
         working-directory: web
@@ -53,8 +53,12 @@ jobs:
       - name: The browser's flight and load estimates (web/test/flight_check.mjs)
         run: node test/flight_check.mjs
         working-directory: web
+      - name: The browser's carbon rod and hinge estimates (web/test/structure_check.mjs)
+        run: node test/structure_check.mjs
+        working-directory: web
 
   # the launchers of the local server on each system: a fresh .venv, the page, the server's smoke test
+  # (no macOS: its runners are not available to this repository, the job waits until it is cancelled and fails the run)
   launchers:
     name: start_server on ${{ matrix.os }}
     strategy:
@@ -62,7 +66,6 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-24.04, start: ./start_server.sh, python: .venv/bin/python }
-          - { os: macos-latest, start: ./start_server.command, python: .venv/bin/python }
           - { os: windows-latest, start: .\start_server.bat, python: .venv\Scripts\python.exe }
     runs-on: ${{ matrix.os }}
     steps:
@@ -75,7 +78,7 @@ jobs:
           node-version: "lts/*"
       - name: Set up (.venv, packages, page)
         run: ${{ matrix.start }} --setup-only
-      - name: Local server smoke test
+      - name: Local server smoke test, with a short full run (tools/pipeline.py; no make, OpenSCAD, AVL or XFOIL needed)
         run: ${{ matrix.python }} tests/server_smoke.py
 
   golden:

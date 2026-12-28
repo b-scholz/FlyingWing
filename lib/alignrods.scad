@@ -46,19 +46,23 @@ function ar_fits(j, X) = let(y = ar_y(j), z = ar_z(j), o1 = ring_ud(ar_out(j, X)
 // straight channel beside the narrow joint would come out into them a few mm from it. There the wall is kept round the
 // channel: a boss (AR_R + 1.0: 2 fused lines round the hole, the cavity's line wrapping round it, vertical in the prints) is
 // taken out of both cavities over the channel's length; its print-lower end (body_end: the aft end) recedes at 45 deg
-// (no layer starts over the cavity). (body_tail's end of it is its print-upper end.)
+// (no layer starts over the cavity). body_tail's end, its print-upper one, runs out outboard as well (45 deg, steeper
+// where a fuselage servo's bay is close): a cavity that reaches past the boss (the servo's pod) opens layer by layer, not in one.
 function ar_boss_on(j) = j == 1;
 AR_RB = AR_R + 1.0;
 // (round inboard of the axis, everything outboard of it: a flat-topped band out to the side would leave a thin tongue of the
 // widening cavity along its top that pinches off into a closed void)
+// (a flat of the 24-gon inboard, not a corner: with the corner OpenSCAD's WebAssembly build lost a sliver of the boss)
 module ar_boss_xs(y, z, xa, xb) hull() for (x = [xa, xb]) {
-  translate([x, y, z]) rotate([0, 90, 0]) cylinder(r = AR_RB, h = 0.01, $fn = 24);
+  translate([x, y, z]) rotate([0, 90, 0]) rotate(7.5) cylinder(r = AR_RB/cos(7.5), h = 0.01, $fn = 24);
   translate([x, y, z - 30]) cube([0.01, 30, 60]);
 }
 module ar_bosses(j, xa, xb, chamfer) if (AR_ON && ar_on(j) && ar_boss_on(j)) let(y = ar_y(j), z = ar_z(j), P = 12)
   for (sg = [-1, 1]) mirror([0, sg < 0 ? 1 : 0, 0]) {
     ar_boss_xs(y, z, xa, xb);
     if (chamfer) hull() { ar_boss_xs(y, z, xb, xb + 0.01); ar_boss_xs(y + P, z, xb + P, xb + P + 0.01); }
+    else let(L = FS ? max(1, min(P, xa - fs2a([FS_X1, 0, 0])[0])) : P)
+      hull() { ar_boss_xs(y, z, xa, xa + 0.01); ar_boss_xs(y + P, z, xa - L, xa - L + 0.01); }
   }
 // length into each side (s = -1: forward, into the part ahead of the joint; +1: aft), in 0.5 mm steps up to align_rod[1]
 function ar_len(j, s) = let(n = floor(align_rod[1]/0.5), bad = [for (i = [1:n]) if (!ar_fits(j, AR_XJ[j] + s*(i*0.5 - 0.25))) i])

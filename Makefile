@@ -7,7 +7,7 @@
 #                        VLM and FEM results) + report.html / report.pdf
 #   make html            only the HTML report: report.html (+ fem.html, aeroelastic.html, ... per analysis), styled, images beside it
 #   make pdf             only the PDF report: report.pdf (design report + FEM, A4; needs Google Chrome or Chromium,
-#                        CHROME=/path/to/chrome to choose one) and pandoc
+#                        CHROME=/path/to/chrome to choose one) and Node.js
 #   make printtest       generic test prints for the slicer settings of every design (temperature tower, line-width
 #                        coupons, rod-fit combs, slits, overhang): printtest/printtest.scad -> printtest/stl/,
 #                        printtest/README.md (procedure, band table), printtest/measurements.csv (docs/print-test.md)
@@ -46,7 +46,9 @@
 #   make service         only the service loads (tools/service_loads.py: prop vs structure resonance, belly landing, hand
 #                        launch, motor mount, heat; ~1 min)
 #   make spars           spar sizing for flutter (tools/spar_opt.py: the lightest rods that pass strength, flutter, divergence
-#                        and roll reversal; ~1 h; not part of `make report`); `make spars SPAR_ARGS=--apply` writes them
+#                        and roll reversal; ~2 min, part of `make report`); `make spars SPAR_ARGS=--apply` writes them
+#   make optimize-structure   the carbon rods, then the hinge stations (tools/optimize_structure.py; STRUCT_ARGS=--apply writes
+#                        both into the design; make optimize / optimize-vlm with --apply run it on their result)
 #   make renders         only the OpenSCAD renders (assembly, exploded views; ~2.5 min each, parallel with -j)
 #   make report-txt      only the OpenSCAD design report ($(STL_DIR)/report.txt)
 #   make -j8 ...         parts and renders build in parallel
@@ -66,8 +68,11 @@
 #                        balance, controls; make report adds build.html)
 #   make optimize        tools/optimize_wing.py on DESIGN with the design's optimize_args (+ OPT_ARGS; OPT_ARGS=--apply
 #                        writes the result into the design file); make optimize-vlm: tools/optimize_vlm.py likewise
-#   make serve           the local server (tools/server.py, http://localhost:8765): the browser designer runs the
-#                        reports, STLs, checks, optimisers and build instructions of any design through it
+#   make run             the full run of DESIGN (tools/pipeline.py): analyse, optimise shape + rods + hinges, analyse the new
+#                        design, check every part (vase mode), write its report (HTML, PDF) with before / after and the build
+#                        instructions; the result is a new design <name>_opt. No AVL / XFOIL (RUN_ARGS=--help: options)
+#   make serve           the local server (tools/server.py, http://localhost:8765): the browser designer's "Full run" tab
+#                        does the same with one button
 #   make test            what CI runs: lint, Python smoke test, server smoke test, golden values, report-parity, flight-check, engines
 #   make golden          key figures of every design (geometry, mass, CG / NP, lifting line, stability, report checks)
 #                        against tests/golden/*.json; make golden-update rewrites them after an intended change
@@ -99,12 +104,11 @@ SRC := $(sort $(DESIGN) designs/wing1860_fin_motor.scad) $(wildcard lib/*.scad) 
 # overrides the base design, which sets the default
 SECTIONS := $(shell sed -n 's/^wing_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # elevon_root (elevon from the root face: two elevon parts with 2 sections, one per wing section with 4) and servo_place
-# (fuselage: a servo_tray per side - pushrod: servo_mount - instead of the wing's servo box, cover and horn), read the same way
+# (fuselage: a servo_tray per side instead of the wing's servo box, cover and horn), read the same way
 ELROOT := $(shell sed -n 's/^elevon_root[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 SPLACE := $(shell sed -n 's/^servo_place[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # mid_count (4 sections: mid mid2 mid3 ...) and flaperon (one flaperon part per root / mid section)
 MIDC     := $(or $(shell sed -n 's/^mid_count[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1),1)
-FSDRIVE  := $(shell sed -n 's/^fservo_drive[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 FLAPERON := $(shell sed -n 's/^flaperon[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # (2 .. n: empty for n < 2; BSD seq would count down)
 upto = $(shell i=2; while [ $$i -le $(1) ]; do echo $$i; i=$$((i + 1)); done)
@@ -121,7 +125,7 @@ WING_PARTS := root $(MIDS) flap $(ELEVONS) tip $(FLAPERONS)
 endif
 # (a flaperon wing has both: fuselage servos for the flaperons, wing servos for the elevons)
 ifeq ($(SPLACE),fuselage)
-SERVO_PARTS := $(if $(filter pushrod,$(FSDRIVE)),servo_mount,servo_tray) $(if $(filter coaxial,$(FSDRIVE)),servo_coupler) $(if $(filter true,$(FLAPERON)),servo_box servo_cover servo_horn)
+SERVO_PARTS := servo_tray $(if $(filter true,$(FLAPERON)),servo_box servo_cover servo_horn)
 else
 SERVO_PARTS := servo_box servo_cover servo_horn
 endif
@@ -148,6 +152,7 @@ RENDERS  := $(addprefix $(OUT)/,assembly.png exploded.png exploded_flap.png)
 BUILD    := $(OUT)/build.md
 FEM      := $(OUT)/fem.md
 AE       := $(OUT)/aeroelastic.md
+SPARS    := $(OUT)/spars.md
 FLIGHT   := $(OUT)/flight.md
 AVLCHK   := $(OUT)/avl.md
 XFCHK    := $(OUT)/xfoil.md
@@ -161,7 +166,7 @@ PT_DIR   := printtest
 MATERIAL := tools/material.py $(wildcard $(PT_DIR)/material.json)   # (the LW-PLA constants measured by the bending-shear test)
 HTML     := $(OUT)/report.html
 PDF      := $(OUT)/report.pdf
-EXPORT   := tools/export_report.py tools/report.css tools/report_links.lua
+EXPORT   := tools/export_report.py tools/report.css web/md2html.mjs
 CHECK    := $(PY) tools/check_parts.py --stl $(STL_DIR) --design $(DESIGN) --report $(REPORT_TXT) --out $(OUT) --step $(LAYER)
 
 # OpenSCAD cameras (gimbal: translate, rotate, distance; --viewall fits the distance) and label rotation.
@@ -174,7 +179,7 @@ LROT_assembly      := 0
 LROT_exploded      := 270
 LROT_exploded_flap := 0
 
-.PHONY: printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm serve server-test server-e2e report-e2e parts-e2e wizard-e2e report-parity flight-check \
+.PHONY: printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm optimize-structure serve run server-test server-e2e report-e2e parts-e2e wizard-e2e report-parity flight-check \
         clean clean-stl clean-reports distclean help
 .DELETE_ON_ERROR:
 
@@ -209,7 +214,7 @@ $(REPORT_TXT): $(SRC)
 # ---------------------------------------------------------------- report folder
 report: $(OUT)/README.md $(HTML) $(PDF)
 
-$(OUT)/README.md: $(BUILD) $(OUT)/.diagrams $(OUT)/.vlm $(AVLCHK) $(XFCHK) $(ROBUST) $(LOADED) $(OUT)/.checked $(FEM) $(AE) $(PROP) $(FLIGHT) $(SERVICE) $(HOLES) $(FC) $(RENDERS) $(wildcard $(OUT)/spars.md) tools/make_report.py | $(PY)
+$(OUT)/README.md: $(BUILD) $(OUT)/.diagrams $(OUT)/.vlm $(ROBUST) $(LOADED) $(OUT)/.checked $(FEM) $(AE) $(SPARS) $(PROP) $(FLIGHT) $(SERVICE) $(HOLES) $(FC) $(RENDERS) tools/make_report.py | $(PY)
 	$(PY) tools/make_report.py $(DESIGN) --out $(OUT) --stl $(STL_DIR)
 
 # lifting line of lib/estimate.scad: planform, spanwise solution, polars, masses, stability + data.json
@@ -228,7 +233,7 @@ $(OUT)/.vlm: $(SRC) tools/vlm_wing.py | $(PY)
 	@touch $@
 $(VLM): $(OUT)/.vlm
 
-# HTML (report.html, fem.html, aeroelastic.html) and PDF (report.pdf: all documents, A4) from the markdown (pandoc + headless Chrome)
+# HTML (report.html, fem.html, aeroelastic.html) and PDF (report.pdf: all documents, A4) from the markdown (web/md2html.mjs + headless Chrome)
 html: $(HTML)
 pdf: $(PDF)
 $(HTML): $(OUT)/README.md $(EXPORT) | $(PY)
@@ -275,6 +280,10 @@ optimize-vlm: | $(PY)
 SERVER_PORT ?= 8765
 serve: web/dist/flyingwing.html | $(PY)
 	$(PY) tools/server.py --port $(SERVER_PORT)
+
+# the full run: analysis, optimisation, analysis of the new design, all documents
+run: | $(PY)
+	$(PY) tools/pipeline.py $(DESIGN) $(RUN_ARGS)
 
 # AVL cross-check: spiral, Dutch roll and roll from AVL's derivatives beside the VLM's, tip-stall margin
 # (tools/build_avl.sh builds AVL into .tools/avl; without it the VLM column only)
@@ -330,9 +339,14 @@ service: $(SERVICE)
 $(SERVICE): $(SRC) tools/service_loads.py tools/aeroelastic.py $(FEM) $(PROP) $(OUT)/.vlm | $(PY)
 	$(PY) tools/service_loads.py $(DESIGN) --out $(OUT) $(SERVICE_ARGS)
 
-# spar sizing for flutter (long: not part of the report target)
-spars:
+# carbon rods: the lightest that carry the loads and keep the flutter margin (spars.md; SPAR_ARGS=--apply writes them)
+$(SPARS): $(SRC) tools/spar_opt.py tools/aeroelastic.py tools/fem_wing.py $(MATERIAL) $(OUT)/.vlm | $(PY)
+	$(PY) tools/spar_opt.py $(DESIGN) --out $(OUT)
+spars: $(OUT)/.vlm | $(PY)
 	$(PY) tools/spar_opt.py $(DESIGN) --out $(OUT) $(SPAR_ARGS)
+# the carbon rods, then the hinge stations (STRUCT_ARGS=--apply writes both into the design)
+optimize-structure: $(OUT)/.vlm | $(PY)
+	$(PY) tools/optimize_structure.py $(DESIGN) --out $(OUT) $(STRUCT_ARGS)
 
 # OpenSCAD renders (full render: the headless preview draws nothing)
 renders: $(RENDERS)
@@ -422,9 +436,9 @@ printtest-e2e: web/dist/printtest.html
 # the browser's design report against make_report.py on the same data: the same text and tables (~30 s)
 report-parity: web/node_modules | $(PY)
 	cd web && PYTHON="$(abspath $(PY))" node test/report_parity.mjs
-# the browser's flight and load estimates against closed forms and the desktop tools' results (~5 s)
+# the browser's flight and load estimates against closed forms and the desktop tools' results (~50 s)
 flight-check: web/node_modules
-	cd web && node test/flight_check.mjs
+	cd web && node test/flight_check.mjs && node test/structure_check.mjs
 report-e2e: web/dist/flyingwing.html
 	cd web && node test/report_e2e.mjs
 # the wizard's balance and the optimiser on its design, in headless Chrome

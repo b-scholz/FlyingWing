@@ -99,6 +99,50 @@ def base_chain(path):
 
 
 # ---------------------------------------------------------------- VLM text
+def hinge_faults(h):
+    """what is wrong with the design's hinge stations (aeroelastic.json)"""
+    f = [f"utilisation {h['u_cur']:.2f}"] + (["unevenly spread"] if h.get("uneven", 0) > 0.05 else []) + ([] if h.get("allowed", True) else ["a slot where none may be"])
+    return ", ".join(f)
+
+
+def hinge_section(X):
+    """the hinge stations of the design and the recommended ones (tools/aeroelastic.py)"""
+    rows = []
+    for k, h in X["hinges"].items():
+        nm = "elevon" if k == "el" else "flaperon"
+        st = lambda v: ", ".join(f"{x:.0f}" for x in v)
+        rows.append((nm, "design", st(h["cur"]), len(h["cur"]), f"{h['u_cur']:.2f}", hinge_faults(h) if h.get("new") else "kept: as good as the best found"))
+        if h.get("new"):
+            rows.append((nm, "**recommended**", f"**{st(h['best'])}**", len(h["best"]), f"{h['u_best']:.2f}", ""))
+    md = ["**Hinge placement.** Every surface as a beam on its hinges under the VLM's loads; utilisation 1 = the TPU web, the glue or the hinge gap at "
+          "its limit. The search covers the whole surface: 2 hinges or more per printed part, clear of pins, joints and their sleeves, the servo bay and the servo horn's slot, no long "
+          "free ends.", "", table(["surface", "", "hinges at s (mm)", "per side", "utilisation", "remark"], rows, ["l", "l", "l", "r", "r", "l"]), ""]
+    if X.get("params"):
+        md += ["```", *[f"{k} = {v};" for k, v in X["params"].items()], "```", "", "`make optimize-structure STRUCT_ARGS=--apply` writes them (and the rods) into the design.", ""]
+    return md
+
+
+def rod_section(path):
+    """the carbon rods of the design and the recommended ones (tools/spar_opt.py)"""
+    if not os.path.exists(path):
+        return ["(carbon rods not sized: `make spars`)", ""]
+    X = json.load(open(path)); c, b, n = X["current"], X.get("best"), X.get("near")
+    v = lambda x: "–" if x is None else f"{x:.0f}"
+    row = lambda t, r: (t, f"{r['main']} to s {r['me']:.0f}", f"{r['rear']} to s {r['re']:.0f}", f"{r['mass']:.0f}", v(r["v_sym"]), v(r["v_anti"]), ", ".join(r.get("fails") or []) or "passes")
+    same = b and all(b[k] == c[k] for k in ("main", "me", "rear", "re"))
+    rows = [row("design", c)] + ([row("**recommended**", b)] if b and not same else [row("best compromise", n)] if n else [])
+    md = [f"**Carbon rods.** The lightest catalogue rods that carry the ultimate loads, fit their printed bores and keep flutter, divergence and roll reversal above "
+          f"{X['margin']:g} × V_D = {X['margin']*X['vd']:.0f} m/s (– : none in the sweep): **[spars.md](spars.md)** (`make spars`).", "",
+          table(["", "main rod", "rear rod", "rods (g)", "flutter sym (m/s)", "anti (m/s)", "checks"], rows, ["l", "l", "l", "r", "r", "r", "l"]), ""]
+    if same:
+        md += ["The design's rods are the right ones: they pass, and nothing in the catalogue is more than 5 % lighter.", ""]
+    elif not b:
+        md += ["No rods in the catalogue that fit this wing pass everything" + ("." if n else ", and none does better than the design's: fly it slower (see spars.md)."), ""]
+    if X.get("params"):
+        md += ["```", *[f"{k} = {q:g};" for k, q in X["params"].items()], "```", ""]
+    return md + ["![rod layouts: mass against flutter speed](spars.png)", ""]
+
+
 def parse_vlm(txt):
     if not txt:
         return {}
@@ -196,18 +240,18 @@ def perf_plot(p, sc, out, name):
 
 # ---------------------------------------------------------------- documents
 COUNTS = {"root sections": 2, "mid sections": 2, "flap sections": 2, "tip sections": 2, "outer sections": 2, "elevons": 2,
-          "main spar": 2, "rear spar": 2, "servo boxes": 2, "servo mounts, torque rods": 2, "TPU hinges": 8, "servos": 2,
+          "main spar": 2, "rear spar": 2, "servo boxes": 2, "servo trays": 2, "TPU hinges": 8, "servos": 2,
           "winglets": 2}
 PRINTED = {"root sections": "root_left/right", "mid sections": "mid_left/right", "flap sections": "flap_left/right",
            "tip sections": "tip_left/right", "outer sections": "outer_left/right",
            "elevons": "elevon + elevon_tip, left/right",
            "fuselage + hatches": "body_nose, body_tail, hatch_nose, hatch_tail", "joiner": "joiner left/right, joiner_base",
            "tail cone, mount, fin": "body_end, motor_mount, fin", "tail cone, fin": "body_end, fin", "ballast": "lead / steel (tail_ballast)", "servo boxes": "servo_box, servo_cover, servo_horn",
-           "servo mounts, torque rods": "servo_tray left/right (pushrod: servo_mount; + steel torque rods)",
+           "servo trays": "servo_tray left/right",
            "TPU hinges": "hinges", "winglets": "winglet_root + winglet, left/right",
            "elevons + flaperons": "elevon + elevon_tip, flaperon + flaperon2 ..., left/right",
-           "servo mounts, torque rods, servo boxes": "servo_tray (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right"}
-COUNTS |= {"elevons + flaperons": 2, "servo mounts, torque rods, servo boxes": 2}
+           "servo trays, servo boxes": "servo_tray (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right"}
+COUNTS |= {"elevons + flaperons": 2, "servo trays, servo boxes": 2}
 PRINTED |= {"drop door": "drop_door", "camera + mount": "cam_mount"}
 for _k in range(1, 9):                 # mid_count > 1: one item per mid section
     COUNTS[f"mid sections {_k}"] = 2; PRINTED[f"mid sections {_k}"] = f"{'mid' if _k == 1 else f'mid{_k}'}_left/right"
@@ -216,6 +260,8 @@ for _k in range(1, 9):                 # mid_count > 1: one item per mid section
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("design"); ap.add_argument("--out", required=True); ap.add_argument("--stl", default="output/wing1860_fin_motor/stl")
+    ap.add_argument("--before", default=None, help="analysis folder of the design before the optimisation: a section compares the two (tools/pipeline.py)")
+    ap.add_argument("--before-design", default=None, help="its design file")
     a = ap.parse_args()
     out = a.out
     D = json.load(open(os.path.join(out, "data.json")))
@@ -227,7 +273,7 @@ def main():
     vlm = parse_vlm(read(os.path.join(out, "vlm.txt")))
     p = performance(D)
     perf_plot(p, sc, out, name)
-    stamp = f"Generated {datetime.date.today():%Y-%m-%d} from `{a.design}` (git {git_rev()}) by `make report`."
+    stamp = f"Generated {datetime.date.today():%Y-%m-%d} from `{a.design}` (git {git_rev()})."
     WL = sc["AUW"]/(sc["AREA"]/1e4)
     envb = vlm.get("env", {}).get("built")
 
@@ -323,6 +369,12 @@ def main():
             sv.append(f"a hard hand launch ({X['launch']['need']:g} g) overloads the wing")
         if sv:
             warn.append(f"service loads: {'; '.join(sv)}: see [13 Service loads](#13-service-loads)")
+    if os.path.exists(aj):
+        for k, h in json.load(open(aj))["hinges"].items():
+            if h.get("new"):
+                bad = h["u_cur"] > 1 or h.get("uneven", 0) > 0.05 or not h.get("allowed", True)
+                warn.append(f"{'elevon' if k == 'el' else 'flaperon'} hinges {'badly placed' if bad else 'could be placed better'} ({hinge_faults(h)}): recommended stations in "
+                            "[10 Aeroelastics and hinges](#10-aeroelastics-and-hinges)")
     oj = os.path.join(out, "spars.json")
     if os.path.exists(oj):
         X = json.load(open(oj))
@@ -331,18 +383,22 @@ def main():
             cur = X.get("current") or {}
             if (b["main"], round(b["me"]), b["rear"], round(b["re"])) != (cur.get("main"), round(cur.get("me") or 0), cur.get("rear"), round(cur.get("re") or 0)):
                 warn.append(f"spar sizing for flutter recommends main {b['main']} to s {b['me']:.0f}, rear {b['rear']} to s {b['re']:.0f}: "
-                            "see [spars.md](spars.md)")
+                            "see [10 Aeroelastics and hinges](#10-aeroelastics-and-hinges)")
     if p["motor"]:
         warn.append("top speed and climb rate use **assumed** motor data (`motor_kv`, `prop_pitch`, `battery_cells`, "
                     "`static_thrust`): set them in the design file")
 
     md = [f"# {name}: design report", "", stamp, ""]
-    md += ["**Contents:** [1 Overview](#1-overview) · [2 Configuration](#2-configuration) · "
+    md += ["**Contents:** " + ("[Before and after](#before-and-after) · " if a.before and a.before_design else "") + "[1 Overview](#1-overview) · [2 Configuration](#2-configuration) · "
            "[3 Weights and balance](#3-weights-and-balance) · [4 Performance](#4-performance) · "
            "[5 Spanwise loading](#5-spanwise-loading) · [6 Stability](#6-stability) · [7 Dynamic modes](#7-dynamic-modes) · "
            "[8 Parts and checks](#8-parts-and-checks) · [9 Structure](#9-structure) · [10 Aeroelastics and hinges](#10-aeroelastics-and-hinges) · [11 Propulsion](#11-propulsion) · [12 Flight checks](#12-flight-checks) · [13 Service loads](#13-service-loads) · [14 Flight controller](#14-flight-controller) · [Appendix: all parameters](#appendix-all-parameters)", ""]
     if warn:
         md += ["> **Notes**", ">"] + [f"> * {w}" for w in warn] + [""]
+
+    if a.before and a.before_design:
+        import compare
+        md += compare.section(a.before, out, a.before_design, a.design, read(os.path.join(a.stl, "report.txt")) or "")
 
     # ================================================================ 1 overview
     key = [
@@ -636,16 +692,14 @@ def main():
                 ("elevon roll effectiveness at V_D", f"{X['roll_eff_vd']:.2f}" + (f" (reversal at {X['v_rev']:.0f} m/s)" if X.get("v_rev") else ""))]
         for t, f in (X.get("sensitivity") or {}).items():
             rows.append((f"flutter with {t}", " / ".join(fv(x) for x in f)))
-        for k, h in X["hinges"].items():
-            nm = "elevon" if k == "el" else "flaperon"
-            rows.append((f"{nm} hinges (utilisation)", f"{', '.join(f'{x:.0f}' for x in h['cur'])} ({h['u_cur']:.2f})"
-                         + (f"; recommended {', '.join(f'{x:.0f}' for x in h['best'])} ({h['u_best']:.2f})" if h.get("best") and h['u_best'] < h['u_cur'] - 0.02 else "")))
         md += [f"Flutter (p-k: the FEM wing reduced to its stiffness, elevons on their hinges and drive, rigid-body pitch / plunge / roll, "
                f"Theodorsen strips on the VLM lift slopes), divergence, elevon effectiveness and the hinge stations from the FEM beam on the "
                f"VLM elevon loads: **[aeroelastic.md](aeroelastic.md)** (`make aeroelastic`).", "",
                table(["", "value"], rows), ""]
+        md += hinge_section(X)
     else:
         md += ["(not analysed: `make aeroelastic`)", ""]
+    md += rod_section(os.path.join(out, "spars.json"))
 
     # ================================================================ 11 propulsion (tools/propulsion.py)
     pj = os.path.join(out, "propulsion.json")
@@ -724,13 +778,6 @@ def main():
                + (f"; the lightest with margin: hole_len {r['hl']}, hole_height {r['hh']}, hole_shrink {r['shr']} ({r['mass']:.1f} g)"
                   if r and (r['hl'], r['hh'], r['shr']) != (c['hl'], c['hh'], c['shr']) else " (the lightest with margin)" if r else "")
                + ".", ""]
-    oj = os.path.join(out, "spars.json")
-    if os.path.exists(oj):
-        X = json.load(open(oj)); b = X.get("best") or X.get("near")
-        if b:
-            md += [f"Spar sizing for flutter (**[spars.md](spars.md)**, `make spars`): {'recommended' if X.get('best') else 'best compromise'} main "
-                   f"{b['main']} to s {b['me']:.0f}, rear {b['rear']} to s {b['re']:.0f} ({b['mass']:.0f} g of rods)"
-                   + (" — applied" if X.get("applied") else "") + ".", ""]
 
     # ================================================================ 14 flight controller (tools/fc_params.py)
     cj = os.path.join(out, "fc.json")

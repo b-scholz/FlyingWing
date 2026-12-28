@@ -54,8 +54,8 @@ function itemNames(n, sc) {
     : ["root sections", ...(ns === 4 ? ["mid sections"] : Array.from({ length: ns - 3 }, (_, k) => `mid sections ${k + 1}`)), "flap sections", "tip sections"]), ...ITEM_REST,
   ...(sc.drop_bay ? ["drop door", "payload"] : []), ...(sc.cam_mount ? ["camera + mount"] : [])];
   for (let k = 1; names.length < n; k++) names.push(`further equipment ${k}`);
-  const ren = flaperon ? { "servo boxes": "servo mounts, torque rods, servo boxes", elevons: "elevons + flaperons" }
-    : fs ? { "servo boxes": "servo mounts, torque rods" } : {};
+  const ren = flaperon ? { "servo boxes": "servo trays, servo boxes", elevons: "elevons + flaperons" }
+    : fs ? { "servo boxes": "servo trays" } : {};
   if (!motor) Object.assign(ren, { "tail cone, mount, fin": "tail cone, fin", ESC: "BEC" });
   return names.map((m) => ren[m] ?? m);
 }
@@ -89,13 +89,13 @@ export function performance(D) {
 
 // ---------------------------------------------------------------- parts
 const COUNTS = { "root sections": 2, "mid sections": 2, "flap sections": 2, "tip sections": 2, "outer sections": 2, elevons: 2, "main spar": 2, "rear spar": 2,
-  "servo boxes": 2, "servo mounts, torque rods": 2, "TPU hinges": 8, servos: 2, winglets: 2, "elevons + flaperons": 2, "servo mounts, torque rods, servo boxes": 2 };
+  "servo boxes": 2, "servo trays": 2, "TPU hinges": 8, servos: 2, winglets: 2, "elevons + flaperons": 2, "servo trays, servo boxes": 2 };
 const PRINTED = { "root sections": "root_left/right", "mid sections": "mid_left/right", "flap sections": "flap_left/right", "tip sections": "tip_left/right",
   "outer sections": "outer_left/right", elevons: "elevon + elevon_tip, left/right", "fuselage + hatches": "body_nose, body_tail, hatch_nose, hatch_tail",
   joiner: "joiner left/right, joiner_base", "tail cone, mount, fin": "body_end, motor_mount, fin", "tail cone, fin": "body_end, fin", ballast: "lead / steel (tail_ballast)",
-  "servo boxes": "servo_box, servo_cover, servo_horn", "servo mounts, torque rods": "servo_tray left/right (pushrod: servo_mount; + steel torque rods)",
+  "servo boxes": "servo_box, servo_cover, servo_horn", "servo trays": "servo_tray left/right",
   "TPU hinges": "hinges", winglets: "winglet_root + winglet, left/right", "elevons + flaperons": "elevon + elevon_tip, flaperon + flaperon2 ..., left/right",
-  "servo mounts, torque rods, servo boxes": "servo_tray (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right" };
+  "servo trays, servo boxes": "servo_tray (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right" };
 Object.assign(PRINTED, { "drop door": "drop_door", "camera + mount": "cam_mount" });
 for (let k = 1; k < 9; k++) { COUNTS[`mid sections ${k}`] = 2; PRINTED[`mid sections ${k}`] = `${k === 1 ? "mid" : `mid${k}`}_left/right`; }
 
@@ -283,7 +283,7 @@ export function reportMarkdown(D, info) {
 
   // ================================================================ 7 modes
   md.push("## 7 Dynamic modes", "",
-    "(needs the vortex-lattice analysis, which does not run in the browser: `make vlm`, or the full report from the **Local server** tab)", "");
+    "(needs the vortex-lattice analysis, which does not run in the browser: `make vlm`, or the full report from the **Full run** tab)", "");
 
   // ================================================================ 8 parts and checks
   md.push("## 8 Parts and checks", "",
@@ -310,8 +310,8 @@ export function reportMarkdown(D, info) {
 
   // ================================================================ 9-14
   md.push("## 9–14 Structure to flight controller", "",
-    "These sections need the vortex-lattice and finite-element analyses of the desktop tools. `make report` with the downloaded design (or the **Local server** tab) writes the full report with them:", "",
-    table(["section", "analysis", "command"], [["9 Structure", "FEM of the wing: load limits, impacts, joints", "`make fem`"], ["10 Aeroelastics and hinges", "flutter, divergence, elevon effectiveness, hinge stations", "`make aeroelastic`"],
+    "These sections need the vortex-lattice and finite-element analyses of the desktop tools. `make report` with the downloaded design (or the **Full run** tab) writes the full report with them:", "",
+    table(["section", "analysis", "command"], [["9 Structure", "FEM of the wing: load limits, impacts, joints", "`make fem`"], ["10 Aeroelastics and hinges", "flutter, divergence, elevon effectiveness, hinge stations, carbon rods", "`make aeroelastic`, `make spars`"],
       ["11 Propulsion", p.motor ? "motor, propeller and battery combinations" : "(glider: no motor)", "`make propulsion`"], ["12 Flight checks", "flexible trim, servo torque, CG envelope, stall, gusts, tumbling", "`make flight`"],
       ["13 Service loads", "vibration, landing, hand launch, heat", "`make service`"], ["14 Flight controller", "parameters for INAV, ArduPilot and PX4", "`make fc`"]], ["l", "l", "l"]), "");
 

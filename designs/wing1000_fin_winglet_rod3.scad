@@ -11,7 +11,6 @@ include <wing1000_fin_winglet.scad>
 wing_sections = 2;      // (repeated: the Makefile reads these from the design file)
 elevon_root   = true;
 servo_place   = "fuselage";
-fservo_drive  = "horn";      // (repeated for the Makefile: servo_tray, no coupler)
 motor         = false;
 fin           = true;   // small centre fin: Dutch roll zeta 0.065 -> 0.085 (tools/vlm_lat.py) for ~1 % L/D
 fin_chord     = [74, 35];

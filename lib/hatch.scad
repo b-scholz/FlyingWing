@@ -140,13 +140,15 @@ HSC_BOSS = [for (m = HT_SCR) max(0, HSC_D + 0.3 + 2*body_lw + 0.3 - hsc_wall(m))
 // whole depth from the ceiling (a long unsupported double line). A thin ramp (HSC_RW wide, 2 lines) aft of the footprint
 // grows from the ceiling at 45 deg to the boss's depth at its aft point, so every layer of the boss stands on the one below.
 HSC_RW = 2*body_lw + 0.2;
+// (HSC_UP: up into the wall past the joiner's locating groove, which else parts a boss it runs through from the ceiling)
+HSC_UP = max(0, joiner_groove_h) + 0.5;
 module hatch_socket_bosses() for (k = [0:len(HT_SCR) - 1]) if (HSC_BOSS[k] > 0) let(m = HT_SCR[k]) {
-  hsc_cut(m, HSC_RB, function(X, y) ht_ceil(X, y) - HSC_BOSS[k], function(X, y) ht_ceil(X, y) + 0.5);
+  hsc_cut(m, HSC_RB, function(X, y) ht_ceil(X, y) - HSC_BOSS[k], function(X, y) ht_ceil(X, y) + HSC_UP);
   hsc_ramp(m, HSC_BOSS[k]);
 }
 module hsc_ramp(m, d) let(xt = m + HSC_RB*sqrt(2), x0 = xt - 1, x1 = xt + d) for (sg = [-1, 1])
   ring_loft(x_seq(x0, x1, 0, [xt]), function(X) let(dp = max(0.02, min(d, x1 - X)), ys = [sg*HM_Y - HSC_RW/2, sg*HM_Y + HSC_RW/2])
-    [[ys[0], ht_ceil(X, ys[0]) - dp], [ys[1], ht_ceil(X, ys[1]) - dp], [ys[1], ht_ceil(X, ys[1]) + 0.5], [ys[0], ht_ceil(X, ys[0]) + 0.5]]);
+    [[ys[0], ht_ceil(X, ys[0]) - dp], [ys[1], ht_ceil(X, ys[1]) - dp], [ys[1], ht_ceil(X, ys[1]) + HSC_UP], [ys[0], ht_ceil(X, ys[0]) + HSC_UP]]);
 // hole markers in hatch_tail's flange: countersink from the skin + blind clearance hole along the skin normal at the
 // ear (the flange slopes where the fuselage curves), a floor of a line + 0.3 left over the underside (thinner, the ear
 // would part from the hatch in those layers): drilled through at assembly

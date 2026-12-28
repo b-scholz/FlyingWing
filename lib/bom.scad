@@ -11,22 +11,12 @@ module bom(item, qty, spec, use) echo(str("BOM|", item, "|", qty, "|", spec, "|"
 module report_bom() {
   bom("carbon main spar", 2, str(main_spar_d, " mm (", main_spar_gpm, " g/m), ", bom_mm(bom_spar_len(0)), " mm each"), str("centre line to s = ", main_spar_end));
   bom("carbon rear spar", 2, str(rear_spar_d, " mm (", rear_spar_gpm, " g/m), ", bom_mm(bom_spar_len(1)), " mm each"), str("centre line to s = ", rear_spar_end));
-  if (FS_HO) {
-    bom("fuselage servo", 2, str(servo_size[0], " x ", servo_size[1], " x ", servo_size[2], " mm (SG90 class), ", servo_mass, " g, mounting tabs cut off"),
+  if (FS) {
+    bom("fuselage servo", 2, str(FSV_SIZE[0], " x ", FSV_SIZE[1], " x ", FSV_SIZE[2], " mm (SG90 class), ", FSV_MASS, " g, mounting tabs cut off"),
         str("in the servo bay of body_tail's pod, shaft on the hinge axis, case top against the end wall behind the root face"));
-    bom("servo horn", 2, str("the servo's stock horn, cut to the elevon root: ", HS_H, " mm high at the hub, ", servo_arm[0], " mm arm, ", servo_arm[1], " mm thick"),
+    bom("servo horn", 2, str("the servo's stock horn, cut to the ", DR_NAME, "'s root: ", HS_H, " mm high at the hub, ", FSV_ARM[0], " mm arm, ", FSV_ARM[1], " mm thick"),
         str("on the spline (screw), glued into the slot in the ", DR_NAME, "'s inboard end"));
-  }
-  if (FS_RD) {
-    bom("torque rod", 2, str(torque_rod_d, " mm spring steel wire, ", bom_mm(FS_ROD_L + 10), FS_CO ? " mm (straight)" : " mm (bent as in the drive view)"),
-        str("fuselage servo -> ", DR_NAME, " (on the hinge axis, glued ", torque_len, " mm into its tube)"));
-    if (TB_ON) bom("torque rod bushing", 2, str("brass tube ", torque_bush[0], " x ", torque_bush[1], " mm (inner), ", TB_L, " mm long"),
-        TB_Y1 < bw - 0.01 ? str("glued into its seat in body_tail's side wall from the cavity side (drill the seat's ", TB_SKIN, " mm skin open with a ", torque_bush[0], " mm drill; before the tail cone goes on)")
-                                     : "glued into the bearing bore of body_tail's side wall, flush with the root face");
-    bom("fuselage servo", 2, str(servo_size[0], " x ", servo_size[1], " x ", servo_size[2], " mm, ", servo_mass, " g"), str("drives the ", DR_NAME, "s"));
-    if (FS_PR) bom("pushrod", 2, str(pushrod_d, " mm steel wire, ", bom_mm(FP_RL + 12), " mm (", FP_RL, " mm eye to eye, Z-bends)"), "servo arm -> torque rod crank");
-    if (ST_SCR) bom("servo tray screw", FS_HO ? 1 : 4, str("M2 x ", FS_HO ? 8 : 6, " self-tapping"), FS_HO ? "both servo_trays' stacked ears -> socket in body_tail's floor" : "servo_tray ears -> sockets in body_tail's floor");
-    if (FS_TAB) bom("servo tab screw", 4, str("M", servo_tabs[3] + 0.4, " self-tapping (the servo's)"), "servo tabs -> servo_mount rails");
+    if (ST_SCR) bom("servo tray screw", 1, "M2 x 8 self-tapping", "both servo_trays' stacked ears -> socket in body_tail's floor");
   }
   if (WS) {
     bom("wing servo", 2, str(servo_size[0], " x ", servo_size[1], " x ", servo_size[2], " mm, ", servo_mass, " g"), "in the flap section's bay, drives the elevon");
@@ -64,5 +54,5 @@ module report_bom() {
   bom("receiver", 1, str(rx_mass, " g"), "aft compartment");
   if (fc_mass > 0) bom("flight controller", 1, str(fc_mass, " g"), "on the joiner plate");
   if (tail_ballast[0] > 0) bom("ballast", 1, str(tail_ballast[0], " g lead"), str(tail_ballast[1] < 0 ? "nose, X " : "tail cone, X ", tail_ballast[1]));
-  bom("epoxy", 1, "30 min", "section joints, joiner, bushings, root faces");
+  bom("epoxy", 1, "30 min", "section joints, joiner, servo horns, fin, root faces");
 }

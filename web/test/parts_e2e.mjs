@@ -21,6 +21,7 @@ if (!CHROME) { console.log("skipped: no Chrome (CHROME=/path/to/chrome)"); proce
 if (!fs.existsSync(DIST)) fail("no dist/flyingwing.html (node build.mjs)");
 
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), "fw-parts-"));
+if (await fetch("http://127.0.0.1:9338/json").then(() => true, () => false)) fail("port 9338 is taken: a Chrome of an earlier test still runs");
 chrome = spawn(CHROME, ["--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-first-run",
   "--remote-debugging-port=9338", `--user-data-dir=${prof}`, "--allow-file-access-from-files", "about:blank"], { stdio: "ignore" });
 let tabs;

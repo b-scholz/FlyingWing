@@ -80,9 +80,9 @@ function b_c(y)   = b_xte(y) - b_xle(y);                   // effective chord (c
 function b_c4(y)  = b_xle(y) + 0.25*b_c(y);
 function b_sz(X, j, up) = let(e = BT[j], c = e[2] - e[1], f = 100*clamp01((X - e[1])/c)) wing_z + c*lookup(f, up ? e[3] : e[4])/100;
 function b_srf(X, y, up) = let(q = bt_q(y)) lerp(b_sz(X, q[0], up), b_sz(X, q[0] + 1, up), q[1]);
-// (fservo_drive = "horn": raised round the servo bays, lib/fservo.scad: fs_pod_*)
-function b_up(X, y)  = FS_HO ? max(b_srf(X, y, true), fs_pod_up(X, abs(y))) : b_srf(X, y, true);
-function b_lo(X, y)  = FS_HO ? min(b_srf(X, y, false), fs_pod_lo(X, abs(y))) : b_srf(X, y, false);
+// (fuselage servos: raised round the servo bays, lib/fservo.scad: fs_pod_*)
+function b_up(X, y)  = FS ? max(b_srf(X, y, true), fs_pod_up(X, abs(y))) : b_srf(X, y, true);
+function b_lo(X, y)  = FS ? min(b_srf(X, y, false), fs_pod_lo(X, abs(y))) : b_srf(X, y, false);
 function b_mid(X, y) = (b_up(X, y) + b_lo(X, y))/2;
 // section camber (% of the virtual chord) at x % and its slope, thickness ratio, at Y
 function b_fc(y, x) = let(q = bt_q(y), f = function(j) (lookup(x, BT[j][3]) + lookup(x, BT[j][4]))/2) lerp(f(q[0]), f(q[0] + 1), q[1]);
@@ -129,7 +129,7 @@ module ring_loft(xs, R) loft([for (X = xs) [for (p = R(X)) [X, p[0], p[1]]]]);
 //  the rib webs (rib grid below) and a single cavity line, the webs fused to it across
 //  a bridge. A keel cut on the centre line from the top into the cavity keeps every
 //  layer one vase loop.
-//  Hatch: a stepped slot through the top wall from the battery bay to just ahead of the fin,
+//  Hatch: a stepped slot through the top wall from the battery bay to just ahead of the fin's groove,
 //  hatch_w wide (narrowed to the cavity at its front), closed by two flush hatches (below).
 //  Joint: body_tail carries a ledge (2 lines, ledge_len) that continues its cavity wall
 //  above its joint face into body_nose's cavity with ledge_clear all round; under the
@@ -147,12 +147,11 @@ function sec_lo_in(X, y, e, ye) = max([for (q = E_A) let(yt = y - e*q[0]) if (ab
 function sec_a_in(X, e) = let(ye = b_ye(X), th = function(y) sec_up_in(X, y, e, ye) - sec_lo_in(X, y, e, ye) - 0.05, am = ye - e)
   am <= 0.05 || th(0) <= 0 ? 0.05 : th(am) > 0 ? am : bisect(th, 0, am, false, 16);
 // cavity section at X grown by d (inset i: joint): the fuselage section eroded by body_wall - d + i
-// (coaxial fuselage servos: the half width capped by cav_cap, lib/fservo.scad)
-function cav_ring(X, d = 0, i = 0) = let(e = body_wall - d + i, ye = b_ye(X), a = min(sec_a_in(X, e), cav_cap(X) + d - i), M = 36,
+function cav_ring(X, d = 0, i = 0) = let(e = body_wall - d + i, ye = b_ye(X), a = sec_a_in(X, e), M = 36,
     ys = [for (j = [0:M]) a*cos(180*j/M)],
     t = [for (y = ys) sec_up_in(X, y, e, ye)], b = [for (y = ys) sec_lo_in(X, y, e, ye)])
   concat([for (j = [0:M]) [ys[j], max(t[j], (t[j] + b[j])/2 + 0.02)]], [for (j = [M:-1:0]) [ys[j], min(b[j], (t[j] + b[j])/2 - 0.02)]]);
-function cav_a(X) = min(sec_a_in(X, body_wall), cav_cap(X));  // cavity half width
+function cav_a(X) = sec_a_in(X, body_wall);  // cavity half width
 // cavity floor and ceiling at aircraft (X, y) (the right half, y >= 0)
 function cav_floor(X, y) = sec_lo_in(X, y, body_wall, b_ye(X));
 function cav_ceil(X, y)  = sec_up_in(X, y, body_wall, b_ye(X));
@@ -176,7 +175,7 @@ function cav_mid(X) = let(Xc = min(max(X, CAV_X0), tail_x)) b_mid(Xc, 0);
 // sits at Y = +keel_stagger on even layers and -keel_stagger on odd ones (util.scad: stair_rings), so a layer's butt joint
 // lies on the solid top wall of the layers above and below it (brickwork) instead of one seam stacked through every layer.
 // None over the fin's root slot (fin_slot: the tab, glued in, bridges it; a slit beside it would leave slivers of its wall).
-function keel_a(X) = fin && X > FIN_XLE - 3 && X < FIN_XTE + 3 ? 0 : keel_stagger;
+function keel_a(X) = fin && X > FIN_XF - 3 && X < FIN_XTE + 3 ? 0 : keel_stagger;
 function keel_ring(X, y) = [[y + slit_w/2, cav_mid(X)], [y + slit_w/2, 200], [y - slit_w/2, 200], [y - slit_w/2, cav_mid(X)]];
 module keel(xa, xb, bed = undef) let(cs = x_seq(xa, xb))
   if (keel_stagger <= 0 || is_undef(bed)) ring_loft(cs, function(X) keel_ring(X, 0));

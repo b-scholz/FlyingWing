@@ -7,10 +7,11 @@
 //  engine workers. The STL export evaluates each part to CSG in the engine and renders it with
 //  OpenSCAD compiled to WebAssembly (Manifold) in a pool of STL workers.
 // =====================================================================
-import { ENGINE_SRC, STL_SRC, FILES, BUILD_INFO } from "virtual:bundle";
+import { ENGINE_SRC, STL_SRC, FILES, BUILD_INFO, SETUP } from "virtual:bundle";
 import { Viewer, PartPreview, partSize, snapshot } from "./viewer.js";
 import { Pool } from "./pool.js";
 import { designParams, designChain, airfoilCatalog, parseAirfoils, airfoilsExpr, generateDesign, importDesign, currentNames } from "./model.js";
+import { optimizeStructure } from "./structure.js";
 import { DEFAULTS as OPT_DEFAULTS, snippet, interpret, feasible, optimize, stateOverrides, startState } from "./optimizer.js";
 import { zip } from "./zip.js";
 import REPORT_SCAD from "../../tools/report_data.scad";
@@ -23,6 +24,7 @@ import { tiles, handling, balanceFig, marginFig, speedFig, polarFig, glideFig, s
 import { CHECK_GROUPS, cleanLines, isFail, isWarn, parseChecks, printFit } from "./checks.js";
 import { BALANCE_VALUES, controlPartners, openWizard } from "./wizard.js";
 import { initServer } from "./server.js";
+import { initPanes } from "./panes.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
@@ -508,6 +510,7 @@ function renderOpt() {
   bind("#optRounds", "rounds", (v) => Math.max(1, parseInt(v, 10) || 1));
   bind("#optTwist", "twist", (v) => v, (v) => v || "load");
   $("#optShape").checked = o.useShapes !== false;
+  for (const [id, key] of [["#optRods", "rods"], ["#optHinges", "hinges"]]) { $(id).checked = o[key] !== false; $(id).onchange = (e) => { o[key] = e.target.checked; persist(); }; }
   $("#optNose").checked = o.autoNose;
   $("#optNose").onchange = (e) => { o.autoNose = e.target.checked; persist(); };
   bind("#optLimits", "limits", (v) => v);
@@ -542,7 +545,12 @@ function parseCands(txt) {
   return txt.split(/[\s,]+/).filter(Boolean).map(Number).filter((x) => isFinite(x));
 }
 function optLog(s) { const pre = $("#optLog"); pre.textContent += s + "\n"; pre.scrollTop = pre.scrollHeight; }
-async function startOpt() {
+// the last step: carbon rods and hinge stations of the design with the overrides ov
+const optStructure = (ov, o, ctl) => optimizeStructure({ ov, want: { rods: o.rods !== false, hinges: o.hinges !== false }, log: optLog, stopped: () => ctl.stop, designOf: designText, batch: optPool.n,
+  evalText: (text, name = "STR_TXT") => optPool.run({ type: "opt", path: WORK_PATH, text, snippet: "", values: [name] }).then((r) => r.values[name]),
+  numbers: (v) => optPool.run({ type: "opt", path: WORK_PATH, text: designText(v), snippet: `${REPORT_SCAD}\nRD_TXT = str(RD);`, values: ["RD_TXT"] }).then((r) => reportData(r.values.RD_TXT, state.name)),
+  failures: (v) => optPool.run({ type: "eval", path: WORK_PATH, text: designText(v), part: "none", mode: "report" }).then((r) => cleanLines(r.echo).filter(isFail)) });
+async function startOpt(structOnly = false) {
   if (optRun) return;
   const o = { ...state.opt };
   const num = (n) => parseFloat(state.overrides[n] ?? state.params.find((p) => p.name === n)?.expr);
@@ -554,13 +562,14 @@ async function startOpt() {
   const nw = o.workers || Math.max(1, CORES - 1);
   if (!optPool || optPool.n !== nw) { optPool?.terminate(); optPool = new Pool(ENGINE_SRC, nw, initFiles); }
   $("#optLog").textContent = "";
-  optLog(`optimiser: ${nw} workers, objective trimmed L/D (lifting line, lib/estimate.scad); bay "${o.bay}", yaw >= ${o.yawMin}, hinge >= ${o.hingeMin} mm`);
+  if (structOnly) optLog("carbon rods and hinge stations of the design as it is");
+  else optLog(`optimiser: ${nw} workers, objective trimmed L/D (lifting line, lib/estimate.scad); bay "${o.bay}", yaw >= ${o.yawMin}, hinge >= ${o.hingeMin} mm`);
   const snip = snippet(o);
   let n = 0;
   const t0 = performance.now();
   const ctl = { stop: false };
   optRun = ctl;
-  $("#optRun").disabled = true; $("#optStop").disabled = false; $("#optApply").disabled = true;
+  $("#optRun").disabled = $("#optStruct").disabled = true; $("#optStop").disabled = false; $("#optApply").disabled = true;
   const evalState = async (s) => {
     const text = designText(stateOverrides(s));
     const r = await optPool.run({ type: "opt", path: WORK_PATH, text, snippet: snip, values: ["__opt"] });
@@ -569,8 +578,19 @@ async function startOpt() {
     return r.values.__opt;
   };
   try {
+    if (structOnly) {
+      $("#optMove").textContent = "carbon rods and hinges";
+      const struct = await optStructure({}, { rods: o.rods, hinges: o.hinges }, ctl), any = Object.keys(struct.ov).length > 0;
+      state.optBest = { struct }; $("#optApply").disabled = !any;
+      optLog(any ? 'done: "Apply" writes them into the design' : "done: nothing to change");
+      return;
+    }
     const res = await optimize({ start, cand, o, evalState, log: optLog, stopped: () => ctl.stop,
       progress: (p) => { $("#optMove").textContent = `round ${p.round}: ${p.move} (${p.n} candidates)`; } });
+    if (res.res.s > 0 && !ctl.stop && (o.rods !== false || o.hinges !== false)) {
+      $("#optMove").textContent = "carbon rods and hinges";
+      res.struct = await optStructure(shapeOverrides(res), o, ctl).catch((e) => { optLog(`carbon rods and hinges: not done (${e.message})`); return null; });
+    }
     state.optBest = res;
     $("#optApply").disabled = !(res.res.s > 0);
     optLog(res.res.s > 0 ? `done: L/D ${res.res.r.ld.toFixed(2)} - "Apply" writes the result into the design` : `done: no feasible design found - the closest one still misses: ${res.res.why}`);
@@ -578,17 +598,22 @@ async function startOpt() {
     optLog("error: " + e.message);
   } finally {
     optRun = null;
-    $("#optRun").disabled = false; $("#optStop").disabled = true; $("#optMove").textContent = "";
+    $("#optRun").disabled = $("#optStruct").disabled = false; $("#optStop").disabled = true; $("#optMove").textContent = "";
   }
 }
-function applyOpt() {
-  const b = state.optBest;
-  if (!b) return;
+// the parameters of the search's result
+function shapeOverrides(b) {
   const ov = stateOverrides(b.best);
   if (state.opt.fixDihedral === null || state.opt.fixDihedral === undefined) ov.dihedral = String(+b.res.r.dihedral.toFixed(1));
   // the balance the result assumes: its static margin is the target, the battery sits there
   ov.target_sm = String(+b.res.r.sm.toFixed(1));
   if (state.opt.bay === "design") ov.battery_pos = '"target"';
+  return ov;
+}
+function applyOpt() {
+  const b = state.optBest;
+  if (!b) return;
+  const ov = { ...(b.best ? shapeOverrides(b) : {}), ...b.struct?.ov };
   for (const [k, v] of Object.entries(ov)) {
     const p = state.params.find((q) => q.name === k);
     if (p && p.expr.trim() === v.trim()) delete state.overrides[k]; else state.overrides[k] = v;
@@ -603,7 +628,7 @@ function partJobs() {
   for (const [p, sided] of state.parts) for (const side of sided ? ["left", "right"] : [null]) jobs.push({ part: p, side, name: side ? `${p}_${side}` : p });
   return jobs;
 }
-const PART_GROUPS = [["Wing", /^(root|mid\d*|outer|flap|tip|winglet)/], ["Control surfaces and servos", /^(elevon|flaperon|servo|hinge|horn|torque)/], ["Fuselage, hatches and joiner", /./]];
+const PART_GROUPS = [["Wing", /^(root|mid\d*|outer|flap|tip|winglet)/], ["Control surfaces and servos", /^(elevon|flaperon|servo|hinge|horn)/], ["Fuselage, hatches and joiner", /./]];
 const kb = (n) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : (n / 1e3).toFixed(0) + " kB");
 // what the parts depend on: the design without its name and title, and the library files
 let filesRev = 0;
@@ -773,6 +798,7 @@ function showTab(name) {
   if (name === "export") showExport();
 }
 function init() {
+  initPanes(document.querySelector("main"));
   $("#buildInfo").textContent = BUILD_INFO;
   // the wizard checks each configuration: the design report in the optimiser's worker pool, no geometry
   const wizardEval = async (base, overrides, front = false) => {
@@ -784,6 +810,7 @@ function init() {
     return { values: r.values, fails: cleanLines(r.echo.filter(isFail)) };
   };
   $("#wizardBtn").onclick = () => openWizard({ files: FILES, designs, el, evaluate: wizardEval, current: { name: state.name, span: parseFloat(state.overrides.span ?? state.params.find((p) => p.name === "span")?.expr) },
+    onClose: () => { if (!optRun) optPool?.cancel(); },        // (its remaining checks: the optimiser would wait behind them)
     onCreate: (r) => {
       if (Object.keys(state.overrides).length && !confirm("Start the new design? The values you changed in the current design are discarded (download its .scad first to keep it).")) return;
       state.base = r.base; state.overrides = r.overrides; state.name = r.name; state.title = r.title; state.blocks = "";
@@ -829,7 +856,8 @@ function init() {
   $("#dlReport").onclick = () => downloadReport("txt");
   $("#dlReportHtml").onclick = () => downloadReport("html");
   $("#dlReportPdf").onclick = () => downloadReport("pdf");
-  $("#optRun").onclick = startOpt;
+  $("#optRun").onclick = () => startOpt();
+  $("#optStruct").onclick = () => startOpt(true);
   $("#optStop").onclick = () => { if (optRun) optRun.stop = true; };
   $("#optApply").onclick = applyOpt;
   $("#expRun").onclick = exportStl;
@@ -843,7 +871,7 @@ function init() {
   loadBase();
   renderParams();
   renderOpt();
-  server = initServer({ $, el, state, designText, replaceFiles, openDesign });
+  server = initServer({ $, el, state, designText, replaceFiles, openDesign, download, setup: SETUP, showTab });
   showTab("summary");
   scheduleEval(0);
   if (!saved) $("#wizardBtn").click();     // first visit: the wizard

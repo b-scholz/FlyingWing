@@ -33,7 +33,7 @@ module ribbed(rf, s0, s1_, channels = [], origin = [0, 0], cell = undef,
       for (H = hl) hole_shape(H);
       if (pad) horn_pad_zone();             // no rib slits where the horn pad is printed solid
       if (!is_undef(slots)) hinge_slot_zones(slots);   // ... nor around the hinge slots
-      if (hzone) horn_slot(2*line_width + 0.3);   // ... nor around the horn slot (fservo_drive = "horn")
+      if (hzone) horn_slot(2*line_width + 0.3);   // ... nor around the horn slot (fuselage servos)
     }
     if (pad) horn_pad_slits(sa = neck ? s0 + SL_H + 1 : -1e9, sb = sleeve ? s1_ : 1e9);   // within the part: not in its sleeve / neck
     if (!is_undef(slots)) hinge_slot_cuts(slots);

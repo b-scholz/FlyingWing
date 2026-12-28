@@ -15,5 +15,5 @@ module dashed(p0, p1, d = 0.6, dash = 3, gap = 2.5) {
   L = norm(p1 - p0); n = floor(L/(dash + gap)); u = (p1 - p0)/L;
   for (i = [0:n]) let(a = i*(dash + gap), b = min(L, a + dash)) if (b > a) cyl_between(p0 + a*u, p0 + b*u, d, $fn = 8);
 }
-// a bent wire (pushrod, torque rod, servo lead) through the points pts, diameter d
+// a bent wire (pushrod, servo lead) through the points pts, diameter d
 module wire(pts, d) for (i = [0:len(pts) - 2]) hull() for (p = [pts[i], pts[i + 1]]) translate(p) sphere(d = d, $fn = 10);

@@ -6,7 +6,7 @@
     start_server.bat | start_server.command | start_server.sh      (or: python tools/start.py)
 
 First run: creates the virtual environment .venv, installs the packages of requirements.lock and the tools of this
-repository into it, and builds the designer page (Node.js; without it the page of the matching release is downloaded).
+repository into it, Node.js too when the computer has none, and builds the designer page. Only Python must be installed.
 Later runs only do what changed. Then the server starts and the browser opens.
 
   --port N        port (default 8765)          --setup-only    set up, do not start the server
@@ -97,6 +97,27 @@ def setup_venv(venv):
     return py
 
 
+def setup_node(py, venv):
+    """Node.js 18 or later: the computer's own, else a copy in the virtual environment (the package nodejs-wheel)"""
+    bindir = os.path.dirname(py)
+    if node_ok():
+        return
+    os.environ["PATH"] = bindir + os.pathsep + os.environ.get("PATH", "")
+    if node_ok():
+        return
+    say("Node.js is not installed: putting a copy into %s" % venv)
+    if subprocess.call([py, "-m", "pip", "install", "--disable-pip-version-check", "-q", "--only-binary", ":all:", "nodejs-wheel>=22,<25"], cwd=ROOT) != 0 or not node_ok():
+        stop("no Node.js: install version 18 or later from https://nodejs.org/ and start again")
+
+
+def node_ok():
+    node, npm = shutil.which("node"), shutil.which("npm")
+    if not node or not npm:
+        return False
+    v = subprocess.run([node, "--version"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
+    return int((re.findall(r"\d+", v) or ["0"])[0]) >= 18
+
+
 # ---------------------------------------------------------------- the page
 def page_is_current():
     if not os.path.exists(PAGE):
@@ -110,13 +131,9 @@ def page_is_current():
 
 
 def build_page():
+    if not node_ok():
+        return False
     node, npm = shutil.which("node"), shutil.which("npm")
-    if not node or not npm:
-        return False
-    v = subprocess.run([node, "--version"], stdout=subprocess.PIPE).stdout.decode()
-    if int((re.findall(r"\d+", v) or ["0"])[0]) < 18:
-        say("Node.js %s is too old to build the page (18 or later)" % v.strip())
-        return False
     web, have = os.path.join(ROOT, "web"), os.path.join(ROOT, "web", "node_modules", "esbuild")
     if not os.path.isdir(have):
         say("installing the page's Node.js packages")
@@ -174,13 +191,8 @@ def environment():
 
 
 def missing():
-    need = [("node", "Node.js", "reads the designs; without it OpenSCAD does, much slower"), (os.environ.get("OPENSCAD", "openscad"), "OpenSCAD", "STL files, pictures"),
-            ("make", "GNU make", "the tasks report, stl, check, all, build-guide")]
-    for exe, name, what in need:
-        if not shutil.which(exe):
-            say("not found: %s (%s)" % (name, what))
-    if WIN and not shutil.which("make"):
-        say("on Windows run these tasks in WSL (see the README); the page, saving and the optimisers work here")
+    if not shutil.which(os.environ.get("OPENSCAD", "openscad")):
+        say("no desktop OpenSCAD: everything works, the report has no pictures of the assembly (https://openscad.org/)")
 
 
 def running(port):
@@ -207,6 +219,8 @@ def main():
     env = environment()
     os.environ.update(env)
     py = setup_venv(os.path.abspath(a.venv))
+    setup_node(py, os.path.abspath(a.venv))
+    env["PATH"] = os.environ["PATH"]
     if not a.no_web:
         setup_page()
     if a.setup_only:

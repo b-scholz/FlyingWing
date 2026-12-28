@@ -16,6 +16,7 @@ const CHROME = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!CHROME) { console.log("skipped: no Chrome (CHROME=/path/to/chrome)"); process.exit(0); }
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), "fw-pt-"));
+if (await fetch("http://127.0.0.1:9337/json").then(() => true, () => false)) { console.log("printtest e2e: FAIL port 9337 is taken: a Chrome of an earlier test still runs"); process.exit(1); }
 const chrome = spawn(CHROME, ["--headless=new", "--no-first-run", "--remote-debugging-port=9337", `--user-data-dir=${prof}`, "about:blank"], { stdio: "ignore" });
 let bad = 0;
 const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) bad++; };

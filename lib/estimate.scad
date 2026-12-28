@@ -182,12 +182,12 @@ ITEMS = concat(
    spar_est(1, rear_spar_gpm),
    [JOINER_M + joiner_extra_mass, (JOINER_X0 + JOINER_X1)/2],   // joiner (PLA), glue, 4 M2 screws
    [MOUNT_MASS + FIN_M + CONE_EST[0], (MOUNT_MASS*CONE_X1 + FIN_M*FIN_XAC + CONE_EST[0]*CONE_EST[1])/(MOUNT_MASS + FIN_M + CONE_EST[0])],   // tail cone, motor mount, fin
-   mpt_sum(concat(FS ? [[2*(fs_mount_m() + FS_ROD_M + CP_M), FS_X]] : [],     // (fuselage) servo mounts, torque rods
+   mpt_sum(concat(FS ? [[2*fs_mount_m(), FS_X]] : [],     // (fuselage) servo trays
                   WS ? [[2*servo_box_mass, servo_cell()[0]]] : [])),   // (wing) servo boxes, covers, horns, pushrods
    [2*hs_mass(), hinge_x_mm(HINGE_MID_S)],               // printed TPU hinges
    [motor_mass, CONE_X1 + mount_t + 18],
    [esc_mass, esc_x], [rx_mass, rx_x], [fc_mass, fc_x], [wiring_mass, (esc_x + fc_x)/2],
-   mpt_sum(concat(FS ? [[2*servo_mass, FS_X]] : [], WS ? [[2*servo_mass, servo_cell()[0]]] : [])),   // servos
+   mpt_sum(concat(FS ? [[2*FSV_MASS, FS_X]] : [], WS ? [[2*servo_mass, servo_cell()[0]]] : [])),   // servos
    [tail_ballast[0], tail_ballast[1]],                  // ballast (e.g. lead in the tail cone of a glider)
    [2*WL_M, WL_CG[0]]],                                  // winglets (winglet_root + winglet, both sides)
   drop_bay ? [DR_EST, [payload[0], payload[1]]] : [],   // drop door; payload (dropped in flight)
@@ -299,7 +299,7 @@ CM_AC_POLAR = (2*sumv([for (s = AERO_S) af_blend(s, function(i) airfoils[i][2][1
 CG_POLAR = CG + ((CM_AC - CM_AC_POLAR)/cl_design)*MAC;
 SM_POLAR = (NP - CG_POLAR)/MAC*100;
 BAY_XF  = bisect(function(X) min(min(cav_a(X), hatch_ho(X)) - battery_size[1]/2 - 1, cav_h(X, battery_size[1]/2) - battery_size[2] - 1), CAV_X0, hatch_x[1], true, 18);   // slot and cavity fit the battery from here
-BAY     = [BAY_XF + battery_size[0]/2, min(FS_PR ? min(JOINER_X0, FP_X0) : JOINER_X0, drop_bay ? DR_X0 - 4 : 1e4) - 2 - battery_size[0]/2];   // battery centre range (cavity front .. main joiner / fuselage servos)
+BAY     = [BAY_XF + battery_size[0]/2, min(JOINER_X0, drop_bay ? DR_X0 - 4 : 1e4) - 2 - battery_size[0]/2];   // battery centre range (cavity front .. main joiner)
 CG_TGT  = NP + np_shift - target_sm/100*MAC;           // (np_shift: the VLM's neutral point lies that far aft)
 // as built: battery_pos "auto" = as close to the zero-trim position as the bay allows; "target" = as close to the
 // target_sm position; "front" / "aft" = that end of the bay; a number = that X

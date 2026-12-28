@@ -39,11 +39,18 @@ export class Viewer {
     this.center = new THREE.Vector3();
     new ResizeObserver(() => this.resize()).observe(el);
     this.resize();
-    const loop = () => { if (el.clientWidth) { this.controls.update(); this.renderer.render(this.scene, this.camera); } requestAnimationFrame(loop); };   // (hidden: idle)
+    this.controls.addEventListener("change", () => { this.dirty = true; });
+    // (drawn when something changed: the view, its size, the model; without a graphics card every frame costs all processor cores)
+    const loop = () => {
+      if (el.clientWidth) { this.controls.update(); if (this.dirty) { this.dirty = false; this.renderer.render(this.scene, this.camera); } }
+      requestAnimationFrame(loop);
+    };
+    this.dirty = true;
     loop();
   }
   resize() {
     if (!this.el.clientWidth) return;
+    this.dirty = true;
     const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1;
     this.renderer.setSize(w, h);
     this.persp.aspect = w / h;
@@ -58,6 +65,7 @@ export class Viewer {
     this.ortho.updateProjectionMatrix();
   }
   clear() {
+    this.dirty = true;
     for (const c of [...this.group.children]) { c.geometry?.dispose(); c.material?.dispose(); this.group.remove(c); }
   }
   material(color, alpha) {
@@ -100,6 +108,7 @@ export class Viewer {
     this.frame(false);
   }
   frame(keepView) {
+    this.dirty = true;
     const box = new THREE.Box3().setFromObject(this.group);
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3());
@@ -119,6 +128,7 @@ export class Viewer {
     if (!keepView) this.view("iso");
   }
   view(name) {
+    this.dirty = true;
     const d = {
       iso: [-1, -1.1, 0.9], top: [0, 0, 1], bottom: [0, 0, -1], front: [-1, 0, 0.0001], back: [1, 0, 0.0001],
       left: [0, -1, 0.0001], right: [0, 1, 0.0001], rear34: [1, -0.9, 0.7],
@@ -137,6 +147,7 @@ export class Viewer {
     this.controls.update();
   }
   setOrtho(on) {
+    this.dirty = true;
     const from = this.camera;
     this.camera = on ? this.ortho : this.persp;
     this.camera.position.copy(from.position);
@@ -145,8 +156,8 @@ export class Viewer {
     this.controls.object = this.camera;
     this.controls.update();
   }
-  setWire(on) { this.wire = on; for (const m of this.group.children) m.material.wireframe = on; }
-  setGrid(on) { if (this.grid) this.grid.visible = on; this.axes.visible = on; }
+  setWire(on) { this.dirty = true; this.wire = on; for (const m of this.group.children) m.material.wireframe = on; }
+  setGrid(on) { this.dirty = true; if (this.grid) this.grid.visible = on; this.axes.visible = on; }
   screenshot() { return this.renderer.domElement.toDataURL("image/png"); }
   stats() {
     let t = 0;

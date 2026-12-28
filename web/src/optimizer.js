@@ -19,6 +19,7 @@
 //  the lifting line, lib/planform.scad; it starts from the load the design's own twist gives) or (twist "prandtl") the
 //  washout and the Prandtl twist shape [k1, k2, 1 - k1 - k2], and any numeric design parameter with a candidate list.
 //  With the load free, the stability constraints decide how far it goes from the bell toward the elliptic load.
+//  Last step (structure.js, options rods / hinges): the carbon rods and the hinge stations of the resulting wing.
 //  Search: coordinate descent - all candidates of one variable evaluated in parallel (worker pool),
 //  the best feasible one kept - until a full round brings no improvement.
 //  Every candidate is the generated design text + an OpenSCAD snippet that computes the figures, run
@@ -45,6 +46,8 @@ export const DEFAULTS = {
   twist: "load",          // "load": the spanwise load (load_shape) is the variable; "prandtl": washout + prandtl_twist_k
   loadSteps: [-0.16, -0.08, -0.04, -0.02, 0.02, 0.04, 0.08, 0.16],   // tried round the current A3/A1 (A5/A1, A7/A1: half)
   loadTerms: 3,
+  rods: true,             // after the search: the lightest carbon rods, and
+  hinges: true,           // the hinge stations of the elevons and flaperons (structure.js)
 };
 
 const OUT = ["ld", "sm", "cl", "de", "e", "clb0", "kdh", "cnb", "cnr", "clr", "cnroll", "clst", "etast",
@@ -67,10 +70,8 @@ __best = [for (i = [0:len(__cases) - 1]) if (__pen[i] <= __min && __cases[i][0] 
 __kdh = -(2*LL_A2*PI/180/(ST_S*ST_B))*ll_int(function(q) q[0] >= bw ? q[2]*q[0] : 0);
 __sp = function(i) let(se = spar_end_s(i), od = 2*(tube_r([main_spar_d, rear_spar_d][i]) + slit_w/2 + line_width))
        thick(spar_chord_f(i, se), se) - (od + 2*line_width + 0.5);
-__servo = FS_PR ? min(min(fp_case_fit(), fp_arm_fit(), fp_crank_fit(), fp_rod_fit(), fp_push_fit()) - 0.2, fp_servo_gap() - 1, fp_joiner_gap() - 1)
-        : FS_HO ? min(fs_mid_gap() - 1, fs_joiner_gap() - 0.5, FS_IN_FIT)            // (horn drive: the report's checks)
-      : FS ? min(min(fs_case_fit(), fs_arm_fit(), fs_rod_fit()) - 0.2, fs_mid_gap() - 1, fs_joiner_gap() - 0.5)
-        : min(min(sv_box_fit(), sv_arm_fit()) - 0.2, sv_scr_fit() - 0.5, SV_HMIN - (SV_TRAY + servo_tray_t + 0.3));
+__servo = FS ? min(fs_mid_gap() - 1, fs_joiner_gap() - 0.5, FS_IN_FIT)            // (the report's checks)
+      : min(min(sv_box_fit(), sv_arm_fit()) - 0.2, sv_scr_fit() - 0.5, SV_HMIN - (SV_TRAY + servo_tray_t + 0.3));
 __hinge = min(concat([for (i = [0:HS_N-1]) hs_depth("elevon", i)], [for (i = [0:HS_N-1]) hs_depth("wing", i)])) - ${o.hingeMin};
 __xb = (__best[5]*AUW - MX)/battery_mass;
 __opt = [__best[0], __best[1], __best[2], __best[3], __best[4], ST_CLB_SW, __kdh, ST_CNB, ST_CNR, ST_CLR, ST_CN_ROLL, CL_STALL,

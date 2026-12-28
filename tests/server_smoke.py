@@ -4,6 +4,7 @@
 """Smoke test of the local server (tools/server.py): info, files, designs, the guards (Host, origin, names,
 overwrite, self-include, path traversal), saving a design, a build-guide job and its output, cancelling a job.
 Cleans up after itself. usage: python tests/server_smoke.py   (make server-test; CI)"""
+import io
 import json
 import os
 import shutil
@@ -12,6 +13,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 PORT = 8767
@@ -51,9 +53,30 @@ def build_guide():
     check(s == 200 and b"1020 mm" in md, "build.md served, shows the design's span")
 
 
+def full_run():
+    """the page's Run button, short (FW_QUICK): progress, the new design, its documents"""
+    s, j = req("POST", "/api/jobs", {"design": NAME, "task": "run"})
+    check(s == 201 and j["new"] == NAME + "_opt", "run queued, the new design's name known")
+    check(req("POST", "/api/jobs", {"design": NAME, "task": "run"})[0] == 409, "a second run into the same design refused")
+    seen = []
+    for _ in range(1800):
+        s, j = req("GET", f"/api/jobs/{j['id']}?since=0")
+        if j["progress"]: seen.append(j["progress"]["pct"])
+        if j["state"] in ("done", "failed", "cancelled"): break
+        time.sleep(0.5)
+    check(j["state"] == "done" and bool(j.get("result")), "run done" + ("" if j["state"] == "done" else ":\n" + "\n".join(j["log"][-15:])))
+    check(len(set(seen)) > 3 and seen[-1] == 100, "progress reported")
+    check(not any(x.startswith("@progress") for x in j["log"]), "progress lines are not in the log")
+    n = NAME + "_opt"
+    s, z = req("GET", f"/out/{n}/{n}_documents.zip")
+    names = zipfile.ZipFile(io.BytesIO(z)).namelist() if s == 200 else []
+    check(f"{n}/report.html" in names and f"{n}/build.html" in names and f"{n}/{n}.scad" in names and not any(x.endswith(".stl") for x in names), "documents ZIP, without STLs")
+    check(req("GET", f"/api/designs/{NAME}")[1]["text"].count("span = 1020") == 1, "the design itself is unchanged")
+
+
 def main():
     srv = subprocess.Popen([sys.executable, os.path.join(ROOT, "tools", "server.py"), "--port", str(PORT)], cwd=ROOT,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+                           stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, env=dict(os.environ, FW_QUICK="1"))
     try:
         for _ in range(50):
             try:
@@ -95,6 +118,8 @@ def main():
             check(j["state"] == "done", "a Python job done" + ("" if j["state"] == "done" else ":\n" + "\n".join(j["log"][-15:])))
         else:
             build_guide()
+        if info["tools"]["node"]:
+            full_run()
         s, _ = req("GET", f"/out/{NAME}/%2e%2e/%2e%2e/designs/wing1000_fin_motor.scad")
         check(s == 404, "path traversal refused")
         s, j2 = req("POST", "/api/jobs", {"design": NAME, "task": "optimize-vlm"})   # (starts slowly and needs no OpenSCAD to do so)
@@ -110,9 +135,10 @@ def main():
         check(j2["state"] == "cancelled", "cancel a job")
     finally:
         srv.terminate()
-        for p in (os.path.join(ROOT, "designs", NAME + ".scad"),):
+        for n in (NAME, NAME + "_opt"):
+            p = os.path.join(ROOT, "designs", n + ".scad")
             if os.path.exists(p): os.remove(p)
-        shutil.rmtree(os.path.join(ROOT, "output", NAME), ignore_errors=True)
+            shutil.rmtree(os.path.join(ROOT, "output", n), ignore_errors=True)
     print("server smoke test: " + ("ok" if not fails else f"{len(fails)} FAILED"))
     sys.exit(1 if fails else 0)
 

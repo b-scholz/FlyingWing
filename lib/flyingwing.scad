@@ -50,16 +50,16 @@
 //                 holes         lightening holes
 //                 servo         wing servo: bay, box, cover with arm fairing, elevon horn
 //                 hinges        flat-hinge slots, TPU hinges
-//                 fservo        fuselage servo drive: servo frame, torque rod, tube in the control surface
+//                 fservo        fuselage servo drive: servo frame, servo pod and bay, the horn's slot in the control surface
 //                 sections      the ribbed vase section; root, mid (mid_count), flap, tip
 //                 controls      elevon and flaperon parts
 //    fuselage     fuselage      fuselage shape, cavity, keel cut, ledge geometry, rib grid in plan
 //                 hatch         access hatch, flush hatches, magnets
-//                 body          wall rib grid, side-wall bores and caps, bushing seat, servo slot, body_nose / body_tail
+//                 body          wall rib grid, side-wall bores and caps, body_nose / body_tail
 //                 tailcone      tail cone (body_end), motor mount, fin
 //                 alignrods     alignment rod channels across the fuselage joints
 //                 joiners       spar joiner
-//                 fservo_mount  fuselage servos in the cavity: heights, fits, servo mounts, bushing
+//                 fservo_mount  fuselage servos in the cavity: fits, servo trays
 //                 winglet       winglets (stub, bend, winglet)
 //    analysis     estimate      area, MAC, NP, CG, mass, L/D, stability
 //    output       assembly      assembly and exploded view
@@ -73,8 +73,8 @@
 //  Conventions
 //    Names     lower_case          design parameters (the design file) and functions of arguments;
 //              UPPER_CASE          derived values (computed once, top level), grouped by a file prefix:
-//                                  FS_ / FP_ fuselage servo (direct / pushrod), TB_ torque rod bushing,
-//                                  SS_ servo slot, SV_ wing servo, HS_ hinge slots, EL_ / FP_ elevon /
+//                                  FS_ / FSV_ fuselage servo, ST_ its tray,
+//                                  SV_ wing servo, HS_ hinge slots, EL_ / FP_ elevon /
 //                                  flaperon spans, CN_ / TT_ tail cone / tail tip, WL_ winglet, ...
 //              name()              a value computed on demand (report checks, or needing later files at
 //                                  call time); name_ac / name_local: geometry in the aircraft / a local frame

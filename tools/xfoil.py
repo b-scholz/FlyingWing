@@ -25,6 +25,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def exe():
+    if os.environ.get("FW_EXTERNAL") == "0":             # (the standard run, tools/pipeline.py)
+        return None
     for p in (os.environ.get("XFOIL"), os.path.join(ROOT, ".tools", "xfoil"), shutil.which("xfoil")):
         if p and os.path.isfile(p) and os.access(p, os.X_OK):
             return p
