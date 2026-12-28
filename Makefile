@@ -100,7 +100,7 @@ DESIGNS  := $(filter-out designs/_%,$(wildcard designs/*.scad))
 # a design depends on its own file, the base design it includes, the library and the airfoils
 SRC := $(sort $(DESIGN) designs/wing1860_fin_motor.scad) $(wildcard lib/*.scad) $(wildcard airfoils/*.scad)
 
-# wing_sections of the design (4: root mid flap tip + elevon elevon_tip; 2: root outer + elevon); the design
+# wing_sections of the design (4: root mid flap tip + elevon elevon_tip; 3: without mid; 2: root outer + elevon; 1: wing + elevon); the design
 # overrides the base design, which sets the default
 SECTIONS := $(shell sed -n 's/^wing_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # elevon_root (elevon from the root face: two elevon parts with 2 sections, one per wing section with 4) and servo_place
@@ -109,14 +109,19 @@ ELROOT := $(shell sed -n 's/^elevon_root[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1
 SPLACE := $(shell sed -n 's/^servo_place[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # mid_count (4 sections: mid mid2 mid3 ...) and flaperon (one flaperon part per root / mid section)
 MIDC     := $(or $(shell sed -n 's/^mid_count[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1),1)
+ifneq ($(SECTIONS),4)
+MIDC     := 0
+endif
 FLAPERON := $(shell sed -n 's/^flaperon[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # (2 .. n: empty for n < 2; BSD seq would count down)
 upto = $(shell i=2; while [ $$i -le $(1) ]; do echo $$i; i=$$((i + 1)); done)
-MIDS     := mid $(addprefix mid,$(call upto,$(MIDC)))
+MIDS     := $(if $(filter-out 0,$(MIDC)),mid) $(addprefix mid,$(call upto,$(MIDC)))
 FPSEC    := $(or $(shell sed -n 's/^flaperon_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1),0)
 FPN      := $(if $(filter 0,$(FPSEC)),$(shell echo $$(($(MIDC) + 1))),$(FPSEC))
 FLAPERONS := $(if $(filter true,$(FLAPERON)),flaperon $(addprefix flaperon,$(call upto,$(FPN))))
-ifeq ($(SECTIONS),2)
+ifeq ($(SECTIONS),1)
+WING_PARTS := wing elevon
+else ifeq ($(SECTIONS),2)
 WING_PARTS := root outer elevon $(if $(filter true,$(ELROOT)),elevon_tip)
 else
 # (elevon_root: one elevon part per wing section, elevon elevon2 ... elevon_tip - root, mid_count mids, flap, tip)
@@ -139,7 +144,8 @@ SIDED  := $(WING_PARTS) $(SERVO_PARTS) $(if $(filter true,$(WINGLET)),winglet_ro
 DROPBAY := $(shell sed -n 's/^drop_bay[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 MOTOR  := $(shell sed -n 's/^motor[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 FIN    := $(shell sed -n 's/^fin[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
-SINGLE := hinges body_nose body_tail body_end hatch_nose hatch_tail $(if $(filter true,$(DROPBAY)),drop_door) $(if $(filter false,$(MOTOR)),,motor_mount) \
+BODYMID := $(shell sed -n 's/^body_mid_len[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
+SINGLE := hinges body_nose $(if $(filter-out 0 0.0,$(BODYMID)),body_mid) body_tail body_end hatch_nose hatch_tail $(if $(filter true,$(DROPBAY)),drop_door) $(if $(filter false,$(MOTOR)),,motor_mount) \
           $(if $(filter false,$(FIN)),,fin) joiner_base
 SIDED_STL  := $(foreach p,$(SIDED),$(STL_DIR)/$(p)_left.stl $(STL_DIR)/$(p)_right.stl)
 SINGLE_STL := $(SINGLE:%=$(STL_DIR)/%.stl)

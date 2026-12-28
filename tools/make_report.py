@@ -239,10 +239,10 @@ def perf_plot(p, sc, out, name):
 
 
 # ---------------------------------------------------------------- documents
-COUNTS = {"root sections": 2, "mid sections": 2, "flap sections": 2, "tip sections": 2, "outer sections": 2, "elevons": 2,
+COUNTS = {"wing panels": 2, "root sections": 2, "mid sections": 2, "flap sections": 2, "tip sections": 2, "outer sections": 2, "elevons": 2,
           "main spar": 2, "rear spar": 2, "servo boxes": 2, "servo trays": 2, "TPU hinges": 8, "servos": 2,
           "winglets": 2}
-PRINTED = {"root sections": "root_left/right", "mid sections": "mid_left/right", "flap sections": "flap_left/right",
+PRINTED = {"wing panels": "wing_left/right", "root sections": "root_left/right", "mid sections": "mid_left/right", "flap sections": "flap_left/right",
            "tip sections": "tip_left/right", "outer sections": "outer_left/right",
            "elevons": "elevon + elevon_tip, left/right",
            "fuselage + hatches": "body_nose, body_tail, hatch_nose, hatch_tail", "joiner": "joiner left/right, joiner_base",
@@ -266,8 +266,10 @@ def main():
     out = a.out
     D = json.load(open(os.path.join(out, "data.json")))
     sc, name = D["sc"], D["name"]
-    if any(i["name"] == "outer sections" for i in D["items"]) and not sc.get("el_two"):   # wing_sections = 2: one elevon part
+    if any(i["name"] in ("outer sections", "wing panels") for i in D["items"]) and not sc.get("el_two"):   # wing_sections = 1, 2: one elevon part
         PRINTED["elevons"] = "elevon, left/right"
+    if sc.get("body_mid"):
+        PRINTED["fuselage + hatches"] = "body_nose, body_mid, body_tail, hatch_nose, hatch_tail"
     if sc.get("hs_n"):
         COUNTS["TPU hinges"] = 2*int(sc["hs_n"])
     vlm = parse_vlm(read(os.path.join(out, "vlm.txt")))

@@ -60,7 +60,7 @@ function stn_b(y) = let(c = b_c(y), t0 = polar_root[0]/100, cv = b_xtv(y) - b_xl
    [for (x = XC) su(ft*x/100)*cv/c/100], [for (x = XC) sl(ft*x/100)*cv/c/100]];
 ST = concat([for (j = [0:{nb}]) stn_b(j*bw/{nb})],
             [for (i = [0:{ns}]) let(u = i/{ns}, s = S*(0.6*u + 0.4*sin(90*u))) stn_w(min(s, S), 0)],
-            [for (s = concat([for (j = [1:NWS - 1]) WSEC[j][0]], [EL_S0 - 3, EL_S0, EL_S1, EL_S1 + 3],
+            [for (s = concat([for (j = [1:1:NWS - 1]) WSEC[j][0]], [EL_S0 - 3, EL_S0, EL_S1, EL_S1 + 3],
                              flaperon ? [FP_S0, FP_S0 + 3, FP_S1 - 3, FP_S1] : [])) stn_w(s, 1)]);
 // winglet surfaces for the VLM (lib/winglet.scad): the twist pivot, the stub end's camber line, and along the path l from
 // the tip station S: [l, path point [up, outboard s], bend angle, LE X, chord, twist (-> toe), blend weight to NACA 00xx]

@@ -11,7 +11,7 @@
 // ends in the hinge face too and the elevon is one part per wing section, joined at the wing joints
 // flaperon: a second control surface on the same straight axis, from the root face to the flap section (s2); the
 // elevon then runs from s2 into the tip as without it. The hinge face starts at the root face (like elevon_root), the
-// root and mid sections end in it, and the flaperon is mid_count + 1 vase parts joined by sleeves at the wing joints.
+// root and mid sections end in it, and the flaperon is up to mid_count + 1 vase parts joined by sleeves at the wing joints.
 HS2  = HF_ROOT ? 0 : s2;                         // inboard axis station = inboard end of the hinge face
 // (elevon_root / flaperon: the inboard axis point is at the end of the root fairing, where the chord is the plain
 // wing's, and the axis is extended straight to the root face)
@@ -87,7 +87,7 @@ EL_S0 = FP_ALL ? s2 + flap_end_gap/2 : flaperon ? s2 + flap_end_gap : HS2 + flap
 // flaperon: inboard end, outboard end and the part joints (the wing joints s1 .. mid_s(mid_count - 1))
 FP_S0 = flap_end_gap;
 FP_S1 = FP_ALL ? s2 - flap_end_gap/2 : FP_SE - flap_end_gap;
-FP_J  = flaperon ? concat([FP_S0], [for (k = [0:FP_NS - 2]) mid_s(k)], [FP_S1]) : [];
+FP_J  = flaperon ? concat([FP_S0], [for (k = [0:1:FP_NS - 2]) mid_s(k)], [FP_S1]) : [];
 // a hinge face (control surface aft of it) at station s: from HS2 on, except the plain sections between a short
 // flaperon and the flap section
 function has_face(s) = s >= HS2 && (!flaperon || s <= FP_SE || s >= s2);

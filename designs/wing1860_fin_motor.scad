@@ -20,7 +20,7 @@
 // =====================================================================
 
 /* [Part] */
-part = "assembly"; // [assembly, exploded, exploded_flap, report, root, mid, flap, elevon, elevon_tip, tip, servo_box, servo_cover, servo_horn, hinges, body_nose, body_tail, body_end, hatch_nose, hatch_tail, motor_mount, fin, joiner]
+part = "assembly"; // [assembly, exploded, exploded_flap, report, wing, root, mid, flap, elevon, elevon_tip, tip, servo_box, servo_cover, servo_horn, hinges, body_nose, body_mid, body_tail, body_end, hatch_nose, hatch_tail, motor_mount, fin, joiner]
 side = "left";     // [left, right]
 
 /* [Exploded view] */
@@ -82,9 +82,10 @@ te_thickness  = 0.4;    // trailing-edge thickness (mm), at least the nozzle wid
 wing_z        = -5;     // chord line height (Z) of the wing root
 
 /* [Wing sections] */
-wing_sections = 4;      // sections per wing: 4 = root | mid | flap | tip, or 2 = root | outer (root_len only: the
+wing_sections = 4;      // sections per wing: 4 = root | mid | flap | tip, 3 = root | flap | tip, 2 = root | outer (root_len only: the
                         // outer section is the rest, it holds the servo bay, hinge face and wingtip; one elevon part;
-                        // mid_len and flap_len are unused; both sections must fit the printer height)
+                        // mid_len and flap_len are unused), 1 = the whole panel in one
+                        // part (wing; needs elevon_root = true, root_len is unused). Every section must fit the printer height
 root_len      = 225;    // inner section (print height = root_len + sleeve = 236 <= 250)
 mid_len       = 225;    // mid section   (print height = mid_len  + sleeve = 236 <= 250)
 mid_count     = 1;      // (4 sections) number of mid sections of mid_len: parts mid, mid2, mid3, ... (large wings)
@@ -277,6 +278,8 @@ body_nose_slope = 1.4;  // planform LE slope dX/dY at the nose (>= 1: body_nose 
 body_root_slope = 1.0;  // planform LE slope where the fuselage meets the wing root LE (>= 1)
 body_lw       = 0.6;    // fuselage extrusion width
 body_split    = 15;     // X of the joint body_nose | body_tail (ahead of the main spar channel)
+body_mid_len  = 0;      // > 0: a third fuselage section body_mid of this length between body_nose and body_tail (body_split - body_mid_len ..
+                        // body_split), for a nose (nose_ext) that would be taller than the printer in one part; 0: none
 body_wall     = 6;      // constant fuselage wall (ribbed) between the outer skin and the electronics cavity: the
                         // cavity is every section eroded by it (top, floor, sides), open at the base for the motor mount
 hatch_x       = [-185, 135];  // access hatch: slot through the top wall from here (narrowed to the cavity at the
@@ -382,14 +385,14 @@ prop_d         = 203;   // 8" folding pusher, assembly + clearance check
 fin            = true;  // vertical fin (part "fin", vase like a wing section): Dutch-roll damping for ~1 % L/D;
                         // TE at the cone's end, its root tab glued into a slot through the cone's top wall
 fin_chord      = [75, 35];  // root / tip chord
-fin_h          = 72;    // height above the root groove's top edge (exposed area ~40 cm2)
+fin_h          = 72;    // height above the root pocket's top edge (exposed area ~40 cm2)
 fin_sweep      = 29;    // LE sweep (deg): atan((root - tip chord)/h) keeps the TE straight, ~37 mm ahead of the prop
 fin_t          = 0.08;  // NACA 00xx thickness / chord
 fin_ribgrid    = 30;    // diagonal rib grid of the fin (cell diagonal, like ribgrid)
 fin_cap        = 3;     // the tip closes over its last mm (vase print top)
-fin_clear      = 0.15;  // glue gap of the root tab in the fuselage's groove (per side)
-fin_groove_d   = 2.5;   // depth of the groove the fin is glued into (where the wall is too thin for it, two cheeks
-                        // beside the fin stand up from the skin)
+fin_clear      = 0.12;  // glue gap of the root tab in the fuselage's pocket (per side)
+fin_groove_d   = 12;    // greatest depth of the pocket the fin's root is glued into, below the skin (less where the cavity is too low
+                        // for it): the fin can lean by 2 fin_clear/depth and turn by 2 fin_clear/length
 
 /* [Winglets] (lib/winglet.scad) */
 winglet        = false; // winglets instead of (or with) the fin: the wing ends in a sleeve joint at the tip station; a

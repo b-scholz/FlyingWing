@@ -88,7 +88,12 @@ await sleep(500); await until(idle, "the applied design's evaluation", 180);
 // any wingspan: the number of wing sections follows from it
 await wizard([150, "Sport", "Electric", "Vertical fin", "Elevons, a servo in each wing"], "wiz_150");
 s = await saved();
-if (+s.overrides.span !== 1500 || s.overrides.wing_sections !== "4" || !(+s.overrides.flap_len > 100)) fail("a wing of 1.5 m: " + JSON.stringify(s.overrides));
+if (+s.overrides.span !== 1500 || s.overrides.wing_sections !== "3" || !(+s.overrides.flap_len > 100)) fail("a wing of 1.5 m: " + JSON.stringify(s.overrides));
+
+// ... down to a wing in one part, whose elevon runs along all of it (elevons on the outer wing only are not offered)
+await wizard([58, "Sport", "Electric", "Vertical fin", "Full-span elevons, servos in the fuselage"], "wiz_58");
+s = await saved();
+if (+s.overrides.span !== 580 || s.overrides.wing_sections !== "1") fail("a wing of 58 cm: " + JSON.stringify(s.overrides));
 
 // the panes: dragging the right splitter widens the 3D view, a double click puts the default back
 const paneW = () => js(`document.querySelector("#center").getBoundingClientRect().width`);

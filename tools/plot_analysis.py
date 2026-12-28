@@ -39,10 +39,10 @@ ITEM_REST = ["elevons", "fuselage + hatches",
 
 
 def item_names(n, sc):
-    """Names of the mass items (ITEMS, lib/estimate.scad): the wing sections (n_sec of them: root, mid ..., flap, tip or
-    root, outer), the fixed items, then the optional ones (drop bay, camera, extra_items)."""
+    """Names of the mass items (ITEMS, lib/estimate.scad): the wing sections (n_sec of them: root, mid ..., flap, tip;
+    root, outer; or the whole panel), the fixed items, then the optional ones (drop bay, camera, extra_items)."""
     ns, fs, motor, flaperon = int(sc["n_sec"]), sc["fs"], sc["motor"] > 0, sc["flaperon"] > 0
-    names = (["root sections", "outer sections"] if ns == 2 else
+    names = (["wing panels"] if ns == 1 else ["root sections", "outer sections"] if ns == 2 else
              ["root sections", *(["mid sections"] if ns == 4 else [f"mid sections {k + 1}" for k in range(ns - 3)]),
               "flap sections", "tip sections"]) + ITEM_REST
     names += (["drop door", "payload"] if sc["drop_bay"] else []) + (["camera + mount"] if sc["cam_mount"] else [])

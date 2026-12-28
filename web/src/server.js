@@ -100,7 +100,7 @@ export function initServer(ctx) {
       Linux: [el("li", {}, "Install Python 3.11 or later with its venv module (Debian, Ubuntu):", el("pre", {}, "sudo apt install python3 python3-venv")), el("li", {}, get("flyingwing_server.sh")),
         el("li", {}, "Run it in a terminal (leave it open while you work):", el("pre", {}, "sh ~/Downloads/flyingwing_server.sh"))] };
     const steps = (n) => el("ol", {}, ...how[n]);
-    box.append(el("p", {}, "The full run needs the FlyingWing server on this computer. It is free, runs only here, and nothing is uploaded. Set it up once:"),
+    box.append(el("p", {}, "The heavyweight optimisation needs the FlyingWing server on this computer. It is free, runs only here, and nothing is uploaded. Set it up once:"),
       el("h4", {}, sys), steps(sys),
       el("p", {}, "The script downloads FlyingWing into the folder ", el("code", {}, "FlyingWing"), " of your home folder, sets everything up in there (the first time this takes a few minutes) and opens ",
         el("a", { href: `${DEFAULT_SERVER}/` }, `${DEFAULT_SERVER}/`), hosted ? ". Continue there: a page from the web cannot use the server." : ". This page connects by itself when the server runs."),

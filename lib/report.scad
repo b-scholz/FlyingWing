@@ -228,12 +228,12 @@ module report_print() {
     echo(str(p[0], ": print height ", p[2] - p[1], (p[2] - p[1] <= bed[2]) ? " ok" : " TOO TALL",
              ", footprint ", l, " x ", t,
              (l <= bed[0]) ? " fits" : ((l + t)/sqrt(2) <= min(bed[0], bed[1]) ? " fits rotated 45deg" : " DOES NOT FIT")));
-  for (p = [["body_nose", X_NOSE, body_split, 0], ["body_tail", body_split, tail_x, ledge_len]])
+  for (p = [["body_nose", X_NOSE, BM_X, 0], each BM_ON ? [["body_mid", BM_X, body_split, ledge_len]] : [], ["body_tail", body_split, tail_x, ledge_len]])
     let(pts = [for (X = x_seq(max(p[1], X_NOSE + 0.5), p[2], 10)) each f_ring(X)], w = 2*max([for (q = pts) q[0]]),
         t = max([for (q = pts) q[1]]) - min([for (q = pts) q[1]]), h = p[2] - p[1] + p[3])
     echo(str(p[0], ": X ", p[1], " .. ", p[2], p[3] > 0 ? str(" + ledge ", p[3]) : "", ", print height ", h, (h <= bed[2]) ? " ok" : " TOO TALL",
              ", footprint ", w, " x ", t, (w <= bed[0] && t <= bed[1]) ? " fits" : " DOES NOT FIT",
-             p[0] == "body_nose" ? " (joint face down, nose up)" : " (base down, joint face + ledge up)"));
+             p[0] == "body_nose" ? " (joint face down, nose up)" : p[0] == "body_mid" ? " (aft joint face down, ledge up)" : " (base down, joint face + ledge up)"));
 }
 // cavity, hatch, CG mark, root caps, joint, channels, joiner, rib grid
 module report_fuselage() {
@@ -242,10 +242,10 @@ module report_fuselage() {
            [2*cav_a(JOINER_X1), cav_h(JOINER_X1, 0)], ", base ", [2*cav_a(tail_x - 0.01), cav_h(tail_x, 0)], " mm; compartments: battery X ", BAY_XF, " .. ", JOINER_X0,
            ", joiner X ", JOINER_X0, " .. ", JOINER_X1, ", flight computer, Rx, ESC X ", JOINER_X1, " .. ", tail_x));
   echo(str("access hatch: stepped slot ", hatch_w, " mm wide through the top wall, X ", HATCH_X0, " .. ", HT_X1, " (", HT_X1 - HATCH_X0,
-           " mm across the joint, ends ", FIN_XF - HT_X1, " mm ahead of the fin's groove; 45 deg point and narrowed to the cavity at the front, ", hatch_r,
+           " mm across the joint, ends ", FIN_XE - HT_X1, " mm ahead of the fin's pocket; 45 deg point and narrowed to the cavity at the front, ", hatch_r,
            " mm round aft corners); seat ", HT_E, " mm wide, ", HT_F, " mm deep (normal to the skin); 2 flush vase hatches ", body_wall, " mm thick (flange ", HT_F,
            " mm + plug), ribbed, ", hatch_clear, " mm clearance, ", HT_EST[0], " g: hatch_nose X ", HATCH_XS[0], " .. ", hatch_split,
-           " (", hatch_split - HATCH_XS[0], " mm, ", HT_EST[1], " g), hatch_tail X ", hatch_split, " .. ", HATCH_XS[1], " (", HATCH_XS[1] - hatch_split, " mm, ",
+           " (", hatch_split - HATCH_XS[0], " mm", hatch_split - HATCH_XS[0] <= bed[2] ? "" : " TOO TALL", ", ", HT_EST[1], " g), hatch_tail X ", hatch_split, " .. ", HATCH_XS[1], " (", HATCH_XS[1] - hatch_split, " mm", HATCH_XS[1] - hatch_split <= bed[2] ? "" : " TOO TALL", ", ",
            HT_EST[0] - HT_EST[1], " g), both printed on the split face"));
   echo(str("hatch hold: hook plate under hatch_nose's front X ", HK_X1, " .. ", HK_X0, " (", hatch_hook[1], " mm, up to ", 2*max([for (k = [0:20]) hk_w(lerp(HK_X1, HK_X0, k/20))]),
            " mm wide, reaches up to ", max([for (k = [0:20]) let(X = lerp(HK_X1, HK_X0, k/20)) hk_w(X) - ht_wi(X)]), " mm under the top wall beside the slot) and ",
@@ -300,9 +300,10 @@ module report_fuselage() {
     echo(str("joiner_collar (left / right, PLA, solid, printed standing on the mouth faces): ", [for (k = JC_K) str(["main", "rear"][k], " ", jc_len(k), " mm long, radius ",
              jt_r(k) - 0.3, " (V)")], ", rod bore ", [for (k = JC_K) joiner_d(k) + 0.2], " mm: where the cavity no longer holds the joiner's sleeve (|Y| ", [for (k = JC_K) jt_y0(k)],
              ") the spar's tunnel runs on through the side wall to the fused plate behind the root face; push each collar along its rod into the tunnel from the cavity and glue it to the walls and against the plate (0.3 mm gap) before the joiner halves go in; the sleeves butt against the collars (glued)"));
-  echo(str("joint X=", body_split, ": ledge ", LG_T, " mm (2 lines) x ", ledge_len, " mm on body_tail into body_nose's cavity (open under the hatch slot), ", ledge_clear,
+  echo(str("joint X=", body_split, ": ledge ", LG_T, " mm (2 lines) x ", ledge_len, " mm on body_tail into ", BM_ON ? "body_mid" : "body_nose", "'s cavity (open under the hatch slot), ", ledge_clear,
            " mm clearance; ", len(LG_SCREWS), " M2 x 12 self-tapping screws at X ", LG_SCREWS[0][0], ", Y +-", abs(LG_SCREWS[0][1]), " (top, beside the slot) and +-12 (floor) through body_nose's walls (drill ",
-           screw_pilot, " mm after fitting)"));
+           screw_pilot, " mm after fitting)", BM_ON ? str("; body_mid X ", BM_X, " .. ", body_split, ": the same joint to body_nose at X ", BM_X) : ""));
+  if (BM_ON) echo(str("body_mid joint: ", BM_ROOM[0], " mm to the hatch's magnets and screws, ", BM_ROOM[1], " mm behind hatch_nose's hook plate -> ", ok(BM_ROOM[0] >= 0 && BM_ROOM[1] >= 0, "DOES NOT FIT")));
   echo(str("channels (rib ends cradle the rod, through the side wall into the cavity): main spar X ", spar_pt_ac(0, 0)[0], " .. ", spar_pt_ac(0, -body_wall)[0],
            ", rear spar X ", spar_pt_ac(1, 0)[0], " .. ", spar_pt_ac(1, -body_wall)[0], ", slit-free radius ", [sp_r(0), sp_r(1)], " +- ",
            [ch_dz(CHANNELS[0]), ch_dz(CHANNELS[1])], " mm vertical; ",
@@ -321,7 +322,7 @@ module report_fuselage() {
              GR_X, " (", joiner_groove_off, " mm ahead of the rods at the root face); the joiner's ridges (", joiner_groove_h - 0.3, " mm high, 0.3 mm glue gap) seat in them and fix X"));
   if (AR_ON)
     echo(str("alignment rods: 4 x ", align_rod[0], " mm (channels ", 2*AR_R, " mm, slit to the cavity) in the side walls at mid height across the joints; ",
-             "body_nose|body_tail at X ", body_split, ": |Y| ", ar_y(0), ", Z ", ar_z(0), ", ", AR_L[0][0], " + ", AR_L[0][1], " mm",
+             BM_ON ? "body_mid" : "body_nose", "|body_tail at X ", body_split, ": |Y| ", ar_y(0), ", Z ", ar_z(0), ", ", AR_L[0][0], " + ", AR_L[0][1], " mm",
              ar_on(0) ? "" : " - too short, none", "; body_tail|body_end at X ", tail_x, ": |Y| ", ar_y(1), ", Z ", ar_z(1), ", ", AR_L[1][0], " + ", AR_L[1][1], " mm",
              ar_on(1) ? "" : " - too short, none", "; rods ", ar_on(0) ? AR_L[0][0] + AR_L[0][1] - 1 : 0, " and ", ar_on(1) ? AR_L[1][0] + AR_L[1][1] - 1 : 0, " mm long"));
   if (JB_GR)
@@ -334,9 +335,10 @@ module report_fuselage() {
 }
 // fin, winglets, motor mount, fuselage outline checks
 module report_tail() {
-  if (fin) echo(str("fin (vase, ribbed ", fin_ribgrid, " mm grid, flat-bottomed root tab in a blind groove in the fuselage's top wall, X ", FIN_XF, " .. ", FIN_XTE, ", ", FG_D[0], " .. ", FG_D[1], " mm deep",
-           FG_H > 0 ? str(" (cheeks up to ", FG_H, " mm above the skin)") : "", FIN_XF > FIN_XLE ? str("; root cut off at 45 deg ahead of X ", FIN_XF, ", clear of the hatch") : "", "; floor sloped ", atan(FG_B),
-           " deg (", BR_B, " mm above the cavity at the closest), ", fin_clear, " mm glue gap per side): ", FIN_S/100, " cm2 exposed, ", fin_h, " mm high, chord ", fin_chord, ", LE sweep ", fin_sweep,
+  if (fin) echo(str("fin (vase, ribbed ", fin_ribgrid, " mm grid, flat-bottomed root tab in a pocket in the fuselage, X ", FIN_XE, " .. ", FIN_XTE, ", floor flat X ", FIN_XF, " .. ", FIN_XR, ", ", FG_D[0], " .. ", FG_D[1], " mm deep there",
+           FG_CT ? str("; root cut off at 45 deg ahead of X ", FIN_XF, ", clear of the hatch", FS ? " and the servos' bay" : "") : "", "; floor sloped ", atan(FG_B),
+           " deg, ", fin_clear, " mm glue gap per side: the fin can lean ", FG_TILT, " deg and turn ", FG_TWIST, " deg at most ",
+           ok(FG_TILT <= 1.5 && FG_TWIST <= 0.5, "TOO LOOSE (deeper fin_groove_d, smaller fin_clear)"), "): ", FIN_S/100, " cm2 exposed, ", fin_h, " mm high, chord ", fin_chord, ", LE sweep ", fin_sweep,
            " deg, NACA 00", round(fin_t*100) < 10 ? "0" : "", round(fin_t*100), "; X ", FIN_XLE, " .. ", fin_xl(fin_h) + fin_chord[1], ", tip ", FIN_Z0 + fin_h,
            " mm", motor ? str(" (prop tip ", THR_Z + prop_d/2, "); tip TE ", CONE_X1 + mount_t + 32 - (fin_xl(fin_h) + fin_chord[1]),
            " mm ahead of the prop") : "", "; arm ", ST_LF, " mm, volume coefficient ", FIN_S*ST_LF/(ST_S*ST_B),

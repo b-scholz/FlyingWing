@@ -251,7 +251,7 @@ export function rodModel(X) {
 }
 export const VREQ = MARGIN * ASSUME.vd;
 export function sizeRods(X) {
-  const { sc } = X, M = rodModel(X), cur = M.check(M.cur), lo = sc.two ? sc.s2 + 15 : 0.25 * sc.S_END;
+  const { sc } = X, M = rodModel(X), cur = M.check(M.cur), lo = sc.two ? Math.max(sc.s2 + 15, 0.25 * sc.S_END) : 0.25 * sc.S_END;
   const hiM = sc.winglet ? sc.S_END - 6 : sc.S - sc.tip_cap - 5, hiR = sc.winglet ? sc.S_END - 6 : (sc.s3 > sc.s2 ? sc.s3 : sc.S) - 5, hiRb = Math.min(hiR, sc.rear_hi);
   const ends = (hi, own) => [...new Set([...[0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((f) => Math.round(Math.min(hi, Math.max(lo, f * sc.S_END)))), own])];
   // the limits; one that the design's own rods miss is asked for no better than they have it

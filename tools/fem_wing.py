@@ -121,7 +121,7 @@ FX_SCAL = [["span", span], ["bw", bw], ["S", S], ["S_END", FX_S_END], ["s1", s1]
         ["servo_m", WS ? servo_mass + servo_box_mass : 0], ["WNG_M", FX_WNG_M], ["tip_cap", tip_cap_len],
         ["two_sec", two_sec ? 1 : 0], ["wing_z", wing_z], ["WL_L4", winglet ? WL_L4 : 0], ["root_chord", root_chord],
         ["ell_fill", ell_fill], ["sweep", sweep], ["motor_mass", motor ? motor_mass : 0], ["tail_x", tail_x],
-        ["CONE_X2", CONE_X2], ["elevon_cap", elevon_cap], ["body_split", body_split], ["ledge_len", ledge_len],
+        ["CONE_X2", CONE_X2], ["elevon_cap", elevon_cap], ["body_split", body_split], ["body_mid", BM_ON ? BM_X : 1e4], ["ledge_len", ledge_len],
         ["flaperon", flaperon ? 1 : 0], ["FP_S0", FP_S0], ["FP_S1", FP_S1], ["WS", WS ? 1 : 0],
         ["ribs_nose", RIBS_NOSE ? 1 : 0]];
 // spar joiner and the fuselage between the root faces (tools/joiner_fem.py): Y stations (right side), per spar the
@@ -832,7 +832,9 @@ def nose_fe(D, rows, var={}):
         m.add_node_load("B0", "FX", math.cos(f), case=nm); m.add_node_load("B0", "FY", math.sin(f), case=nm)
         m.add_load_combo(nm, {nm: 1.0})
     solve(m)
-    ij = int(np.argmin([abs(r["X"] - j) for r in rows[:-1]]))
+    mid = sc["body_mid"] < 1e3                             # body_mid between the two: a joint at either end
+    joints = [(int(np.argmin([abs(r["X"] - x) for r in rows[:-1]])), x, n) for x, n in
+              ([(j, "body_mid | body_tail"), (sc["body_mid"], "body_nose | body_mid")] if mid else [(j, "body_nose | body_tail")])]
     out = []
     for nm, ang in cases:
         nd = m.nodes["B0"]; kk = 1/max(math.hypot(nd.DX[nm], nd.DY[nm]), 1e-12)
@@ -849,14 +851,15 @@ def nose_fe(D, rows, var={}):
             for val, c, md in ((comp, crit, "wall buckling / crushing"), (ten, E["st_z"], "wall: tension across the layers")):
                 if val > 1e-12 and c/val < worst:
                     worst, where, mode = c/val, r["X"], md
-        # the joint: 2 screws on the tension side over the lever of the section height; compression relieves them
-        mb = m.members[f"BM{ij}"]; r = rows[ij]
-        T = abs(mb.moment("Mz", 0, nm))/(0.8*r["h"]) - abs(min(0, mb.axial(0, nm)))/2
-        # capacity on the tension side: half the screws pulling out, or (glued ledge) the glue over half the ledge
-        cap = (var.get("screws", 4)/2*SCREW_PULL if not var.get("glued")
-               else MAT["glue_lw"]["tau"]*sc["ledge_len"]*r["per_cav"]/2)
-        if T > 1e-12 and cap/T < worst:
-            worst, where, mode = cap/T, j, "body_nose | body_tail joint: " + ("glue on the ledge" if var.get("glued") else "screw pull-out")
+        # the joints: 2 screws on the tension side over the lever of the section height; compression relieves them
+        for ij, xj, jn in joints:
+            mb = m.members[f"BM{ij}"]; r = rows[ij]
+            T = abs(mb.moment("Mz", 0, nm))/(0.8*r["h"]) - abs(min(0, mb.axial(0, nm)))/2
+            # capacity on the tension side: half the screws pulling out, or (glued ledge) the glue over half the ledge
+            cap = (var.get("screws", 4)/2*SCREW_PULL if not var.get("glued")
+                   else MAT["glue_lw"]["tau"]*sc["ledge_len"]*r["per_cav"]/2)
+            if T > 1e-12 and cap/T < worst:
+                worst, where, mode = cap/T, xj, jn + " joint: " + ("glue on the ledge" if var.get("glued") else "screw pull-out")
         out.append(dict(case=nm, k=kk, F_fail=worst, X=where, mode=mode, U=worst**2/(2*kk)))
     r5 = min(rows, key=lambda r: abs(r["X"] - (sc["X_NOSE"] + 5)))
     for q in out:
@@ -983,7 +986,7 @@ def report(D, a):
         comp.append(("shell shear (torsion)", c, float(RA[c]["tau_shell"].max()/MAT["lwpla"]["tau"]), "Bredt"))
         comp.append(("root face glue joint (shell to fuselage)", c, float(st[0]/MAT["glue_lw"]["st"]), "tension in the glue, model A"))
         k1 = min(int(np.argmin(abs(D.s - sc["s1"]))), len(D.s) - 2)
-        comp.append(("sleeve joint glue (s1)", c, st[k1]*sc["lw"]/sc["joint_len"]/MAT["glue_lw"]["tau"], "lap shear over joint_len"))
+        if sc["s1"] > 0: comp.append(("sleeve joint glue (s1)", c, st[k1]*sc["lw"]/sc["joint_len"]/MAT["glue_lw"]["tau"], "lap shear over joint_len"))
         for key, lbl in JCOMP:
             at = {"sleeve": JR[c]["sleeve_at"] and f"{JR[c]['sleeve_at'][0]}, Y {JR[c]['sleeve_at'][1]:.0f}",
                   "bear": JR[c]["bear_at"] and f"{JR[c]['bear_at'][0]}, Y {JR[c]['bear_at'][1]:.0f}", "glue": JR[c]["glue_at"]}.get(key)
@@ -1328,7 +1331,7 @@ def report(D, a):
     L += ["", "### Nose and fuselage joint", "", "The first 10 mm of the nose crush locally (the tip's wall takes ≈ "
           f"{NOSE[0]['F_tip']:.0f} N); behind it the fuselage wall (skin + cavity line with the diagonal rib webs between them, the "
           "hatch slot open: the flush hatches carry nothing) takes the strike back to the wing (clamped at the joiner). The "
-          f"`body_nose | body_tail` joint at X {sc['body_split']:g} is checked too: on the tension side of the bending two of its four M2 screws "
+          f"`{'body_mid' if sc['body_mid'] < 1e3 else 'body_nose'} | body_tail` joint at X {sc['body_split']:g}{' and body_mid' + chr(39) + 's front joint are' if sc['body_mid'] < 1e3 else ' is'} checked too: on the tension side of the bending two of its four M2 screws "
           f"pull out (≈ {SCREW_PULL:g} N each, ASSUMED for self-tapping screws in LW-PLA).", "",
           "| strike | k (N/mm) | F at failure (N) | at X | mode | U (mJ) | m_eff (g) | elastic up to (m/s) | with a 20 / 30 mm crush cap (m/s) |",
           "|---|---:|---:|---:|---|---:|---:|---:|---|"]
@@ -1421,7 +1424,7 @@ def report(D, a):
     jnt = [q for q in NSTUDY if q["var"].get("glued") and len(q["var"]) == 1][0]
     two = [q for q in NSTUDY if "faces" in q["var"] and len(q["var"]) == 1][0]
     grd = [q for q in NSTUDY if "grid" in q["var"]][0]
-    rec.append(f"**Fuselage joint**: a nose-down knock of only {NOSE[1]['F_fail']:.0f} N pulls the `body_nose | body_tail` screws out ({NOSE[1]['mode']}). "
+    rec.append(f"**Fuselage joint**: a nose-down knock of only {NOSE[1]['F_fail']:.0f} N pulls the fuselage joint's screws out ({NOSE[1]['mode']}). "
                f"Gluing the joint over its {sc['ledge_len']:g} mm ledge (the hatches give access to everything inside) raises that to "
                f"{jnt['res'][1]['F_fail']:.0f} N at no extra mass; more screws help little.")
     rec.append(f"**Nose wall**: a head-on strike breaks the wall {NOSE[0]['X'] - sc['X_NOSE']:.0f} mm behind the tip at {NOSE[0]['F_fail']:.0f} N "

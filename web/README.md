@@ -3,15 +3,15 @@
 One self-contained HTML file (`dist/flyingwing.html`, ~15 MB) that designs an aircraft with the FlyingWing
 library without installing anything: open it from disk (double-click), no server, nothing uploaded.
 
-* **New design** (wizard, opens on the first visit): the main configuration in six steps - wingspan (any from 50 cm to 3 m: the number of wing sections follows from it and the printer), mission (sport / soaring, FPV, payload drop), motor or glider, fin / winglets / both, control
+* **New design** (wizard, opens on the first visit): the main configuration in six steps - wingspan (any from 50 cm to 3 m: the wing is cut into as few sections as the printer's height allows, down to one part per wing), mission (sport / soaring, FPV, payload drop), motor or glider, fin / winglets / both, control
   surfaces (wing servos, full-span elevons with wing or fuselage servos, elevons + flaperons), printer and name. Every
   option is offered at every size. It starts from the closest repository design (never from one made with the designer) and overrides the flags that differ,
   with the values that go with them from a same-size design that has the feature; where no design of that size has it,
   they are adapted from the nearest one (`src/wizard.js`, `ADAPT`): the FPV camera at the same place on the hatch, the
   drop bay, its payload and the belly pod scaled with the root chord (the top hatch shortened to end ahead of the
-  slot), flaperons on a 2-section wing by switching it to 4 equal sections. The design is then balanced: the neutral
-  point of the wing with or without winglets (`NP_SHIFT`), a longer nose (`nose_ext`, up to the printer's height) where
-  the battery must sit further forward for the target static margin, a lighter battery where a glider is nose-heavy; what
+  slot), flaperons on a 1- or 2-section wing by switching it to 3 sections. The design is then balanced: the neutral
+  point of the wing with or without winglets (`NP_SHIFT`), a longer nose (`nose_ext`; beyond the printer's height
+  with a third fuselage section, `body_mid_len`) where the battery must sit further forward for the target static margin, a lighter battery where a glider is nose-heavy; what
   still misses is listed on the last step. Every combination of the chosen size is
   checked in the background: each option shows how many combinations pass the design checks, the last step the
   failing checks of the exact choice. In the parameter panel, settings that need each other change together
@@ -34,7 +34,7 @@ library without installing anything: open it from disk (double-click), no server
   materials, all parameters), opened by a sheet of the key figures, as a standalone HTML page, a PDF (A4) or formatted
   plain text. Dynamic modes, structure, aeroelastics, propulsion, flight checks and service loads need the desktop tools
   and are named there with their make target.
-* **Quick optimise**: the lifting-line optimiser of `tools/optimize_wing.py` (airfoil per station, sweep, washout,
+* **Lightweight optimisation**: the lifting-line optimiser of `tools/optimize_wing.py` (airfoil per station, sweep, washout,
   twist shape, plus any numeric parameter you add) on complete candidate designs, in parallel workers. The
   battery must balance each candidate from inside its bay: where it cannot, the nose grows (`nose_ext`). Limits the start
   design itself misses (yaw, stall, hinge depth, ...) are loosened to its values and named in the log, unless you choose
@@ -47,7 +47,7 @@ library without installing anything: open it from disk (double-click), no server
   its outer shape first, the STL itself once exported. Single STLs, or a ZIP with the STLs, the `.scad` and the report
   (text, HTML and PDF). A change of the design drops the STLs exported before it.
 
-* **Full run** (with the local server, `tools/server.py`, http://localhost:8765): one button saves the design into `designs/` and runs
+* **Heavyweight optimisation** (with the local server, `tools/server.py`, http://localhost:8765): one button saves the design into `designs/` and runs
   `tools/pipeline.py`: analyse the configuration, optimise it into a new design (`<name>_opt`), analyse that, check every part for
   vase mode, write the full report and the build instructions. A progress bar, then the figures before and after, the documents (HTML, PDF, one ZIP)
   and *Open the new configuration*. Without a server the tab says how to install and start it and offers the scripts of `setup/`.

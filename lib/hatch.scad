@@ -199,6 +199,11 @@ module ht_slits(xa, xb) difference() {
 }
 HT_XA = min(HT_XO, HK_X1);
 HATCH_XS = [HT_XA, HT_XHE];
+// room (mm) round body_mid's joint to body_nose (its ledge, the inset cavity behind it): to the hatch's magnet pockets, screw
+// sockets and their bosses, and to the hook plate ahead of it (where hatch_nose is put in, HK_SLIDE further aft)
+BM_ROOM = !BM_ON ? [99, 99] : let(a = BM_X - ledge_len - 1, b = BM_X + 2 + LG_I)
+  [min([for (z = concat([for (m = HT_MAGS) [m - HM_R*1.5, m + HM_R*1.5]], [for (k = [0:len(HT_SCR) - 1]) [HT_SCR[k] - HSC_RB*1.5, HT_SCR[k] + HSC_RB*1.5 + HSC_BOSS[k]]]))
+          max(z[0] - b, a - z[1])]), a - (HK_X0 + HK_SLIDE)];
 module hatch_nose_ac() difference() {
   union() {
     ring_loft(x_seq(HT_XO + 0.05, hatch_split - 0.1, 0, HT_BP), function(X) ht_ring(X));

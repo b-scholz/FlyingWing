@@ -27,7 +27,7 @@ CZ_D = BR_B;                                               // slit-free margin a
 function b_stg_a(X, y) = rib_stagger <= 0 ? 0 :
   let(yy = abs(y), t = b_up(X, yy) - b_lo(X, yy), m = b_mid(X, yy),
       a0 = min(rib_stagger*t/2, (t - BR_B)/2 - 2*body_lw, b_ye(X) - yy - 2),
-      mg = 0.2 + (abs(X - body_split) < ledge_len + LG_I + 3 ? LG_I : 0),
+      mg = 0.2 + (min([for (j = BJ) abs(X - j)]) < ledge_len + LG_I + 3 ? LG_I : 0),
       ac = X >= CAV_X0 && yy < cav_a(X) ? min(cav_ceil(X, yy) - m, m - cav_floor(X, yy)) - BR_B/2 - mg : 99)
   max(0, min(a0, ac));
 // the rib-free zone round the cavity (d = its margin): the cavity's ring with its side ends bulged out to a flat over the
@@ -56,12 +56,12 @@ module cav_zone_loft(xa, xb, d, tail) let(cs = x_seq(xa, xb, 3, CAV_BP), Xc = fu
 function b_band_ring_st(X, sg) = let(ye = b_ye(X) + 2, ys = [for (j = [0:OM]) ye*cos(180*j/OM)],
                                      m = [for (y = ys) b_mid(X, y) + sg*b_stg_a(X, y)])
   concat([for (j = [0:OM]) [X, ys[j], m[j] + BR_B/2]], [for (j = [OM:-1:0]) [X, ys[j], m[j] - BR_B/2]]);
-// the band from xa to xb of body_tail (tail: prints on its base, z = tail_x - X) or body_nose (z = body_split - X)
+// the band from xa to xb of a fuselage part (tail: which one, bp_bed: it prints nose up, z = bp_bed - X)
 module b_band(xa, xb, tail) let(cs = x_seq(xa, xb, 3), cl = function(X) min(max(X, X_NOSE + 0.1), tail_x))
   if (rib_stagger <= 0) ring_loft(cs, function(X) b_band_ring(cl(X)));
   else let(P = [for (X = cs) [for (p = b_band_ring_st(cl(X), 1)) [X, p[1], p[2]]]],
            M = [for (X = cs) [for (p = b_band_ring_st(cl(X), -1)) [X, p[1], p[2]]]])
-    loft(stair_rings(cs, P, M, tail ? tail_x : body_split, -1));
+    loft(stair_rings(cs, P, M, bp_bed(tail), -1));
 
 // channels: [axis start, axis end (right side), radius]; the zone is the axis +- dz vertically
 // (dz: reaches the band) hulled with the band point L = (r + dz)/tan(taper) further forward
@@ -106,7 +106,7 @@ module br_slits(xa, xb, tail) if (body_ribs) difference() {
   b_band(xa - 1, xb + 1, tail);
   if (xb > CAV_X0) cav_zone_loft(max(xa - 1, CAV_X0), xb + 1, CZ_D, tail);
   if (!tail && xa < CAV_X0 && xb > CAV_X0) cav_zone_front();
-  if (tail) jb_groove(-CZ_D*sqrt(2));                         // (the joiner base's floor groove)
+  if (tail == true) jb_groove(-CZ_D*sqrt(2));                         // (the joiner base's floor groove)
   for (j = [0:len(CHANNELS) - 1]) channel_zone(CHANNELS[j], j, true);
   if (root_cap) for (k = RF_K) if (jt_on(k))                  // the joiner tunnels (a bridge round them; + their slide in X)
     channel_zone([rc_pt(k, jt_y0(k) - BR_B), rc_pt(k, bw + 2), jt_r(k) + BR_B], k, true);
@@ -116,7 +116,7 @@ module br_slits(xa, xb, tail) if (body_ribs) difference() {
   drop_pocket_zones();
   ar_zone(xa, xb);                                           // the alignment rods' channels and slits
   st_zones();                                                // the servo trays' sockets
-  if (tail && fin) fin_groove_zone(xa, xb);                  // the fin's groove
+  if (tail == true && fin) fin_groove_zone(xa, xb);                  // the fin's pocket
   fs_bay(FS_PS + BR_B + 0.3);                                // no ribs in the pod's skin round the servo bay
 }
 
@@ -339,10 +339,11 @@ module cg_marker() if (cg_mark > 0) let(xs = [CG_TGT - cg_mark - 0.05, CG_TGT, C
 //  Joints: the ledge on body_tail into body_nose's cavity; body_tail's cavity over the tail cone's ledge
 // ---------------------------------------------------------------------
 // ledge: body_tail's cavity wall continued ledge_len into body_nose's cavity
-module ledge() let(xa = body_split - ledge_len, xb = body_split) difference() {
+// (j: the joint, bed: X of the bed of the part that carries it; body_mid's into body_nose's cavity)
+module ledge(j = body_split, bed = tail_x) let(xa = j - ledge_len, xb = j) difference() {
   cav_loft(xa, xb, -ledge_clear, false);
   cav_loft(xa - 1, xb + 1, -LG_I, false);
-  keel_dr(xa - 1, xb + 1, tail_x);
+  keel_dr(xa - 1, xb + 1, bed);
   hatch_cut();                                             // no ledge wall floating over the slots
   drop_cut();
 }
@@ -356,13 +357,13 @@ module bt_cav_limit() let(x0 = tail_x - ledge_len - 0.5, w = LH_Y + ledge_clear,
 }
 
 // ---------------------------------------------------------------------
-//  The two parts (aircraft frame)
+//  The parts (aircraft frame)
 // ---------------------------------------------------------------------
-module body_nose() let(xb = body_split) difference() {
+module body_nose() let(xb = BM_X) difference() {
   f_loft(concat([X_NOSE + 0.05], x_seq(X_NOSE + 0.5, xb, 0, concat([for (k = [1:8]) X_NOSE + 0.5 + k*k/4], CAV_BP))));
   if (xb > CAV_X0) {
     difference() { cav_loft(CAV_X0, xb + 1, 0, false); hatch_socket_bosses(); }
-    keel_dr(CAV_X0, xb + 1, body_split);
+    keel_dr(CAV_X0, xb + 1, xb);
     ar_voids(X_NOSE, xb + 1);
     hatch_cut();
     hatch_pockets(true);
@@ -374,13 +375,32 @@ module body_nose() let(xb = body_split) difference() {
   br_slits(X_NOSE - 1, xb + 1, false);
   cg_marker();
 }
+// the section between them (body_mid_len > 0): a straight piece of the same shell, its ledge in body_nose's cavity, body_tail's in its own
+module body_mid() if (BM_ON) let(xa = BM_X, xb = body_split) union() {
+  difference() {
+    f_loft(x_seq(xa, xb, 3, CAV_BP));
+    difference() { cav_loft(xa - 1, xb + 1, 0, "mid"); hatch_socket_bosses(); }
+    keel_dr(xa - 1, xb + 1, xb);
+    ar_voids(xa, xb + 1);
+    hatch_cut();
+    hatch_pockets(true);
+    hatch_sockets();
+    drop_cut();
+    drop_pockets(true);
+    fs_bay();
+    br_slits(xa - 1, xb + 1, "mid");
+    cg_marker();
+  }
+  ledge(BM_X, body_split);
+}
 module body_tail() let(xa = body_split) union() {
   difference() {
     union() {
       difference() {
-        union() { f_loft(x_seq(xa, tail_x, 3, CAV_BP)); fin_saddle(xa, tail_x); }
+        f_loft(x_seq(xa, tail_x, 3, CAV_BP));
         difference() { intersection() { cav_loft(xa - 1, tail_x + 1, 0, true); bt_cav_limit(); } hatch_socket_bosses();
-                       ar_bosses(1, tail_x - AR_L[1][0] - 0.01, tail_x + 1, false); }
+                       ar_bosses(1, tail_x - AR_L[1][0] - 0.01, tail_x + 1, false);
+                       fin_shell(xa, tail_x + 1); }        // (the fin's pocket hangs in it)
         keel_dr(xa - 1, tail_x + 1, tail_x);
         ar_voids(xa, tail_x + 1);                          // (not into the ledge ahead of body_split)
         hatch_cut();
@@ -391,7 +411,7 @@ module body_tail() let(xa = body_split) union() {
         cg_marker();
         fs_bay();
         br_slits(xa - 1, tail_x + 1, true);
-        if (fin && FIN_XF < tail_x) fin_slot();                // (a fin root that reaches ahead of the cone)
+        if (fin && FG_X0 < tail_x) fin_slot();                // (a fin root that reaches ahead of the cone)
         jb_groove();
         st_sockets();                                      // (the servo trays' screws)
       }
@@ -401,6 +421,6 @@ module body_tail() let(xa = body_split) union() {
   }
   ledge();
 }
-module body_ac() { body_nose(); body_tail(); }
+module body_ac() { body_nose(); body_mid(); body_tail(); }
 // solid outer fuselage (joiner reference)
 module body_solid(xa = X_NOSE + 0.05, xb = tail_x) f_loft(x_seq(max(xa, X_NOSE + 0.05), xb, 3));

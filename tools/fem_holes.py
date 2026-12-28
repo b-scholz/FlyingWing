@@ -44,16 +44,16 @@ S2 = math.sqrt(2)
 HEXPORT = r"""
 include <@DESIGN@>
 part = "none";
-HX_P = concat([["root", hole_cands(0, s1, [0, 0], CH_ROOT, undef, sec_face(0), cable = true)]],
-  two_sec ? [] : [for (k = [0:mid_count - 1]) [mid_name(k), hole_cands(mid_s(k), mid_s(k + 1), [0, 0], ch_mid(k), undef, sec_face(k + 1), cable = true)]],
-  [[two_sec ? "outer" : "flap", hole_cands(s2, FL_END, servo_cell() - [ribgrid/2, 0], CH_FLAP, SV_CELL, true, cable = true)]],
+HX_P = concat(one_sec ? [] : [["root", hole_cands(0, s1, [0, 0], CH_ROOT, undef, sec_face(0), cable = true)]],
+  [for (k = [0:1:MIDN - 1]) [mid_name(k), hole_cands(mid_s(k), mid_s(k + 1), [0, 0], ch_mid(k), undef, sec_face(k + 1), cable = true)]],
+  [[one_sec ? "wing" : two_sec ? "outer" : "flap", hole_cands(s2, FL_END, servo_cell() - [ribgrid/2, 0], CH_FLAP, SV_CELL, true, cable = true)]],
   two_sec ? [] : [["tip", hole_cands(s3, S - TCAP, [0, 0], CH_TIP, undef, true)]]);
 echo(str("HOLEJSON ", [[holes ? 1 : 0, hole_len, hole_height, hole_min_t, hole_shrink, ribgrid, line_width, rho_wing, hole_rim],
   [for (q = HX_P) [q[0], len(HOLES_LIST_OF(q[0])), q[1]]]]));
 """
 # the as-built hole count per part (a cross-check of the replay)
 HEXPORT = HEXPORT.replace("len(HOLES_LIST_OF(q[0]))",
-    "len(q[0] == \"root\" ? HOLES_ROOT : q[0] == \"tip\" ? HOLES_TIP : (q[0] == \"flap\" || q[0] == \"outer\") ? HOLES_FLAP "
+    "len(q[0] == \"root\" ? HOLES_ROOT : q[0] == \"tip\" ? HOLES_TIP : (q[0] == \"flap\" || q[0] == \"outer\" || q[0] == \"wing\") ? HOLES_FLAP "
     ": HOLES_MIDS[q[0] == \"mid\" ? 0 : ord(q[0][3]) - ord(\"1\")])")
 
 LIM = dict(rim_lines=3, post_lines=3, a_min=3.0, crash_keep=0.90, press_N=20.0, cp=2.0, flange_lines=10, margin=0.8)   # ASSUMED limits / loads

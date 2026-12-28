@@ -73,7 +73,7 @@ The `.scad` file becomes the input to the desktop engineering and manufacturing 
 
 ### 4. Run engineering analysis and generate reports
 
-With the [local server](README.md#local-server), the **Run** button of the *Full run* tab does steps 2, 4 and 5 at once: it analyses the design, optimises it into a new one, analyses that, checks every part and writes the documents (`python tools/pipeline.py designs/<name>.scad` does the same).
+With the [local server](README.md#local-server), the **Run** button of the *Heavyweight optimisation* tab does steps 2, 4 and 5 at once: it analyses the design, optimises it into a new one, analyses that, checks every part and writes the documents (`python tools/pipeline.py designs/<name>.scad` does the same).
 
 For a single design without optimisation, use the repository's Makefile.
 

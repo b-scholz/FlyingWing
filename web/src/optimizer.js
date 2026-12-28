@@ -4,7 +4,7 @@
 //  Objective: the best trimmed glide ratio over CL 0.36 .. 0.60 with the CG at one of the static margins
 //  `sms` (whichever is best). Hard constraints (infeasible candidates are discarded):
 //    * elevon trim |delta| <= 4 deg at that CG and CL, battery centre for that CG inside the bay; a battery that must
-//      sit ahead of it lengthens the nose (nose_ext, up to the printer's height). The margin with the battery at the aft end of
+//      sit ahead of it lengthens the nose (nose_ext; beyond the printer's height with a third fuselage section, body_mid_len). The margin with the battery at the aft end of
 //      its bay is tried too (a nose-heavy design reaches no smaller one)
 //    * yaw: Cn_beta > 0, yaw in a steady roll >= yawMin (adverse limit)
 //    * dihedral (estimate only): the smallest with a neutral spiral and Cl_beta <= -0.02, <= 5 deg
@@ -51,7 +51,8 @@ export const DEFAULTS = {
 };
 
 const OUT = ["ld", "sm", "cl", "de", "e", "clb0", "kdh", "cnb", "cnr", "clr", "cnroll", "clst", "etast",
-             "main", "rear", "servo", "hinge", "xbatt", "np", "cg", "mac", "auw", "phat", "a3", "a5", "a7", "miss", "trimx", "room"];
+             "main", "rear", "servo", "hinge", "xbatt", "np", "cg", "mac", "auw", "phat", "a3", "a5", "a7", "miss", "trimx", "room", "mid"];
+const MIDS = [60, 80, 100, 120, 140, 160];      // body_mid_len tried where body_nose alone would be taller than the printer
 
 export function snippet(o) {
   const xb = o.bay === "hatch" ? ["-125", "0"] : o.bay === "any" ? ["-1e9", "1e9"] : ["BAY[0]", "BAY[1]"];
@@ -76,7 +77,7 @@ __hinge = min(concat([for (i = [0:HS_N-1]) hs_depth("elevon", i)], [for (i = [0:
 __xb = (__best[5]*AUW - MX)/battery_mass;
 __opt = [__best[0], __best[1], __best[2], __best[3], __best[4], ST_CLB_SW, __kdh, ST_CNB, ST_CNR, ST_CLR, ST_CN_ROLL, CL_STALL,
          ETA_STALL, __sp(0), __sp(1), __servo, __hinge, __xb, NP, __best[5], MAC, AUW, ST_PHAT, LL_A[1]/LL_A[0], LL_A[2]/LL_A[0], LL_A[3]/LL_A[0],
-         __miss(__best), __trimx(__best), bed[2] - (body_split - X_NOSE)];
+         __miss(__best), __trimx(__best), bed[2] - (BM_X - X_NOSE), min(BM_ROOM)];
 `;
 }
 
@@ -101,6 +102,8 @@ const LIMITS = [
   ["main spar room", (r) => r.main, () => 0, 1, 1, 0.1, 1, " mm"],
   ["rear spar room", (r) => r.rear, () => 0, 1, 1, 0.1, 1, " mm"],
   ["servo fit", (r) => r.servo, () => 0, 1, 1, 0.1, 1, " mm"],
+  ["room under the printer's height for the nose", (r) => r.room, () => 0, 1, 5, 0.1, 0, " mm"],
+  ["room for the joint of body_mid", (r) => r.mid, () => 0, 1, 5, 0.1, 0, " mm"],
   ["hinge slot depth", (r, o) => r.hinge + o.hingeMin, (o) => o.hingeMin, 1, 1, 0.1, 1, " mm"],
 ];
 // the limits a start design misses, loosened to what it has: {name: limit}
@@ -134,7 +137,7 @@ export function startState(value, o) {
   const tw = (value("prandtl_twist_k") ?? "").match(/-?[\d.]+/g)?.map(Number);
   const st = { u: rows.map((r) => r.u), uText: rows.map((r) => r.uText), af0: rows.map((r) => r.name), cm0: rows.map((r) => r.cm),
                af: rows.length ? rows.map((r) => r.name) : undefined, sweep: num("sweep"), washout: num("washout"), k1: tw?.[0], k2: tw?.[1], extra: {} };
-  if (o.autoNose) st.nose = num("nose_ext") || 0;
+  if (o.autoNose) { st.nose = num("nose_ext") || 0; if (num("body_mid_len") > 0) st.mid = num("body_mid_len"); }
   const ls = (value("load_shape") ?? "").match(/-?[\d.]+(?:\s*\/\s*[\d.]+)?/g)
     ?.map((t) => t.includes("/") ? t.split("/").map(Number).reduce((a, b) => a / b) : Number(t));
   if (o.twist === "load" && ls?.length) st.ls = ls;
@@ -152,6 +155,7 @@ export function stateOverrides(s) {
   if (s.k1 !== undefined) ov.prandtl_twist_k = `[${s.k1}, ${s.k2}, ${+(1 - s.k1 - s.k2).toFixed(4)}]`;
   if (s.ls) ov.load_shape = `[${s.ls.map((x) => +x.toFixed(4)).join(", ")}]`;
   if (s.nose !== undefined) ov.nose_ext = String(s.nose);
+  if (s.mid) ov.body_mid_len = String(s.mid);
   for (const [k, v] of Object.entries(s.extra || {})) ov[k] = String(v);
   return ov;
 }
@@ -168,7 +172,13 @@ export async function optimize({ start, cand, o, evalState, log, progress, stopp
   const run = async (s) => {
     let e = await evalOne(s);
     // the battery must sit ahead of its bay: the nose that much longer (its own weight and lift change the balance a little)
-    for (let k = 0; grow && k < 3 && e.r?.miss > 0 && e.r.room >= 1; k++) {
+    for (let k = 0; grow && k < 5 && e.r?.miss > 0; k++) {
+      if (e.r.room < 1) {                                  // body_nose is as tall as the printer: a (longer) body_mid behind it
+        const t = await Promise.all(MIDS.filter((m) => m > (e.st.mid || 0)).map((m) => evalOne({ ...e.st, mid: m }))), n = t.find((x) => x.r && x.r.mid >= 0 && x.r.room >= 1);
+        if (!n) break;
+        e = n;
+        continue;
+      }
       const n = await evalOne({ ...e.st, nose: e.st.nose + Math.min(Math.floor(e.r.room), Math.ceil(e.r.miss * 1.05 + 1)) });
       if (!n.r || !(n.r.miss < e.r.miss)) break;
       e = n;
@@ -186,7 +196,7 @@ export async function optimize({ start, cand, o, evalState, log, progress, stopp
     return `${tag}: L/D ${r.ld.toFixed(2)} (SM ${r.sm.toFixed(0)} %, CL ${r.cl.toFixed(2)}, trim ${r.de >= 0 ? "+" : ""}${r.de.toFixed(1)} deg, e ${r.e.toFixed(3)}) ` +
       `af ${s.af ? s.af.join("/") : "-"} sweep ${s.sweep} ` +
       (s.ls ? `load_shape [${s.ls.join(", ")}] (realised A3/A1 ${r.a3.toFixed(3)}, A5/A1 ${r.a5.toFixed(3)})` : `washout ${s.washout} k [${s.k1}, ${s.k2}] (load A3/A1 ${r.a3.toFixed(3)})`) +
-      (s.nose ? ` nose_ext ${s.nose}` : "") + Object.entries(s.extra || {}).map(([k, v]) => ` ${k} ${v}`).join("") +
+      (s.nose ? ` nose_ext ${s.nose}` : "") + (s.mid ? ` body_mid_len ${s.mid}` : "") + Object.entries(s.extra || {}).map(([k, v]) => ` ${k} ${v}`).join("") +
       `; dihedral ${r.dihedral.toFixed(1)}, Cn_beta ${r.cnb.toFixed(4)}, stall CL ${r.clst.toFixed(2)} at eta ${r.etast.toFixed(2)}, AUW ${r.auw.toFixed(0)} g` +
       (res.s > 0 ? "" : ` [INFEASIBLE: ${res.why}]`);
   };

@@ -129,7 +129,7 @@ module ring_loft(xs, R) loft([for (X = xs) [for (p = R(X)) [X, p[0], p[1]]]]);
 //  the rib webs (rib grid below) and a single cavity line, the webs fused to it across
 //  a bridge. A keel cut on the centre line from the top into the cavity keeps every
 //  layer one vase loop.
-//  Hatch: a stepped slot through the top wall from the battery bay to just ahead of the fin's groove,
+//  Hatch: a stepped slot through the top wall from the battery bay to just ahead of the fin's pocket,
 //  hatch_w wide (narrowed to the cavity at its front), closed by two flush hatches (below).
 //  Joint: body_tail carries a ledge (2 lines, ledge_len) that continues its cavity wall
 //  above its joint face into body_nose's cavity with ledge_clear all round; under the
@@ -140,7 +140,15 @@ LG_T  = 2*body_lw;                                         // ledge wall
 LG_I  = ledge_clear + LG_T;                                // inset of body_tail's cavity at the joint
 TN    = tan(rib_taper_angle);
 E_A   = [for (a = [0:15:180]) [cos(a), sin(a)]];          // directions for the in-layer erosion
-function cav_ins(X) = X < body_split ? 0 : X <= body_split + 2 ? LG_I : max(0, LG_I - (X - body_split - 2));
+// (body_mid_len > 0: a section body_mid between body_nose and body_tail, for a nose longer than the printer is high: its joint to
+// body_nose at BM_X like the one at body_split, the ledge on the part behind it)
+BM_ON = body_mid_len > 0;
+BM_X  = body_split - max(0, body_mid_len);                 // aft end of body_nose
+BJ    = BM_ON ? [body_split, BM_X] : [body_split];         // the joints with a screwed ledge
+function jt_ins(X, j) = X < j ? 0 : X <= j + 2 ? LG_I : max(0, LG_I - (X - j - 2));
+function cav_ins(X) = BM_ON && X < body_split ? jt_ins(X, BM_X) : jt_ins(X, body_split);
+// the fuselage parts by their tail argument: false body_nose, "mid" body_mid, true body_tail: X of the print bed (nose up), front end
+function bp_bed(t) = t == "mid" ? body_split : t ? tail_x : BM_X;
 // section at X eroded by e: upper / lower surface at y, half width
 function sec_up_in(X, y, e, ye) = min([for (q = E_A) let(yt = y - e*q[0]) if (abs(yt) <= ye) b_up(X, yt) - e*q[1]]);
 function sec_lo_in(X, y, e, ye) = max([for (q = E_A) let(yt = y - e*q[0]) if (abs(yt) <= ye) b_lo(X, yt) + e*q[1]]);
@@ -162,8 +170,8 @@ CAV_X0 = bisect(function(X) min(b_up(X, 0) - b_lo(X, 0) - 2*body_wall - 4, b_ye(
 GR_X  = [for (i = [0, 1]) spar_axis_pt(i, 0)[0] - joiner_groove_off];
 function gr_p(X) = joiner_groove_h <= 0 ? 0 : max([for (g = GR_X) min(joiner_groove_h, max(0, joiner_groove_h + joiner_groove_tip/2 - abs(X - g)))]);
 GR_BP = joiner_groove_h <= 0 ? [] : [for (g = GR_X, o = [-1, 1], w = [joiner_groove_tip/2, joiner_groove_tip/2 + joiner_groove_h]) g + o*w];
-CAV_BP = qsort(concat(GR_BP, [body_split, body_split + 2, body_split + 2 + LG_I, HATCH_XF, hatch_x[1], for (k = [1:6]) CAV_X0 + k*k*0.4]));
-function cav_i(X, tail) = tail ? cav_ins(X) : 0;
+CAV_BP = qsort(concat(GR_BP, [for (j = BJ) each [j, j + 2, j + 2 + LG_I]], [HATCH_XF, hatch_x[1], for (k = [1:6]) CAV_X0 + k*k*0.4]));
+function cav_i(X, tail) = tail == "mid" ? jt_ins(X, BM_X) : tail ? cav_ins(X) : 0;
 module cav_loft(xa, xb, d = 0, tail = true)
   ring_loft(x_seq(xa, xb, 3, CAV_BP), function(X) let(Xc = min(max(X, CAV_X0), tail_x)) cav_ring(Xc, d + (tail ? gr_p(X) : 0), cav_i(X, tail)));
 // height of the cavity at X, Y (2 walls less than the fuselage)
@@ -175,17 +183,20 @@ function cav_mid(X) = let(Xc = min(max(X, CAV_X0), tail_x)) b_mid(Xc, 0);
 // sits at Y = +keel_stagger on even layers and -keel_stagger on odd ones (util.scad: stair_rings), so a layer's butt joint
 // lies on the solid top wall of the layers above and below it (brickwork) instead of one seam stacked through every layer.
 // None over the fin's root slot (fin_slot: the tab, glued in, bridges it; a slit beside it would leave slivers of its wall).
-function keel_a(X) = fin && X > FIN_XF - 3 && X < FIN_XTE + 3 ? 0 : keel_stagger;
-function keel_ring(X, y) = [[y + slit_w/2, cav_mid(X)], [y + slit_w/2, 200], [y - slit_w/2, 200], [y - slit_w/2, cav_mid(X)]];
-module keel(xa, xb, bed = undef) let(cs = x_seq(xa, xb))
+function keel_a(X) = fin && X > FIN_XE - 3 && X < FIN_XTE + 3 ? 0 : keel_stagger;
+// (it starts below the fin's pocket where that hangs lower than the cavity's mid height: z0, or the pocket's shell less 0.5)
+function fg_kz(X, z0) = fin && X > FIN_XE - 3 && X < FIN_XTE + 3 ? min(z0, fg_s(max(X, FIN_XE)) - 0.5) : z0;
+function keel_ring(X, y) = let(z = fg_kz(X, cav_mid(X))) [[y + slit_w/2, z], [y + slit_w/2, 200], [y - slit_w/2, 200], [y - slit_w/2, z]];
+function fg_kb() = fin ? [FIN_XE, FIN_XF, FIN_XR] : [];
+module keel(xa, xb, bed = undef) let(cs = x_seq(xa, xb, 0, fg_kb()))
   if (keel_stagger <= 0 || is_undef(bed)) ring_loft(cs, function(X) keel_ring(X, 0));
   else let(P = [for (X = cs) [for (p = keel_ring(X, keel_a(X))) [X, p[0], p[1]]]],
            M = [for (X = cs) [for (p = keel_ring(X, -keel_a(X))) [X, p[0], p[1]]]])
     loft(stair_rings(cs, P, M, bed, -1));
 // ledge screws (M2 x 12 self-tapping through body_nose's top and floor walls into the ledge)
 // (the slot crosses the joint: the top screws sit beside it, the floor screws under the battery bay)
-LG_SCREWS = concat([for (y = [-hatch_w/2 - 8, hatch_w/2 + 8]) [body_split - ledge_len/2, y, true]],
-                   [for (y = [-12, 12]) [body_split - ledge_len/2, y, false]]);
+LG_SCREWS = [for (j = BJ) each concat([for (y = [-hatch_w/2 - 8, hatch_w/2 + 8]) [j - ledge_len/2, y, true]],
+                                      [for (y = [-12, 12]) [j - ledge_len/2, y, false]])];
 
 // tail joint (body_tail | body_end): the tail cone's ledge is hat-shaped. The cavity is a lens with sharp V-tips at its
 // sides, which a printed line cannot follow (body_tail's cavity tips fill up, the ledge's stay pointed: it would bind),

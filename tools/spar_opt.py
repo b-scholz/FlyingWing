@@ -169,7 +169,7 @@ def new_failures(design, l, cur_bad):
 def end_limits(sc):
     """where the main and the rear rod may end (mm from the root face): the assertions of lib/layout.scad, 5 mm inside"""
     S, wl = sc["S"], sc["winglet"]
-    lo = sc["s2"] + 15 if sc["two_sec"] else 0.25*sc["S_END"]
+    lo = max(sc["s2"] + 15, 0.25*sc["S_END"]) if sc["two_sec"] else 0.25*sc["S_END"]
     main = sc["S_END"] - 6 if wl else S - sc["tip_cap"] - 5
     rear = sc["S_END"] - 6 if wl else (sc["s3"] if sc["s3"] > sc["s2"] else S) - 5
     return (lo, main), (lo, rear)

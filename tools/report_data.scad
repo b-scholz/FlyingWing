@@ -46,8 +46,8 @@ RD = [WING, BODY, CONE, SPAN, POLAR, [for (i = ITEMS) [i[0], i[1]]], [
   ["cd_rough", cd_rough], ["elevon_throw", elevon_throw], ["dihedral", dihedral], ["CL_LDBEST", LD_BEST[0]],
   ["LD_BEST", LD_BEST[1]], ["SM_ZERO", SM_PCT], ["X_BATT_TGT", X_BATT_TGT], ["bed_x", bed[0]], ["bed_y", bed[1]],
   ["bed_z", bed[2]], ["fs", FS ? 1 : 0], ["el_two", EL_TWO ? 1 : 0], ["hs_n", HS_N], ["motor", motor ? 1 : 0],
-  ["np_shift", np_shift], ["flaperon", flaperon ? 1 : 0], ["mid_count", mid_count],
-  ["n_sec", NWS], ["drop_bay", drop_bay ? 1 : 0], ["cam_mount", cam_mount ? 1 : 0],
+  ["np_shift", np_shift], ["flaperon", flaperon ? 1 : 0], ["mid_count", MIDN],
+  ["n_sec", NWS], ["body_mid", BM_ON ? 1 : 0], ["drop_bay", drop_bay ? 1 : 0], ["cam_mount", cam_mount ? 1 : 0],
   ["np_flex", np_flex], ["WING_M", WING_M], ["main_d", main_spar_d], ["rear_d", rear_spar_d], ["main_gpm", main_spar_gpm],
   ["rear_gpm", rear_spar_gpm], ["main_end", main_spar_end], ["rear_end", rear_spar_end], ["servo_mass", servo_mass]],
   [["trim", TRIM_T], ["load", LOAD_T], ["elevon", cs_strips(EL_S0, EL_S1)], ["flaperon", flaperon ? cs_strips(FP_S0, FP_S1) : []]]];

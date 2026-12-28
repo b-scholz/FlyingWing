@@ -628,7 +628,7 @@ function partJobs() {
   for (const [p, sided] of state.parts) for (const side of sided ? ["left", "right"] : [null]) jobs.push({ part: p, side, name: side ? `${p}_${side}` : p });
   return jobs;
 }
-const PART_GROUPS = [["Wing", /^(root|mid\d*|outer|flap|tip|winglet)/], ["Control surfaces and servos", /^(elevon|flaperon|servo|hinge|horn)/], ["Fuselage, hatches and joiner", /./]];
+const PART_GROUPS = [["Wing", /^(wing|root|mid\d*|outer|flap|tip|winglet)/], ["Control surfaces and servos", /^(elevon|flaperon|servo|hinge|horn)/], ["Fuselage, hatches and joiner", /./]];
 const kb = (n) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : (n / 1e3).toFixed(0) + " kB");
 // what the parts depend on: the design without its name and title, and the library files
 let filesRev = 0;

@@ -71,7 +71,7 @@ if (process.send) {                      // a worker: one part per process (the 
   const G = loadDesign(files, main, { part: '"none"' }).run().G;
   const todo = G.ALL_PARTS.filter(([p]) => !only || only.includes(p)).flatMap(([part, sided]) =>
     (sided ? (oneSide ? ["left"] : ["left", "right"]) : [""]).map((side) => ({ part, side: side || "left", name: side ? `${part}_${side}` : part })));
-  const heavy = (n) => (/^body_/.test(n) ? 0 : /^(root|mid|flap|outer|tip|flaperon|elevon)/.test(n) ? 1 : 2);
+  const heavy = (n) => (/^body_/.test(n) ? 0 : /^(wing|root|mid|flap|outer|tip|flaperon|elevon)/.test(n) ? 1 : 2);
   todo.sort((a, b) => heavy(a.name) - heavy(b.name));
   fs.mkdirSync(out, { recursive: true });
   let bad = 0, next = 0, done = 0;
