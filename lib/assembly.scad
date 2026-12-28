@@ -45,16 +45,16 @@ function spar_dir_left() = let(a = spar_pt_ac(0, 0), b = spar_pt_ac(0, 400),
 
 module exploded_left() {
   d  = spar_dir_left();
-  e  = two_sec ? explode*[80, 0, 160, 0] : explode*[80, 160, 160 + 80*mid_count, 240 + 80*mid_count];   // root, mid, flap (outer), tip offsets
+  e  = two_sec ? explode*[80, 0, 160, 0] : explode*[80, 160, 160 + 80*MIDN, 240 + 80*MIDN];   // root, mid, flap (outer), tip offsets
   lz = 25;
   sm = s2 + (s3 - s2)/2;                                // label station of the flap / outer section
-  translate(e[0]*d) {
+  if (!one_sec) translate(e[0]*d) {
     multmatrix(M_LEFT) color("Silver") root_section();
     label("ROOT", [xle(s1/2) + 80, -(bw + s1/2), lz]);
   }
-  if (!two_sec) for (k = [0:mid_count - 1]) translate((e[1] + k*80*explode)*d) {
+  for (k = [0:1:MIDN - 1]) translate((e[1] + k*80*explode)*d) {
     multmatrix(M_LEFT) color("Gainsboro") mid_section(k);
-    let(sm = mid_s(k) + mid_len/2) label(mid_count > 1 ? str("MID ", k + 1) : "MID", [xle(sm) + 80, -(bw + sm), lz]);
+    let(sm = mid_s(k) + mid_len/2) label(MIDN > 1 ? str("MID ", k + 1) : "MID", [xle(sm) + 80, -(bw + sm), lz]);
   }
   // flaperon parts: pulled aft off their sections, each with its section
   if (flaperon) for (j = [0:FP_N - 1]) translate((j == 0 ? e[0] : e[1] + (j - 1)*80*explode)*d) {
@@ -67,7 +67,7 @@ module exploded_left() {
       translate(explode*35*EL_AFT) color("DarkViolet") flat_hinges();
       translate(explode*70*EL_AFT) color("RoyalBlue") elevon_section();
     }
-    label(str(two_sec ? "OUTER SECTION" : "FLAP SECTION", WS ? " + servo" : "", two_sec && !winglet ? " + tip" : ""), [xle(sm) + 15, -(bw + sm), lz]);
+    label(str(one_sec ? "WING (1 part)" : two_sec ? "OUTER SECTION" : "FLAP SECTION", WS ? " + servo" : "", two_sec && !winglet ? " + tip" : ""), [xle(sm) + 15, -(bw + sm), lz]);
     label(str(HS_N, " TPU hinges"), [xte(sm) + explode*35 - 25, -(bw + sm), lz], 9);
     label(EL_TWO ? str("ELEVON (", EL_N, " parts", elevon_root ? ", root -> tip)" : ", into the tip)", flaperon ? ", wing servo" : "") : "ELEVON (1 part)", [xte(sm) + explode*70 + 25, -(bw + sm), lz], 10);
   }
@@ -98,9 +98,10 @@ module exploded() {
             elevon_root ? ", root -> tip" : ", into the tip", ") on ", HS_N, " printed TPU hinges each",
             flaperon ? str("; flaperons (", FP_N, " parts) from the root: fuselage servos; elevons: wing servos")
             : FS ? "; servos in the fuselage on the hinge axes" : ""), [-40, 560, 30], 11);
-  bo = [-ex*110, ex*40];                                    // body_nose / body_tail pulled apart along X
+  bo = [BM_ON ? -ex*190 : -ex*110, ex*40]; bm = -ex*75;                                    // body_nose / body_tail pulled apart along X
   translate([bo[0], 0, 0]) color("LightGray") body_nose();
   translate([bo[1], 0, 0]) color("Silver") body_tail($caps = false);
+  if (BM_ON) translate([bm, 0, 0]) color("Gainsboro") body_mid();
   translate([bo[0], 0, ex*90]) { color("Red") hatch_ac(); if (cam_mount) { color("DimGray") cam_mount_ac(); color("Black") cam_model(); } }
   if (drop_bay) translate([bo[1], 0, -ex*90]) { color("Orange") drop_door_ac(); label("DROP DOOR (payload bay)", [DR_X0, -150, -20], 11); }
   label("ACCESS HATCH (2 parts)", [bo[0] - 60, -150, ex*90 + 20], 11);
@@ -112,14 +113,14 @@ module exploded() {
     joiner();
   }
   // alignment rods: half way between the parts they join, pulled out beside the fuselage so they show
-  color("Black") { ar_rods(0, (bo[0] + bo[1])/2, ex*40, 3); ar_rods(1, bo[1] + ex*20, ex*40, 3); }
+  color("Black") { ar_rods(0, ((BM_ON ? bm : bo[0]) + bo[1])/2, ex*40, 3); if (BM_ON) ar_rods(2, (bo[0] + bm)/2, ex*40, 3); ar_rods(1, bo[1] + ex*20, ex*40, 3); }
   if (AR_ON && (ar_on(0) || ar_on(1)))
-    label(str(2*((ar_on(0) ? 1 : 0) + (ar_on(1) ? 1 : 0)), " x ", align_rod[0], " mm ALIGNMENT RODS (side-wall channels across the fuselage joints)"),
+    label(str(2*sumv([for (j = AR_J) ar_on(j) ? 1 : 0]), " x ", align_rod[0], " mm ALIGNMENT RODS (side-wall channels across the fuselage joints)"),
           [(bo[0] + bo[1])/2 + body_split - 70, -(bw + ex*40 + 20), 20], 10);
   translate([bo[1], 0, ex*60]) fs_parts(ex);
   if (FS) label(str("2 SERVOS in the pods' bays, shafts on the hinge axes, cut horns in the ", DR_NAME, "s"), [60 + bo[1] + 40, 120, ex*100 + 30], 10);
-  label("FUSELAGE: 2 upright vase parts, constant ribbed wall around the cavity (NOSE: battery hatch, TAIL: joint ledge, spar channels)", [-270 + bo[0], 0, 20], 11);
-  label(str("electronics cavity: battery, flight computer + Rx, ESC; ", len(LG_SCREWS), " x M2 into the ledge"), [-305 + bo[0], 0, 20], 11);
+  label(str("FUSELAGE: ", BM_ON ? 3 : 2, " upright vase parts, constant ribbed wall around the cavity (NOSE: battery hatch, TAIL: joint ledge, spar channels)"), [-270 + bo[0], 0, 20], 11);
+  label(str("electronics cavity: battery, flight computer + Rx, ESC; ", len(LG_SCREWS), " x M2 into the ledge", BM_ON ? "s" : ""), [-305 + bo[0], 0, 20], 11);
   label(motor ? "TAIL CONE (vase) + MOTOR MOUNT + MOTOR + PROP" : "TAIL CONE (vase, closed blunt tail tip)", [CONE_X1 + bo[1] + ex*80 + 40, -230, 20], 12);
   if (fin) label("FIN (vase, glued into its groove)", [FIN_XLE + bo[1] + ex*40, -60, FIN_Z0 + fin_h + ex*70 + 15], 10);
   label(str("PRANDTL ELLIPTIC FLYING WING ", span/1000, " m  -  exploded view"), [640, 660, 0], 22);
@@ -129,7 +130,7 @@ module exploded() {
 module assembly() {
   left_wing();
   mirror([0, 1, 0]) left_wing();
-  color("Gainsboro") body_nose();
+  color("Gainsboro") { body_nose(); body_mid(); }
   color("Silver") body_tail($caps = false);
   color("Red", 0.6) hatch_ac();
   if (drop_bay) { color("Orange", 0.7) drop_door_ac(); color("SkyBlue", 0.5) payload_model(); }

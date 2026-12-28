@@ -27,10 +27,10 @@ module report_bom() {
   if (EL_PIN) bom("elevon joint pin", 2*(EL_N - 1), str(elevon_pin[0], " mm steel wire, ", 2*elevon_pin[1], " mm"),
       str(EL_N > 2 ? "joins the elevon parts" : "joins elevon and elevon_tip", " on the hinge axis (glued ", elevon_pin[1], " mm into each part's tube)"));
   bom("TPU hinge", 2*HS_N, "printed (part hinges, TPU 95A)", "control surfaces");
-  for (j = [0, 1]) if (AR_ON && ar_on(j))
-    bom(str("alignment rod (", ["nose / tail", "tail / cone"][j], " joint)"), 2, str(align_rod[0], " mm carbon or steel, ", AR_L[j][0] + AR_L[j][1] - 1, " mm"),
-        str(["body_nose / body_tail", "body_tail / body_end"][j], " side-wall channels, glued into one part"));
-  bom("fuselage joint screw", len(LG_SCREWS), "M2 x 12 self-tapping", "body_nose -> body_tail ledge");
+  for (j = AR_J) if (AR_ON && ar_on(j))
+    bom(str("alignment rod (", [BM_ON ? "mid / tail" : "nose / tail", "tail / cone", "nose / mid"][j], " joint)"), 2, str(align_rod[0], " mm carbon or steel, ", AR_L[j][0] + AR_L[j][1] - 1, " mm"),
+        str([BM_ON ? "body_mid / body_tail" : "body_nose / body_tail", "body_tail / body_end", "body_nose / body_mid"][j], " side-wall channels, glued into one part"));
+  bom("fuselage joint screw", len(LG_SCREWS), "M2 x 12 self-tapping", BM_ON ? "body_nose -> body_mid ledge, body_mid -> body_tail ledge" : "body_nose -> body_tail ledge");
   bom("joiner screw", len(JS_P), str("M2 x ", JS_L, " self-tapping"), "joiner halves -> joiner_base");
   if (cam_mount) {
     bom("FPV camera", 1, str(CAM_S, " mm class (", CAM_S, " x ", CAM_S, " x ", CAM_D, " mm, ", cam_mass, " g incl. lead), M2 side screws"), "cam_mount on hatch_nose");

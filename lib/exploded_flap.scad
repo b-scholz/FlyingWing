@@ -36,6 +36,7 @@ module servo_with_arm() {
 }
 
 // rods: [index, diameter, s from, s to, colour, label]
+FV_SC = one_sec ? 2 : s2 - 25;                                    // the servo lead's inboard end
 fv_row = 16;                                                     // label row spacing (view Y, mm)
 FV_RODS = [[0, main_spar_d, s2 - 3, (two_sec ? main_spar_end : s3 + joint_len + 40), "DimGray", str(main_spar_d, " mm main spar (continuous root -> tip)")],
            [1, rear_spar_d, s2 - 3, rear_spar_end, "DimGray", str(rear_spar_d, " mm rear spar (continuous from the root)")]];
@@ -95,10 +96,10 @@ module exploded_flap() if (!WS) exploded_drive(); else {
     let(sc = SV_C[1], y0 = function(s) to3d([servo_chord_pos, fc(servo_chord_pos, s)], s)[1],
         lead = concat([sv2p(-servo_size[0]/2, SV_BY + servo_size[1]/2 - 3, 2) + sv_out(ks)],
                       [sv2p(0, SV_BY, 6)],
-                      [for (i = [0:8]) let(s = lerp(sc - ribgrid/2, s2 - 25, i/8)) [cable_x(s), y0(s), s]]))
+                      [for (i = [0:8]) let(s = lerp(sc - ribgrid/2, FV_SC, i/8)) [cable_x(s), y0(s), s]]))
       color("Orange") {
         wire(lead, 1.6);
-        translate([cable_x(s2 - 25) - 2, y0(s2 - 25) - 1.5, s2 - 40]) cube([4, 3, 15]);
+        translate([cable_x(FV_SC) - 2, y0(FV_SC) - 1.5, FV_SC - 15]) cube([4, 3, 15]);
       }
   }
   // labels (view frame): servo stack in evenly spaced rows to the right, leaders to the parts
@@ -130,7 +131,7 @@ module exploded_flap() if (!WS) exploded_drive(); else {
       text(r[5], size = 5*label_scale, halign = "right", valign = "center");
   if (fv_legend) let(v = fv(spar_axis_pt(0, s2 - 3) + fv_rod_shift(FV_RODS[0], rs)))
     color("Black") translate(v + [-4, 45, 2]) linear_extrude(0.5)
-      text("FLAP SECTION - left wing seen from below, leading edge up", size = 8*label_scale, halign = "left", valign = "center");
+      text(str(one_sec ? "WING" : "FLAP SECTION", " - left wing seen from below, leading edge up"), size = 8*label_scale, halign = "left", valign = "center");
   if (fv_legend) {
     let(sl = two_sec ? (EL_S0 + EL_S1)/2 : s3 - 40) vlabel("hinge face with slots", fv([face_x(sl) - 6, 0, sl]), 5);
     if (horn_pad)
@@ -138,6 +139,6 @@ module exploded_flap() if (!WS) exploded_drive(); else {
         text("solid horn pad", size = 4.5*label_scale, halign = "left", valign = "center");
     vlabel(str(two_sec ? "ELEVON (1 part, " : str("ELEVON (", EL_N, elevon_root ? " parts, root -> tip, " : " parts into the tip, "), HS_N, " flat hinges, +-", elevon_throw, " deg)"),
            fv([xte(s2 + (s3 - s2)/2) + 24, 0, s2 + (s3 - s2)/2] + ke), 6);
-    vlabel(two_sec ? "servo lead -> cable corridor -> root" : "servo lead -> cable corridor -> mid -> root", fv([cable_x(s2 - 25), 0, s2 - 30]), 5, -40, 9);
+    vlabel(two_sec ? "servo lead -> cable corridor -> root" : "servo lead -> cable corridor -> mid -> root", fv([cable_x(FV_SC), 0, FV_SC - 5]), 5, -40, 9);
   }
 }

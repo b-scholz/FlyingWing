@@ -33,12 +33,15 @@ ALLOWED.update({
     ("body.scad", "st_zones"): "the servo trays' slit-free zones; used inside the body part modules only",
     ("body.scad", "fs_bay"): "the fuselage servos' bay (fservo_mount.scad: its aft end needs the cavity and the skin over it); "
                               "used inside the body part modules only",
-    ("fuselage.scad", "FIN_XF"): "the keel stops beside the fin (tailcone.scad); keel_a() is called only from the keel "
+    ("fuselage.scad", "FIN_XE"): "the keel stops beside the fin (tailcone.scad); keel_a() is called only from the keel "
                                   "modules, at call time",
-    ("fuselage.scad", "FIN_XTE"): "as FIN_XF",
+    ("fuselage.scad", "FIN_XTE"): "as FIN_XE",
+    ("fuselage.scad", "FIN_XF"): "as FIN_XE",
+    ("fuselage.scad", "FIN_XR"): "as FIN_XE",
+    ("fuselage.scad", "fg_s"): "as FIN_XE (the keel reaches below the fin's pocket)",
 })
-for _n in ("FIN_XF", "fin_slot", "fin_saddle", "fin_groove_zone"):
-    ALLOWED[("body.scad", _n)] = "the fin's groove in body_tail (tailcone.scad): used inside the part modules only (resolved at call time)"
+for _n in ("FG_X0", "fin_slot", "fin_shell", "fin_groove_zone"):
+    ALLOWED[("body.scad", _n)] = "the fin's pocket in body_tail (tailcone.scad): used inside the part modules only (resolved at call time)"
 
 def strip(s):
     s = re.sub(r'"(?:\\.|[^"\\])*"', '""', s)      # strings

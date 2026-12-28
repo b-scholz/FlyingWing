@@ -32,7 +32,7 @@ const designs = templates(files, Object.keys(files).filter((f) => f.startsWith("
 const feats = designs.map((d) => designFeatures(files, d));
 // (any span in the wizard's range; default: the repository designs' own)
 const all = (spans.length ? spans : [...new Set(feats.map((f) => f.span))]).sort((a, b) => a - b)
-  .flatMap((s) => combos(feats, s)).filter((c) => only.test(tag(c)));
+  .flatMap((s) => combos(feats, s, PRINTERS[0][1])).filter((c) => only.test(tag(c)));
 
 async function one(c) {
   const r = resolveConfig(feats, { ...c, bed: PRINTERS[0][1] });

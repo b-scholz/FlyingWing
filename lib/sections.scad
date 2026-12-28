@@ -62,16 +62,16 @@ function face_channel(s0, s1_) = concat(axis_channel(s0, s1_, FACE_EXT + 2*line_
 CH_ROOT = concat([spar_channel(0, 0,  s1), spar_channel(1, 0,  s1)], sec_face(0) ? [face_channel(HS2, s1)] : []);
 function ch_mid(k) = let(a = mid_s(k), b = mid_s(k + 1))
   concat([spar_channel(0, a, b), spar_channel(1, a, b)], sec_face(k + 1) ? [face_channel(a, b)] : []);
-CH_MID  = two_sec ? [] : ch_mid(0);
+CH_MID  = MIDN < 1 ? [] : ch_mid(0);
 // 2 sections: the "flap" section is the whole outer section (s2 .. S) with the closed wingtip
 FL_END  = two_sec ? S - TCAP : s3;                // end of the flap section's ribs
 CH_FLAP = two_sec ? [spar_channel(0, s2, FL_END, main_spar_end), spar_channel(1, s2, FL_END, rear_spar_end), face_channel(s2, EL_S1 - 2)]
                   : [spar_channel(0, s2, s3), spar_channel(1, s2, s3, rear_spar_end), face_channel(s2, s3)];
 CH_TIP  = two_sec ? [] : [spar_channel(0, s3, S - TCAP, main_spar_end), face_channel(s3, EL_S1 - 2)];
 
-HOLES_ROOT = hole_list(0,  s1, [0, 0], CH_ROOT, undef, sec_face(0), cable = true);
-HOLES_MIDS = two_sec ? [] : [for (k = [0:mid_count - 1]) hole_list(mid_s(k), mid_s(k + 1), [0, 0], ch_mid(k), undef, sec_face(k + 1), cable = true)];
-HOLES_MID  = two_sec ? [] : [for (H = HOLES_MIDS) each H];          // all mid sections
+HOLES_ROOT = one_sec ? [] : hole_list(0,  s1, [0, 0], CH_ROOT, undef, sec_face(0), cable = true);
+HOLES_MIDS = [for (k = [0:1:MIDN - 1]) hole_list(mid_s(k), mid_s(k + 1), [0, 0], ch_mid(k), undef, sec_face(k + 1), cable = true)];
+HOLES_MID  = [for (H = HOLES_MIDS) each H];          // all mid sections
 // the servo bay (wing servos only: servo_place = "wing", or the elevons of a flaperon wing)
 SV_CELL = WS && servo_bay == "open" ? servo_cell() : undef;
 HOLES_FLAP = hole_list(s2, FL_END, servo_cell() - [ribgrid/2, 0], CH_FLAP,
@@ -79,7 +79,7 @@ HOLES_FLAP = hole_list(s2, FL_END, servo_cell() - [ribgrid/2, 0], CH_FLAP,
                        cable = true);
 HOLES_TIP  = two_sec ? [] : hole_list(s3, S - TCAP, [0, 0], CH_TIP, undef, true);
 
-module root_section() difference() {
+module root_section() if (!one_sec) difference() {
   ribbed(sec_face(0) ? WINGF : FOIL, 0, s1, CH_ROOT, sleeve = true, hl = HOLES_ROOT, slots = sec_face(0) ? "wing" : undef);
   root_spar_openings();
 }
@@ -93,20 +93,22 @@ module root_spar_openings() if (spar_style == "tube")
     }
 
 // mid section k (0 .. mid_count - 1); flaperon: ends in the hinge face like the root section
-module mid_section(k = 0) if (!two_sec)
+module mid_section(k = 0) if (k < MIDN)
   ribbed(sec_face(k + 1) ? WINGF : FOIL, mid_s(k), mid_s(k + 1), ch_mid(k), sleeve = true, neck = true, hl = HOLES_MIDS[k],
          slots = sec_face(k + 1) ? "wing" : undef);
-module mid_sections() for (k = [0:mid_count - 1]) mid_section(k);
+module mid_sections() for (k = [0:1:MIDN - 1]) mid_section(k);
 
-// (2 sections: the outer section, s2 .. S, with the closed wingtip; no sleeve on top)
+// (2 sections: the outer section, s2 .. S, with the closed wingtip; no sleeve on top. 1 section: the whole panel, its bottom end
+// the root face: no neck, the spars' openings as in the root section, more stations for the root fairing)
 module flap_section()
   difference() {
     ribbed(WINGF, s2, s3, CH_FLAP,
            origin = servo_cell() - [ribgrid/2, 0],
            cell = SV_CELL,
-           sleeve = !two_sec || winglet, neck = true, hl = HOLES_FLAP, slots = "wing",
+           sleeve = !two_sec || winglet, neck = !one_sec, hl = HOLES_FLAP, slots = "wing", steps = one_sec ? 32 : 16,
            rib_z1 = two_sec ? S - TCAP : undef);
     if (WS && servo_bay == "cutout") servo_cut_guide(servo_cell());
+    if (one_sec) root_spar_openings();
   }
 
 // Outer elliptic wingtip: ends in the hinge face like the flap section (the elevon runs on

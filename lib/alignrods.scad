@@ -25,12 +25,14 @@ function ring_w(R, z) = let(n = len(R), ys = [for (i = [0:n - 1]) let(a = R[i], 
     if ((a[1] - z)*(b[1] - z) <= 0 && abs(b[1] - a[1]) > 1e-9) a[0] + (b[0] - a[0])*(z - a[1])/(b[1] - a[1])])
   len(ys) ? max(ys) : 0;
 // joint j: its X, and the outer / cavity ring of the part at X (j = 1, X > tail_x: the tail cone)
-AR_XJ = [body_split, tail_x];
+// (2: body_nose | body_mid)
+AR_XJ = concat([body_split, tail_x], BM_ON ? [BM_X] : []);
+AR_J  = [0:len(AR_XJ) - 1];
 function ar_out(j, X) = j == 1 && X > tail_x ? cone_ring(X) : f_ring(X);
 function ar_cav(j, X) = j == 1 && X > tail_x ? cone_cav(X) : cav_ring(min(max(X, CAV_X0), tail_x));
 // the cavity's half width at X, z: at the tail joint limited by the flat sides over / in the cone's ledge (bt_cav_limit,
 // cn_cav_limit: LH_Y + ledge_clear in body_tail, LH_Y - LG_T in body_end, both widening at 45 deg away from the joint)
-function ar_lim(j, X) = j == 0 ? 999 : X <= tail_x ? let(x0 = tail_x - ledge_len - 0.5) LH_Y + ledge_clear + max(0, x0 - X)
+function ar_lim(j, X) = j != 1 ? 999 : X <= tail_x ? let(x0 = tail_x - ledge_len - 0.5) LH_Y + ledge_clear + max(0, x0 - X)
                                                    : LH_Y - LG_T + max(0, X - tail_x - 2);
 function ar_cw(j, X, z) = min(ring_w(ar_cav(j, X), z), ar_lim(j, X));
 // channel position (y > 0, z): beside the cavity's widest point at the joint (the larger of both parts' cavities there)
@@ -67,7 +69,7 @@ module ar_bosses(j, xa, xb, chamfer) if (AR_ON && ar_on(j) && ar_boss_on(j)) let
 // length into each side (s = -1: forward, into the part ahead of the joint; +1: aft), in 0.5 mm steps up to align_rod[1]
 function ar_len(j, s) = let(n = floor(align_rod[1]/0.5), bad = [for (i = [1:n]) if (!ar_fits(j, AR_XJ[j] + s*(i*0.5 - 0.25))) i])
   len(bad) ? (bad[0] - 1)*0.5 : n*0.5;
-AR_L = [for (j = [0, 1]) [ar_len(j, -1), ar_len(j, 1)]];
+AR_L = [for (j = AR_J) [ar_len(j, -1), ar_len(j, 1)]];
 function ar_on(j) = AR_ON && AR_L[j][0] >= 5 && AR_L[j][1] >= 5;
 // the holes and their slits to the cavity (both sides), and (z: the rib slits' zone) grown by BR_B
 module ar_channel(j, g = 0) let(y = ar_y(j), z = ar_z(j), xa = AR_XJ[j] - AR_L[j][0], xb = AR_XJ[j] + AR_L[j][1], r = AR_R + g,
@@ -94,11 +96,11 @@ module ar_end_slice(j, X, g) let(y = ar_y(j), z = ar_z(j), r = AR_R + g, t = max
   }
 module ar_end(j, g = 0) if (AR_ON && ar_on(j) && ar_boss_on(j)) let(xs = ar_end_xs(j))
   for (sg = [-1, 1]) mirror([0, sg < 0 ? 1 : 0, 0]) for (k = [0:len(xs) - 2]) hull() { ar_end_slice(j, xs[k], g); ar_end_slice(j, xs[k + 1], g); }
-module ar_voids(xa, xb) if (AR_ON) for (j = [0, 1]) if (ar_on(j)) intersection() {
+module ar_voids(xa, xb) if (AR_ON) for (j = AR_J) if (ar_on(j)) intersection() {
   ar_channel(j);
   translate([xa, -500, -500]) cube([xb - xa, 1000, 1000]);
 }
-module ar_zone(xa, xb) if (AR_ON) for (j = [0, 1]) if (ar_on(j)) intersection() {
+module ar_zone(xa, xb) if (AR_ON) for (j = AR_J) if (ar_on(j)) intersection() {
   ar_channel(j, BR_B);
   translate([xa, -500, -500]) cube([xb - xa, 1000, 1000]);
 }

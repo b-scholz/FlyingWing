@@ -21,7 +21,7 @@ import design_io as D
 
 VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "battery_cells", "battery_size", "CG_TGT",
                        "CG_BUILT", "X_NOSE", "X_BATT_BUILT", "target_sm", "elevon_throw", "line_width", "body_lw",
-                       "layer_height", "slit_w", "two_sec", "mid_count", "FS", "ST_SCR",
+                       "layer_height", "slit_w", "one_sec", "two_sec", "MIDN", "BM_ON", "FS", "ST_SCR",
                        "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "drop_bay", "cam_mount", "AR_ON",
                        "ALL_PARTS", "HS_N", "cg_mark", "tail_ballast", "DE_BUILT", "servo_place", "build_notes",
                        "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed")}
@@ -30,6 +30,7 @@ VALS.update(xle0="xle(0)", ar_on=f"[for (j = [0, 1]) AR_ON && ar_on(j)]", dr_nam
 
 # per part kind: material, slicer mode, print orientation, bottom layers, what it is
 PART_INFO = {
+    "wing": ("LW-PLA", "vase", "root face down", "2", "the whole wing panel: root face, hinge face, closed tip"),
     "root": ("LW-PLA", "vase", "root face down", "2", "inboard wing section, its closed root face glued to the fuselage"),
     "mid": ("LW-PLA", "vase", "inboard end down", "0", "middle wing section (slides into the sleeve below)"),
     "flap": ("LW-PLA", "vase", "inboard end down", "0", "outboard section with the hinge face (and the servo bay)"),
@@ -44,6 +45,7 @@ PART_INFO = {
     "servo_horn": ("PLA", "normal", "flat", "-", "elevon horn"),
     "servo_tray": ("PLA", "normal, 20 % infill", "as placed by the STL", "-", "holds the fuselage servo"),
     "body_nose": ("LW-PLA", "vase", "joint face down, nose up", "3", "front fuselage"),
+    "body_mid": ("LW-PLA", "vase", "aft joint face down, ledge up", "3", "fuselage section between nose and tail"),
     "body_tail": ("LW-PLA", "vase", "base down", "3", "centre fuselage with the wing root faces"),
     "body_end": ("LW-PLA", "vase", "round end down", "3", "tail cone"),
     "hatch_nose": ("LW-PLA", "vase", "split face down", "2", "front hatch (magnets, hook)"),
@@ -197,10 +199,11 @@ def main():
     spars = [r for r in bom if "spar" in r[0]]
     st.append(("Cut the spars", "Cut the carbon rods to length: " + "; ".join(f"{r[1]} x {r[0]}: {r[2]}" for r in spars)
                + ". Sand the cut ends round; check each slides through its channel."))
-    secs = ["root", "outer"] if T("two_sec") else (["root"] + [f"mid{'' if k == 0 else k + 1}" for k in range(int(v["mid_count"]))] + ["flap", "tip"])
+    secs = ["wing"] if T("one_sec") else ["root", "outer"] if T("two_sec") else (["root"] + [f"mid{'' if k == 0 else k + 1}" for k in range(int(v["MIDN"]))] + ["flap", "tip"])
     st.append(("Wing halves", ("Run the servo extension lead through the sections first. " if T("WS") else "")
-               + f"Join {' → '.join(f'`{s}`' for s in secs)}: glue each section's inset end into the sleeve of the next with "
-               "30-min epoxy, the spars inside for alignment; cure flat on the board (left and right)."))
+               + ("Each wing panel is one part (`wing`): nothing to join; check that both spars slide in from the root face." if T("one_sec") else
+                  f"Join {' → '.join(f'`{s}`' for s in secs)}: glue each section's inset end into the sleeve of the next with "
+                  "30-min epoxy, the spars inside for alignment; cure flat on the board (left and right).")))
     if T("winglet"):
         st.append(("Winglets", f"Slide `winglet_root` onto the spar rods into `{secs[-1]}`'s tip sleeve and glue it; glue "
                    "`winglet`'s neck into `winglet_root`'s sleeve (glue fills the chamfer groove)."))
@@ -230,9 +233,12 @@ def main():
     fus = ["Fit the electronics (positions in the bill of materials)."]
     if any(v.get("ar_on") or []):
         fus.append("Glue the 1 mm alignment rods into one part of each fuselage joint; they slide into the other part's channels.")
-    fus.append("Fit `body_nose` over `body_tail`'s ledge and screw the joint; glue `body_end` into `body_tail`'s base.")
+    if T("BM_ON"):
+        fus.append("Fit `body_nose` over `body_mid`'s ledge and `body_mid` over `body_tail`'s ledge, screw both joints and glue them (the long nose bends them); glue `body_end` into `body_tail`'s base.")
+    else:
+        fus.append("Fit `body_nose` over `body_tail`'s ledge and screw the joint; glue `body_end` into `body_tail`'s base.")
     if T("fin"):
-        fus.append("Dry-fit the `fin` in the groove in the fuselage's top (it runs along the centre line behind the hatch), check it stands upright, then glue it in along both sides.")
+        fus.append("Dry-fit the `fin` in the pocket in the fuselage's top (it runs along the centre line behind the hatch): it must go down until its flat bottom sits on the pocket's floor; the pocket's walls hold it upright and in line. Then coat both sides of the root thinly with epoxy, push it in to the floor and wipe off what comes out.")
     if T("motor"):
         fus.append("Press the heat-set inserts into `motor_mount`, run the motor wires through it, glue it into the cone's end; "
                    "fit the motor and the folding prop.")

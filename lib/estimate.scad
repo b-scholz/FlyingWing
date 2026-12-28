@@ -51,11 +51,12 @@ function body_slice(X) = let(cv = X >= CAV_X0, r = f_ring(X), c = cv ? cav_ring(
   [perim(r)*body_lw + (cv ? perim(c)*body_lw : 0) + web*2*body_lw, web];
 BODY_EST = let(dx = (tail_x - X_NOSE)/48, q = [for (X = B_XM) body_slice(X)],
                m = [for (e = q) e[0]*dx*rho_body/1000],
-               fl = [for (X = [body_split, tail_x - 0.01]) (area2d(f_ring(X)) - area2d(cav_ring(X, 0, cav_ins(X))))*0.8*rho_body/1000],
+               fl = [for (X = concat([body_split, tail_x - 0.01], BM_ON ? [BM_X] : [])) (area2d(f_ring(X)) - area2d(cav_ring(X, 0, cav_ins(X))))*0.8*rho_body/1000],
                lg = perim(cav_ring(body_split - ledge_len/2))*ledge_len*LG_T*rho_body/1000,
+               lm = BM_ON ? perim(cav_ring(BM_X - ledge_len/2))*ledge_len*LG_T*rho_body/1000 : 0,        // (body_mid's ledge)
                ht = HT_EST[0],
-               ms = sumv(m) + sumv(fl) + lg + ht)
-  [ms, (sumv([for (j = [0:47]) m[j]*B_XM[j]]) + fl[0]*body_split + fl[1]*tail_x + lg*(body_split - ledge_len/2) + ht*(HATCH_XS[0] + HATCH_XS[1])/2)/ms,
+               ms = sumv(m) + sumv(fl) + lg + lm + ht)
+  [ms, (sumv([for (j = [0:47]) m[j]*B_XM[j]]) + fl[0]*body_split + fl[1]*tail_x + (BM_ON ? fl[2]*BM_X : 0) + lg*(body_split - ledge_len/2) + lm*(BM_X - ledge_len/2) + ht*(HATCH_XS[0] + HATCH_XS[1])/2)/ms,
    sumv([for (e = q) e[1]])*dx, ht];
 function body_est() = [BODY_EST[0], BODY_EST[1]];
 // body strips: thin-airfoil zero-lift angle and cm of the cut section, relative to the root section
@@ -157,20 +158,20 @@ NP      = LL_NP;
 CG      = LL_CG;
 SM_PCT  = (NP - CG)/MAC*100;
 
-// wing sections as [s0, s1]: root | mid | flap | tip, or root | outer
+// wing sections as [s0, s1]: root | mid | flap | tip, root | flap | tip, root | outer, or the whole panel
 // several mass points [m, X] as one
 function mpt_sum(L) = let(m = sumv([for (q = L) q[0]])) [m, m > 0 ? sumv([for (q = L) q[0]*q[1]])/m : 0];
-WSEC = two_sec ? [[0, s2], [s2, S]] : concat([[0, s1]], [for (k = [0:mid_count - 1]) [mid_s(k), mid_s(k + 1)]], [[s2, s3], [s3, S]]);
+WSEC = one_sec ? [[0, S]] : two_sec ? [[0, s2], [s2, S]] : concat([[0, s1]], [for (k = [0:1:MIDN - 1]) [mid_s(k), mid_s(k + 1)]], [[s2, s3], [s3, S]]);
 NWS   = len(WSEC);
 // hinge mass point (station): middle of the flap section, or of the elevon
 HINGE_MID_S = flaperon || EL_N > 2 ? sumv(HS_SS)/HS_N : two_sec ? (EL_S0 + EL_S1)/2 : (s2 + s3)/2;
 ITEMS = concat(
   [for (e = two_sec
-        ? [sec_est(elevon_root ? WINGF : FOIL, 0, s2, 4, 0.42, HOLES_ROOT),
-           sec_est(WINGF, s2, S, 5, 0.40, HOLES_FLAP),
+        ? [each one_sec ? [sec_est(WINGF, 0, S, 9, 0.41, HOLES_FLAP)]
+                        : [sec_est(elevon_root ? WINGF : FOIL, 0, s2, 4, 0.42, HOLES_ROOT), sec_est(WINGF, s2, S, 5, 0.40, HOLES_FLAP)],
            sec_est(ELEVON, EL_S0, EL_S1, 1, 0.86, nose = false)]
         : concat([sec_est(sec_face(0) ? WINGF : FOIL, 0,  s1, 4, 0.42, HOLES_ROOT)],
-                 [for (k = [0:mid_count - 1]) sec_est(sec_face(k + 1) ? WINGF : FOIL, mid_s(k), mid_s(k + 1), 4, 0.42, HOLES_MIDS[k])],
+                 [for (k = [0:1:MIDN - 1]) sec_est(sec_face(k + 1) ? WINGF : FOIL, mid_s(k), mid_s(k + 1), 4, 0.42, HOLES_MIDS[k])],
                  [sec_est(WINGF, s2, s3, 5, 0.40, HOLES_FLAP),
                   sec_est(FOIL, s3, S,  2, 0.42, HOLES_TIP),
                   // control surfaces: elevon (+ flaperon) in one item
@@ -181,7 +182,7 @@ ITEMS = concat(
   [spar_est(0, main_spar_gpm),
    spar_est(1, rear_spar_gpm),
    [JOINER_M + joiner_extra_mass, (JOINER_X0 + JOINER_X1)/2],   // joiner (PLA), glue, 4 M2 screws
-   [MOUNT_MASS + FIN_M + CONE_EST[0], (MOUNT_MASS*CONE_X1 + FIN_M*FIN_XAC + CONE_EST[0]*CONE_EST[1])/(MOUNT_MASS + FIN_M + CONE_EST[0])],   // tail cone, motor mount, fin
+   [MOUNT_MASS + FIN_M + FG_M + CONE_EST[0], (MOUNT_MASS*CONE_X1 + FIN_M*FIN_XAC + FG_M*(FIN_XE + FIN_XTE)/2 + CONE_EST[0]*CONE_EST[1])/(MOUNT_MASS + FIN_M + FG_M + CONE_EST[0])],   // tail cone, motor mount, fin
    mpt_sum(concat(FS ? [[2*fs_mount_m(), FS_X]] : [],     // (fuselage) servo trays
                   WS ? [[2*servo_box_mass, servo_cell()[0]]] : [])),   // (wing) servo boxes, covers, horns, pushrods
    [2*hs_mass(), hinge_x_mm(HINGE_MID_S)],               // printed TPU hinges
