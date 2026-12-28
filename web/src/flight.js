@@ -112,7 +112,7 @@ export function loads(D) {
     return { name, n, V, CL, M: M / 1000, sig, sigRear: Math.abs(M) * rear.d / 2 / I, factor: A.cfrpC / sig };
   });
   const worst = cases[argmax(cases.map((c) => c.sig))];
-  return { vs, va, vneg, vd: A.vd, dn, WS, cases, worst, main, rear, npos: (V) => Math.min(A.nlim, (V / vs) ** 2), nneg: (V) => Math.max(-A.nneg, 0.5 * A.rho * V * V * A.clmin / WS),
+  return { vs, va, vneg, vd: A.vd, dn, WS, cases, worst, main, rear, moment, npos: (V) => Math.min(A.nlim, (V / vs) ** 2), nneg: (V) => Math.max(-A.nneg, 0.5 * A.rho * V * V * A.clmin / WS),
     vGust: (A.nneg + 1) / dn(1), vGustUp: (A.nlim - 1) / dn(1) };
 }
 

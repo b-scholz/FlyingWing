@@ -26,8 +26,10 @@
       <span id="pcount"></span>
       <button id="resetBtn" title="discard all changed values">reset all</button>
     </div>
+    <div id="paramNote" class="hint" role="status"></div>
     <div id="plist"></div>
   </aside>
+  <div class="split" data-pane="pl" role="separator" aria-orientation="vertical" aria-label="width of the parameters" tabindex="0" title="drag to change the width (double click: default)"></div>
   <section id="center">
     <div id="vtools">
       <select id="view" title="what to show: the aircraft or an exploded view (the printed parts are in the Export STL tab)"></select>
@@ -44,10 +46,11 @@
     <div id="viewer"><div class="wait" id="viewWait" role="status"><i class="spin"></i><span>computing the wing…</span></div></div>
     <div class="vhint">drag: rotate · right-drag / shift: pan · wheel: zoom · outer shapes only (slits, ribs and holes appear in the exported STLs)</div>
   </section>
+  <div class="split" data-pane="pr" role="separator" aria-orientation="vertical" aria-label="width of the tabs" tabindex="0" title="drag to change the width (double click: default)"></div>
   <aside id="right">
     <nav id="tabs">
-      <button data-tab="summary">Summary</button><button data-tab="report">Report</button><button data-tab="opt">Optimise</button>
-      <button data-tab="export">Export STL</button><button data-tab="scad">.scad</button><button data-tab="server">Server</button><button data-tab="help">Help</button>
+      <button data-tab="summary">Summary</button><button data-tab="report">Report</button><button data-tab="opt" title="a quick search in this browser">Quick optimise</button>
+      <button data-tab="server" title="analyse, optimise, check and document the design with the local server">Full run</button><button data-tab="export">Export STL</button><button data-tab="scad">.scad</button><button data-tab="help">Help</button>
     </nav>
     <div class="tab" id="t-summary">
       <div class="wait float" id="sumWait" role="status"><i class="spin"></i><span>computing the key figures…</span></div>
@@ -63,7 +66,8 @@
     <div class="tab" id="t-opt" hidden>
       <p class="hint">Coordinate descent on the trimmed glide ratio of the lifting-line estimate (<code>lib/estimate.scad</code>, as
         <code>tools/optimize_wing.py</code>): each candidate is a complete design evaluated by the engine; infeasible ones (trim,
-        battery, stability, stall, spar / servo / hinge fit) are discarded.</p>
+        battery, stability, stall, spar / servo / hinge fit) are discarded. Then the carbon rods and the hinge stations are set for
+        the resulting wing, from beam estimates; the <i>Full run</i> tab does it with FEM and flutter analysis.</p>
       <h4>Airfoil candidates (each station of <code>airfoils</code>)</h4>
       <div id="optAf" class="afgrid"></div>
       <div class="form">
@@ -77,6 +81,8 @@
         <label>Limits the start design misses <select id="optLimits"><option value="start">no worse than the start</option><option value="strict">keep them (strict)</option></select></label>
         <label>Yaw in a steady roll ≥ <input id="optYaw" type="number" step="0.005"></label>
         <label>Hinge slot depth ≥ (mm) <input id="optHinge" type="number" step="0.5"></label>
+        <label><input type="checkbox" id="optRods"> then size the carbon rods (strength, tip deflection, flutter estimate)</label>
+        <label><input type="checkbox" id="optHinges"> then place the hinges of the elevons and flaperons</label>
         <label>Rounds <input id="optRounds" type="number" min="1" max="10"></label>
         <label>Workers <input id="optWorkers" type="number" min="1" max="32"></label>
       </div>
@@ -85,7 +91,7 @@
       <select id="optAddParam"></select>
       <small class="hint">candidates: a list "1, 2, 3" or a range "lo : step : hi"</small>
       <div class="bar">
-        <button id="optRun" class="primary">Run</button><button id="optStop" disabled>Stop</button>
+        <button id="optRun" class="primary">Run</button><button id="optStruct" title="leave the wing's shape alone: only the carbon rods and the hinge stations (as ticked above)">Rods and hinges only</button><button id="optStop" disabled>Stop</button>
         <button id="optApply" disabled title="write the best design's values into the parameters">Apply best</button>
         <span id="optProg"></span>
       </div>
@@ -114,29 +120,39 @@
       <pre id="scadText"></pre>
     </div>
     <div class="tab" id="t-server" hidden>
-      <p class="hint">The local server (in the repository's folder: <code>start_server.bat</code> on Windows, <code>start_server.command</code> on macOS, <code>start_server.sh</code> on Linux) runs the repository's tools on this
-        design: desktop OpenSCAD reports and STLs, print checks, the full report (VLM, FEM, ...), the optimisers, propulsion and
-        the build instructions. The design is saved as <code>designs/&lt;name&gt;.scad</code>: it holds everything (options
-        included), every output is derived from it into <code>output/&lt;name&gt;/</code>.</p>
-      <div class="bar"><label>Server <input id="srvUrl" size="24"></label><button id="srvConnect">Connect</button><span id="srvStatus"></span></div>
+      <div class="srvline"><span id="srvStatus" role="status"></span><button id="srvConnect">Connect</button></div>
+      <div id="srvSetup" hidden></div>
       <div id="srvBody" hidden>
-        <div class="bar"><button id="srvSync" title="load lib/, designs/ and airfoils/ from the repository (after edits or an applied optimisation)">Use the repository's files</button>
-          <select id="srvOpen" title="a design file of the repository"></select><button id="srvOpenBtn">Open</button></div>
-        <div class="bar"><span>Runs on <b id="srvTarget"></b></span></div>
-        <div class="bar"><button id="srvSave" title="write the generated design file into designs/">Save to the repository</button><span id="srvSaved" class="hint"></span></div>
-        <h4>Run</h4>
-        <div id="srvTasks" class="bar srvtasks"></div>
-        <div class="form">
-          <label>Options for the optimisers / propulsion (added after the design's <code>optimize_args</code> ...) <input id="srvArgs" placeholder="--sms 10 --rounds 2"></label>
-          <label><input type="checkbox" id="srvApply"> apply: write the result into the design file</label>
+        <p class="hint">One run analyses your configuration, optimises it (wing shape, balance, carbon rods, hinges) into a <b>new</b> design,
+          analyses that too, checks that every part prints, and writes the reports. Your design is not changed.</p>
+        <ol id="srvFlow" class="flow"></ol>
+        <div class="bar"><button id="srvRun" class="primary big">Run</button><button id="srvCancel" hidden>Stop</button><span id="srvTarget" class="hint"></span></div>
+        <details class="hint" id="srvOpts"><summary>Options</summary>
+          <label><input type="checkbox" id="srvAnalyse"> only analyse and document, do not optimise</label>
+          <label>Rounds of the shape search <input id="srvRounds" type="number" min="1" max="6" value="2" style="width:3.5em"></label>
+        </details>
+        <div id="srvProgress" hidden>
+          <div class="pbar" id="srvBar" role="progressbar" aria-label="progress of the run" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          <div class="pline"><b id="srvPct"></b><span id="srvNow"></span><span id="srvLeft"></span></div>
+          <div id="srvSteps"></div>
         </div>
-        <div class="bar"><span id="srvJob"></span><button id="srvCancel" disabled>Cancel</button></div>
-        <div id="srvResult" class="bar" hidden><span>The job changed the design file.</span><button id="srvLoad" class="primary">Load result</button></div>
-        <pre id="srvLog"></pre>
-        <h4>Outputs</h4>
+        <div id="srvResult" class="srvcard" hidden></div>
+        <h4>Results in the repository</h4>
         <div id="srvOut"></div>
-        <h4>Recent jobs</h4>
-        <div id="srvJobs"></div>
+        <details id="srvLogBox"><summary>Log</summary><pre id="srvLog"></pre></details>
+        <details id="srvExpert"><summary>Repository and single tasks</summary>
+          <div class="bar"><select id="srvOpen" title="a design file of the repository"></select><button id="srvOpenBtn">Open</button>
+            <button id="srvSave" title="write the generated design file into designs/">Save this design</button>
+            <button id="srvSync" title="load lib/, designs/ and airfoils/ from the repository (after edits)">Reload the files</button><span id="srvSaved" class="hint"></span></div>
+          <div id="srvTasks" class="bar srvtasks"></div>
+          <div class="form">
+            <label>Options for the optimisers / propulsion <input id="srvArgs" placeholder="--sms 10 --rounds 2"></label>
+            <label><input type="checkbox" id="srvApply"> apply: write the result into the design file</label>
+            <label>Server address <input id="srvUrl" size="24"></label>
+          </div>
+          <div class="bar"><span id="srvJob"></span></div>
+          <div id="srvJobs"></div>
+        </details>
       </div>
     </div>
     <div class="tab" id="t-help" hidden>

@@ -28,7 +28,7 @@ Writes <out>/geometry_check.txt, <out>/vase_check.txt, <out>/checks.png and, for
 <out>/vase_failures.png (the section with its islands); exit code 1 on any failure.
 """
 import argparse, concurrent.futures as cf, os, re, struct, subprocess, tempfile
-from fwrun import run          # subprocess.run that reports failed commands
+import design_io as D
 from functools import reduce
 
 import numpy as np
@@ -36,7 +36,7 @@ import numpy as np
 # vase-mode parts (the part list itself comes from the design: its PARTS echo, lib/parts.scad)
 VASE = ["root", "mid", "flap", "outer", "elevon", "elevon_tip", "tip", "body_nose", "body_tail", "body_end",
         "hatch_nose", "hatch_tail", "drop_door", "fin", "winglet_root", "winglet"]
-VASE_RE = re.compile(r"^(mid|flaperon)\d*$")              # mid2, mid3, ...; flaperon, flaperon2, ...
+VASE_RE = re.compile(r"^(mid|flaperon|elevon)\d*$")       # mid2, mid3, ...; flaperon, flaperon2, ...; elevon2, ...
 BODY_LW = ("body_", "hatch_", "drop_")                       # these use body_lw, every other vase part line_width
 REPORT_FAIL = re.compile(r"TOO [A-Z]+|DOES NOT FIT|TOUCHES|OVERLAPS|UNSTABLE|\bFAIL")
 REPORT_WARN = re.compile(r"OUTSIDE")
@@ -59,23 +59,18 @@ def load_stl(path):
         return v.reshape(-1, 3, 3)
     n = struct.unpack("<I", d[80:84])[0]
     a = np.frombuffer(d, dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]), count=n, offset=84)
-    return a["v"].astype(float)
+    v = a["v"]
+    # (the WebAssembly OpenSCAD writes facets that single precision has folded onto an edge: they bound nothing)
+    folded = (v[:, 0] == v[:, 1]).all(1) | (v[:, 1] == v[:, 2]).all(1) | (v[:, 0] == v[:, 2]).all(1)
+    return v[~folded].astype(float)
 
 
 def design_params(design):
-    with tempfile.TemporaryDirectory() as t:
-        scad, echo = os.path.join(t, "p.scad"), os.path.join(t, "p.echo")
-        open(scad, "w").write(f'include <{os.path.abspath(design)}>\npart = "none";\n'
-                              'echo(str("PARAMS ", [bed, line_width, body_lw, bw]));\n')
-        run(["openscad", "-o", echo, scad], capture_output=True)
-        txt = open(echo).read()
-    m = re.search(r'PARAMS \[\[([^\]]+)\], ([^,]+), ([^,]+), ([^\]]+)\]', txt)
-    pl = re.search(r'PARTS (\[.*\])"', txt)
-    bed = [float(x) for x in m.group(1).split(",")]
+    v, _ = D.evaluate(design, {"p": "[bed, line_width, body_lw, bw]", "parts": "ALL_PARTS"})
+    bed, lw, blw, bw = v["p"]
     # every printable part: sided ones as <name>_left / _right
-    parts = [f"{n}_{s}" if sided == "true" else n for n, sided in re.findall(r'\\?"(\w+)\\?", (true|false)', pl.group(1))
-             for s in (("left", "right") if sided == "true" else ("",))]
-    return bed, float(m.group(2)), float(m.group(3)), parts, float(m.group(4))
+    parts = [f"{n}_{s}" if sided else n for n, sided in v["parts"] for s in (("left", "right") if sided else ("",))]
+    return [float(x) for x in bed], float(lw), float(blw), parts, float(bw)
 
 
 # ---------------------------------------------------------------- geometry
@@ -109,17 +104,20 @@ def geometry(name, path, bed):
     V, idx = np.unique(T.reshape(-1, 3), axis=0, return_inverse=True)
     F = cancel_pairs(idx.reshape(-1, 3))
     E = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
-    _, cu = np.unique(np.sort(E, axis=1), axis=0, return_counts=True)
-    _, cd = np.unique(E, axis=0, return_counts=True)
-    open_e, odd = int((cu != 2).sum()), int((cd != 1).sum())
+    # closed: every edge is run through as often one way as the other. (More than twice in all: bodies that touch along the edge,
+    # or a body inside the part that the WebAssembly OpenSCAD wrote twice; slicers fill both.)
+    lo_, hi_ = E.min(1), E.max(1)
+    _, ie = np.unique(np.stack([lo_, hi_], 1), axis=0, return_inverse=True)
+    turn = np.bincount(ie.ravel(), weights=np.where(E[:, 0] < E[:, 1], 1.0, -1.0))
+    open_e = int((turn != 0).sum())
     vol = np.einsum("ij,ij->i", T[:, 0], np.cross(T[:, 1], T[:, 2])).sum()/6
     lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0)
     w, t, h = hi - lo
     fit = "straight" if (w <= bed[0] and t <= bed[1]) or (t <= bed[0] and w <= bed[1]) else \
           "turned 45°" if (w + t)/np.sqrt(2) <= min(bed[0], bed[1]) else "NO"
     errs = []
-    if open_e or odd:
-        errs.append(f"not closed: {open_e} open / non-manifold edges, {odd} flipped")
+    if open_e:
+        errs.append(f"not closed: {open_e} open or flipped edges")
     if vol <= 0:
         errs.append(f"volume {vol:.1f} mm³ (normals inward)")
     if abs(lo[2]) > 0.01:
@@ -135,26 +133,23 @@ def geometry(name, path, bed):
 def slice_loops(T, z):
     """Closed loops of the section of the closed mesh T at height z. Robust against vertices on the plane
     (they count as above it, so every cut triangle yields exactly one segment), shared edges give
-    bit-identical points (computed from the lower vertex up) and every segment is oriented by its face
-    normal, so the loops are walked edge by edge without ambiguity where outlines touch."""
+    bit-identical points (computed from the lower vertex up) and every segment is oriented by its face's
+    vertex order, so the loops are walked edge by edge without ambiguity where outlines touch."""
     above = T[:, :, 2] >= z
     S = T[above.any(1) & ~above.all(1)]
     if len(S) == 0:
         return []
     up = S[:, :, 2] >= z
-    n = np.cross(S[:, 1] - S[:, 0], S[:, 2] - S[:, 0])
-    pts = np.zeros((len(S), 2, 2)); cnt = np.zeros(len(S), int)
+    pts = np.zeros((len(S), 2, 2))
     for a, b in ((0, 1), (1, 2), (2, 0)):
         c = up[:, a] != up[:, b]
         A, B = S[:, a], S[:, b]
         lo = np.where((A[:, 2] < B[:, 2])[:, None], A, B); hi = np.where((A[:, 2] < B[:, 2])[:, None], B, A)
         u = (z - lo[:, 2])/np.where(c, hi[:, 2] - lo[:, 2], 1)
         P = lo[:, :2] + u[:, None]*(hi[:, :2] - lo[:, :2])
-        for k in np.nonzero(c)[0]:
-            pts[k, cnt[k]] = P[k]; cnt[k] += 1
-    d = np.stack([-n[:, 1], n[:, 0]], 1)                 # in-plane direction (z x normal): material on the left
-    flip = np.einsum("ij,ij->i", pts[:, 1] - pts[:, 0], d) < 0
-    pts[flip] = pts[flip][:, ::-1]
+        # round the face (counter-clockwise from outside) one edge leaves the plane downwards, one upwards: the segment runs from
+        # the first to the second, material on the left (no normal needed: that of a sliver is noise)
+        pts[c & up[:, a], 0] = P[c & up[:, a]]; pts[c & up[:, b], 1] = P[c & up[:, b]]
     out = {}
     for p, q in zip(map(tuple, pts[:, 0]), map(tuple, pts[:, 1])):
         if p != q:
@@ -177,6 +172,9 @@ def slice_loops(T, z):
     return loops
 
 
+WAIST = 5/6                # of a line width: 0.5 mm of a 0.6 mm line, 0.375 of 0.45
+
+
 def section(T, z, lw):
     """The layer at z (even-odd filled) and its islands after shrinking by half the line width."""
     from shapely.geometry import Polygon
@@ -185,8 +183,15 @@ def section(T, z, lw):
     if not polys:
         return None, []
     g = reduce(lambda a, b: a.symmetric_difference(b), sorted(polys, key=lambda p: -p.area))   # even-odd fill
-    e = g.buffer(-lw/2, join_style="bevel")            # = OpenSCAD offset(delta, chamfer=true); mitre would stretch slit tips
-    return g, [q for q in getattr(e, "geoms", [e]) if q.area > 1e-2]   # ignore specks far below one line
+    # = OpenSCAD offset(delta, chamfer=true); mitre would stretch slit tips; specks no line can be laid in do not count
+    cut = lambda d: [q for e in [g.buffer(-d, join_style="bevel")] for q in getattr(e, "geoms", [e]) if q.area > lw*lw/4]
+    isl = cut(lw/2)
+    if len(isl) > 1:
+        # a waist a little under one line (a fin's last layers, the layer in which a skin steps sideways): the slicer prints the
+        # line narrower there and runs on, down to WAIST of its width
+        narrow = cut(WAIST*lw/2)
+        isl = narrow if len(narrow) < len(isl) else isl
+    return g, isl
 
 
 def islands(T, z, lw):
@@ -203,11 +208,18 @@ BRIDGE_MAX = 9.0          # mm: an unsupported stretch of line anchored at both 
                           # (e.g. a slit wall that steps sideways: its fused double line spans the hollow wall)
 
 
+HAIR = 0.1                # mm: a short enclosed void up to this wide gets no line of its own
+
+
 def without_specks(g, lw):
-    """g without enclosed voids smaller than one line both ways (what a staggered slit leaves between two layers): no line
-    can go round inside them, and the spiral prints the outline only"""
+    """g without the enclosed voids no line goes round (the spiral prints the outline only): smaller than one line both ways
+    (what a staggered slit leaves between two layers), a hair (0.02 mm) wide (two faces that should be one; slicers close
+    gaps up to 0.05 mm), or at most HAIR wide and four lines long (a rib slit's end closed in on all sides). A longer
+    enclosed slit stays: a rib that would not print"""
     from shapely.geometry import Polygon
-    small = lambda r: max(r.bounds[2] - r.bounds[0], r.bounds[3] - r.bounds[1]) < lw
+    thin = lambda r, w: Polygon(r).buffer(0).buffer(-w/2).is_empty
+    size = lambda r: max(r.bounds[2] - r.bounds[0], r.bounds[3] - r.bounds[1])
+    small = lambda r: size(r) < lw or thin(r, 0.02) or (size(r) <= 4*lw and thin(r, HAIR))
     P = [q for q in getattr(g, "geoms", [g]) if hasattr(q, "exterior")]
     if not any(small(r) for q in P for r in q.interiors):
         return g
@@ -408,16 +420,19 @@ def main():
     ap.add_argument("--overhang", type=float, default=OVERHANG_DEG, help="largest overhang from vertical (deg)")
     ap.add_argument("--overhang-area", type=float, default=None, help="unsupported line per layer that counts (mm2; default 2 line widths)")
     ap.add_argument("--bridge-max", type=float, default=BRIDGE_MAX, help="longest unsupported stretch anchored at both ends that passes as a bridge (mm)")
+    ap.add_argument("--one-side", action="store_true", help="only the left one of the parts there are two of (the right one is its mirror image)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     bed, lw, blw, PARTS, bw = design_params(a.design)
+    if a.one_side:
+        PARTS = [p for p in PARTS if not p.endswith("_right")]
     report = a.report or os.path.join(a.stl, "report.txt")
     G, Vs, fail = [], [], False
 
     if "geometry" in a.what:
         with cf.ProcessPoolExecutor(a.jobs) as ex:
             G = list(ex.map(geometry, PARTS, [os.path.join(a.stl, p + ".stl") for p in PARTS], [bed]*len(PARTS)))
-        lines = [f"geometry check of {a.stl}/ (bed {bed[0]:g} x {bed[1]:g} x {bed[2]:g} mm)", ""]
+        lines = [f"geometry check of {a.stl}/ (bed {bed[0]:g} x {bed[1]:g} x {bed[2]:g} mm)" + ("; the right parts are the mirror images of the left ones" if a.one_side else ""), ""]
         lines += [f"{'part':20}{'result':8}{'triangles':>10}{'cm³':>9}{'W x T x H (mm)':>24}  fit / problem"]
         for g in G:
             if "size" in g:

@@ -14,7 +14,7 @@ assert(wing_sections == 2 || wing_sections == 4, "wing_sections must be 2 or 4")
 two_sec = wing_sections == 2;
 // (4 sections: mid_count mid sections of mid_len each between the root and the flap section: parts mid, mid2, mid3, ...)
 assert(two_sec ? mid_count == 1 : mid_count >= 1, "mid_count must be >= 1 (and 1 with wing_sections = 2)");
-// the elevon in two parts (elevon | elevon_tip, sleeve joint at EL_SM): 4 sections, or elevon_root
+// the elevon in two or more parts (elevon | ... | elevon_tip, sleeve joints: EL_J, lib/hingeaxis.scad): 4 sections, or elevon_root
 EL_TWO = !two_sec || elevon_root;
 s1   = root_len;
 s2   = two_sec ? root_len : root_len + mid_count*mid_len;
@@ -43,7 +43,13 @@ assert(bridge_h >= 2*line_width - 0.01, "bridge_h must be >= 2*line_width");
 // from the root face to the flap section; the hinge face (and axis) then start at the root face, as with elevon_root
 assert(!flaperon || (!two_sec && !elevon_root), "flaperon needs wing_sections = 4 and elevon_root = false");
 HF_ROOT = elevon_root || flaperon;               // the hinge face (and axis) start at the root face
-FS = servo_place == "fuselage";                  // fuselage servos (torque rods on the hinge axis)
+FS = servo_place == "fuselage";                  // fuselage servos (on the hinge axis at the root)
+// the fuselage servo: fservo_* where given ([] / 0: the same servo as servo_*, designs without wing servos)
+FSV_SIZE  = len(fservo_size) ? fservo_size : servo_size;                    // [length, height to the case top, thickness]
+FSV_SHAFT = len(fservo_shaft) ? fservo_shaft : servo_shaft;                 // [shaft off the case's centre, the horn's plate above the case top]
+FSV_ARM   = len(fservo_arm) ? fservo_arm : servo_arm;                       // cut horn [arm length from the shaft, plate thickness]
+FSV_HUB   = fservo_arm_w > 0 ? fservo_arm_w : servo_arm_w;                  // hub diameter
+FSV_MASS  = fservo_mass > 0 ? fservo_mass : servo_mass;                     // g
 // wing servos (a servo in the flap section's bay, horn on the elevon): servo_place = "wing", or the elevons of a
 // flaperon wing (its flaperons are driven from the fuselage)
 WS = !FS || flaperon;

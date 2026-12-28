@@ -31,10 +31,14 @@ ALLOWED.update({
     ("body.scad", "st_sockets"): "the PLA servo trays' screw sockets (fservo_mount.scad needs the fuselage); used inside "
                                  "the body part modules only",
     ("body.scad", "st_zones"): "the servo trays' slit-free zones; used inside the body part modules only",
-    ("fuselage.scad", "FIN_XLE"): "the keel stops beside the fin (tailcone.scad); keel_a() is called only from the keel "
+    ("body.scad", "fs_bay"): "the fuselage servos' bay (fservo_mount.scad: its aft end needs the cavity and the skin over it); "
+                              "used inside the body part modules only",
+    ("fuselage.scad", "FIN_XF"): "the keel stops beside the fin (tailcone.scad); keel_a() is called only from the keel "
                                   "modules, at call time",
-    ("fuselage.scad", "FIN_XTE"): "as FIN_XLE",
+    ("fuselage.scad", "FIN_XTE"): "as FIN_XF",
 })
+for _n in ("FIN_XF", "fin_slot", "fin_saddle", "fin_groove_zone"):
+    ALLOWED[("body.scad", _n)] = "the fin's groove in body_tail (tailcone.scad): used inside the part modules only (resolved at call time)"
 
 def strip(s):
     s = re.sub(r'"(?:\\.|[^"\\])*"', '""', s)      # strings

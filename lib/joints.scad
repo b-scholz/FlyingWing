@@ -32,9 +32,9 @@ SL_D = SL_W + joint_gap;                // neck inset
 SL_H = joint_len + SL_D;                // sleeve height above the joint plane (incl. the 45 deg flare)
 // neck inset at s for the joint at sj: constant over joint_len, then back to 0 at 45 deg
 function sl_n(s, sj) = s <= sj + joint_len ? SL_D : max(0, SL_D - (s - sj - joint_len));
-// aft end of the sleeve (panel x)
-function sl_xt(s, kind) = kind == "face" ? face_x(s) - 3
-  : let(f = find_x1(s, mm2n(SL_D, s), 30, 99.8, mm2n(1.0, s))) to3d([f, fc(f, s)], s)[0];
+// aft end of the sleeve (panel x): where the inset neck gets too thin, at a hinge face 3 mm ahead of it if that comes first
+function sl_xn(s) = let(f = find_x1(s, mm2n(SL_D, s), 30, 99.8, mm2n(1.0, s))) to3d([f, fc(f, s)], s)[0];
+function sl_xt(s, kind) = kind == "face" ? min(face_x(s) - 3, sl_xn(s)) : sl_xn(s);
 // the joint kind of each joint plane: open at the TE (root -> mid) or ahead of the hinge face
 // ("face" where either section at the joint ends in the hinge face: the sleeve and neck stop 3 mm ahead of it)
 function sl_kind(sj) = has_face(sj - 0.5) || has_face(sj + 0.5) ? "face" : "te";

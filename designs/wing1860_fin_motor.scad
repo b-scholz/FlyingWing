@@ -102,25 +102,26 @@ elevon_throw  = 30;     // max elevon deflection up and down (deg)
 elevon_nose_clear = 0.3; // nose radius margin over the farther skin at the axis (mm); the radius also keeps
                         // the elevon skin clear of the face's lips at +-elevon_throw
 elevon_root   = false;  // elevon over the whole span: the hinge axis and the elevon start at the root face (the root
-                        // section ends in the hinge face too; the elevon is two parts, joined at the first wing joint)
+                        // section ends in the hinge face too; with 2 wing sections the elevon is two parts, joined at the wing joint, with 4
+                        // one part per wing section: elevon, elevon2, ..., elevon_tip)
 flap_end_gap  = 1.0;    // free gap at the inboard end of the elevon
 elevon_tip_chord = 8;   // the elevon runs into the tip section and ends where its chord is this (mm)
 elevon_end_skin = 1.5;  // ... or where the skin over / under the hinge axis gets thinner than this (mm)
 elevon_cap    = 4;      // the elevon closes over its last mm (vase print top = outboard end)
-elevon_pin    = [2, 25]; // (2-part elevon) steel pin on the hinge axis across the elevon joint: [diameter, length into each
+elevon_pin    = [2, 25]; // (elevon in 2 or more parts) steel pin on the hinge axis across each elevon joint: [diameter, length into each
                         // part] (mm); aligns the parts on the axis and stiffens the joint; 0 diameter = none
 hinge_stations = [0.047, 0.42, 0.75, 0.836];     // flat hinges, fractions of the elevon span (2 per elevon part; the
                         // 2nd just outboard of the rear spar end: the tube would limit its flap-side slot; the 3rd clear of the
-                        // elevon_pin tube outboard of the elevon joint at s 675)
+                        // elevon_pin tube outboard of the elevon joint at s 675); [] = automatic, two per elevon part clear of the pins
 flaperon      = false;  // a second control surface per side: the flaperon from the root face to the flap section (s2),
                         // on the elevon's straight hinge axis (the root and mid sections end in the hinge face; the elevon runs
                         // from s2 into the tip as without it). mid_count + 1 vase parts joined by sleeves at the wing joints
-                        // (flaperon, flaperon2, ...). Needs wing_sections = 4 and servo_place = "fuselage": torque rods drive
+                        // (flaperon, flaperon2, ...). Needs wing_sections = 4 and servo_place = "fuselage": the fuselage servos drive
                         // the flaperons, a wing servo in the flap section's bay each elevon (horn)
 flaperon_sections = 0;  // the wing sections from the root that carry the flaperon (1 = root, 2 = root + mid, ...); 0 = the root
                         // and every mid section (up to the elevon). A shorter flaperon twists less: it is driven at its inboard end
-flaperon_hinge_stations = [0.05, 0.4, 0.6, 0.95];   // flat hinges of the flaperon, fractions of its span (keep them off the
-                        // part joints: 2 per part)
+flaperon_hinge_stations = [];   // flat hinges of the flaperon, fractions of its span, off the part joints and outboard of the
+                        // servo horn's slot; [] = automatic, two per part near its ends
 hinge_slot    = [10, 12, 1.0];         // slot width along the hinge, max depth into each part,
                         // thickness (TPU leaf + 0.1 mm glue gap each side); the wing-side depth
                         // is reduced where the rear spar tube is close
@@ -183,7 +184,7 @@ main_spar_d   = 8;      // carbon tube OD
 rear_spar_d   = 4;
 spar_clearance= 0.3;    // bore clearance for spar_style = "tube"
 root_open_h   = 3;      // spar openings through the root section's bottom layers (root face down), at least as deep as
-                        // the slicer's bottom layers so no drilling is needed (also the torque rod and elevon pin tubes)
+                        // the slicer's bottom layers so no drilling is needed (also the elevon pin tubes)
 root_open_d   = 0;      // opening diameter relative to the rod (0 = rod d): leaves a ring of
                         // bore clearance/2 + line_width (0.6 mm) under the vase bore wall
 main_spar_end = 715;    // span from root face where the main tube ends (40 mm into tip)
@@ -202,41 +203,23 @@ nose_spokes   = 3;      // spokes fanned evenly from straight up over the nose t
                         // down (the up/down pair forms the aft wall), >= 3
 
 /* [Servo placement] */
-servo_place   = "wing";   // [wing, fuselage] wing: a servo in each wing's bay with a horn on the elevon; fuselage:
-                          // the servos sit in the fuselage cavity and turn the elevons by torque rods (needs
-                          // elevon_root): a steel wire on the hinge axis, glued in a printed tube in the elevon's
-                          // inboard end, runs through a bore in the fuselage side wall and is cranked inside
-torque_rod_d  = 1.5;      // (fuselage) torque rod: spring steel wire diameter
-torque_len    = 30;       // (fuselage) rod length glued into the elevon (printed tube on the hinge axis)
-torque_clear  = 0.25;     // (fuselage) bore clearance (diameter) of the tube and the side-wall bearing bore
-torque_bush   = [3, 2.1, 0.1]; // (fuselage) brass tube bushing for the torque rod in the side wall: outer d, inner d, glue gap
-                          // (diameter): the steel rod would wear the printed LW-PLA bore (play at the elevon); [0, 0, 0] = none
-fservo_y      = 18;       // (fuselage) |Y| of the servo case's outboard face (on the hinge axis): the case lies
-                          // inboard of it, the arm and the torque rod's Z-bend just outboard
-fservo_case_aft = true;   // (fuselage) the case lies aft of the shaft (the shaft is servo_shaft[0] off its centre),
-                          // clear of the spar joiner; false: ahead of it
-fservo_arm_fwd = true;    // (fuselage) the servo arm points forward at neutral (the cavity is taller there), else aft
-fservo_drive  = "direct";  // [direct, coaxial, pushrod, horn] (fuselage) direct: the servo shaft on the hinge axis, the rod Z-bent
-                          // into the arm (small servos); coaxial: the servo shaft on the hinge axis, the arm cut to a stub and
-                          // glued into a printed servo_coupler that holds the straight rod on the axis (no arm swing, no
-                          // crank: the servo turns the elevon directly about its own axis); pushrod: a crank on the torque
-                          // rod at |Y| fservo_y and a pushrod to an upright servo further forward
-servo_dome    = [11.8, 4];  // (horn) the servo's gear dome round the shaft: diameter, height above the case top
-fservo_pod_fair = [2.5, 2]; // (horn) servo pod fairings ahead (and inboard) / behind, x the pod's half height (behind >= 1:
+servo_place   = "wing";   // [wing, fuselage] wing: a servo in each wing's bay with a horn on the elevon; fuselage: the servos
+                          // lie in the fuselage with their shafts on the hinge axis and turn the elevons (or flaperons) directly
+                          // (needs elevon_root or flaperon): the stock horn, cut to the surface's root profile, is glued into a
+                          // slot in its inboard end; each servo sits in a bay of a local pod of the fuselage (lib/fservo.scad)
+// the fuselage servo ([] / 0: the same as servo_size, servo_shaft ... below; designs with wing servos too can give their own)
+fservo_size   = [];       // (fuselage) case length, height to the case top, thickness
+fservo_shaft  = [];       // (fuselage) shaft off the case's centre, the horn's plate above the case top
+fservo_arm    = [];       // (fuselage) cut horn: arm length from the shaft, plate thickness
+fservo_arm_w  = 0;        // (fuselage) the horn's hub diameter
+fservo_mass   = 0;        // (fuselage) servo mass, g
+fservo_case_aft = true;   // (fuselage) the case lies aft of the shaft (the shaft is servo_shaft[0] off its centre); false: ahead of it
+servo_dome    = [11.8, 4];  // (fuselage) the servo's gear dome round the shaft: diameter, height above the case top
+fservo_pod_fair = [2.5, 2]; // (fuselage) servo pod fairings ahead (and inboard) / behind, x the pod's half height (behind >= 1:
                          // 45 deg in the nose-up print)
-coupler_d     = 9;        // (coaxial) servo_coupler outer diameter (it turns about the hinge axis: its radius is the swing)
-coupler_rod   = 8;        // (coaxial) rod length glued into the coupler's blind bore
-fservo_x      = 0;        // (pushrod) shaft X of the (upright) servos
-fservo_yc     = 10;       // (pushrod) |Y| of the servo case centre
-fservo_arm_in = true;     // (pushrod) the arm points inboard at neutral (the cavity is taller near the centre line)
-pushrod_d     = 1.2;      // (pushrod) steel pushrod wire, Z-bent / eyes at both ends
-servo_tray_screw = [1.6, 2.3, 2.5];   // (fuselage servos: direct, coaxial, horn) servo_tray (lib/fservo_mount.scad), screwed to the cavity
-                          // floor with M2 self-tapping screws: pilot d of the floor sockets, clearance d in the ears, ear thickness
-servo_tabs    = [0, 0, 0, 0]; // (fuselage) servo mounting tabs: span over both tabs, tab thickness, tab's outboard face below
-                          // the shaft face, screw pilot diameter (span 0: no tabs, the servo is glued / taped on its mount)
-servo_slot    = 0;        // (pushrod, tabs) depth of a locating slot for the servo mounts in the cavity floor (0: none): a pocket
-                          // into the fuselage wall under both mounts, 45 deg ends; the mounts' undersides carry the matching key
-servo_slot_clear = 0.2;   // (pushrod) slot clearance (per side, and below the key)
+fservo_pod_in = 0;       // (fuselage) mm the pod reaches further inboard: a wide fuselage has a waist between cavity and pod (0: by the width)
+servo_tray_screw = [1.6, 2.3, 2.5];   // (fuselage) servo_tray (lib/fservo_mount.scad), screwed to the cavity
+                          // floor with an M2 self-tapping screw: pilot d of the floor socket, clearance d in the ears, ear thickness
 
 /* [Servo bay (flap section)] */
 servo_bay       = "open";   // [open, cutout] open: diamond pocket modelled, open at the bottom;
@@ -369,7 +352,7 @@ root_cap      = true;   // spar and servo-lead channels are modelled as bores th
 root_cap_h    = 3;      // protrusion of the caps beyond the root face
 root_cap_t    = 1.0;    // cap wall and fused plate: 2 lines of body_lw that overlap by 0.2 mm (at exactly 2 x body_lw = 1.2
                         // the two perimeters only touch and part when the cap is cut off)
-root_flange   = 2.5;    // fused flange round the spar and torque rod holes: behind the root face a pocket round the bore
+root_flange   = 2.5;    // fused flange round the spar and servo dome holes: behind the root face a pocket round the bore
                         // (open to it) leaves root_cap_t of wall, so the face line and the inner line fuse into one 2-line
                         // plate this far beyond the bore (less where the skins are closer) - the caps cut off cleanly
 root_flange_len = 3;    // the pocket's length behind that plate (along |Y|)
@@ -399,12 +382,14 @@ prop_d         = 203;   // 8" folding pusher, assembly + clearance check
 fin            = true;  // vertical fin (part "fin", vase like a wing section): Dutch-roll damping for ~1 % L/D;
                         // TE at the cone's end, its root tab glued into a slot through the cone's top wall
 fin_chord      = [75, 35];  // root / tip chord
-fin_h          = 72;    // height above the cone top at mid root chord (exposed area ~40 cm2)
+fin_h          = 72;    // height above the root groove's top edge (exposed area ~40 cm2)
 fin_sweep      = 29;    // LE sweep (deg): atan((root - tip chord)/h) keeps the TE straight, ~37 mm ahead of the prop
 fin_t          = 0.08;  // NACA 00xx thickness / chord
 fin_ribgrid    = 30;    // diagonal rib grid of the fin (cell diagonal, like ribgrid)
 fin_cap        = 3;     // the tip closes over its last mm (vase print top)
-fin_clear      = 0.15;  // glue gap of the root tab in the cone's slot (per side)
+fin_clear      = 0.15;  // glue gap of the root tab in the fuselage's groove (per side)
+fin_groove_d   = 2.5;   // depth of the groove the fin is glued into (where the wall is too thin for it, two cheeks
+                        // beside the fin stand up from the skin)
 
 /* [Winglets] (lib/winglet.scad) */
 winglet        = false; // winglets instead of (or with) the fin: the wing ends in a sleeve joint at the tip station; a

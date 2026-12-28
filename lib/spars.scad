@@ -19,7 +19,7 @@ function spar_p0(i)     = let(f = spar_fa(spar_f_ends(i)[0], 0)) to3d([f, fc(f, 
 // its point at S, extended)
 function spar_se(i)     = min(spar_end_s(i), S);
 function spar_p1(i)     = let(se = spar_se(i), f = spar_fa(spar_f_ends(i)[1], se)) to3d([f, fc(f, se)], se);
-// (i = 2: the elevon hinge axis, for the torque rod tube of servo_place = "fuselage")
+// (i = 2: the elevon hinge axis, for the elevon parts' joint pins)
 function spar_axis_pt(i, s) = i == 2 ? hinge_pt(s) :
   let(p0 = spar_p0(i), p1 = spar_p1(i), t = s / spar_se(i))
   [lerp(p0[0], p1[0], t), lerp(p0[1], p1[1], t), s];

@@ -5,13 +5,13 @@
 elevon (flaperon) hinge stations from the FEM and the VLM.
 
   1  Hinge placement. The control surface is a beam (its shell section, LW-PLA) on the TPU hinges (the flex web as
-     a fixed-guided spring, as tools/fem_wing.py) and its drive (servo horn or torque rod); its load is the VLM's
+     a fixed-guided spring, as tools/fem_wing.py) and its drive (the wing servo's horn, or the fuselage servo's in its inboard end); its load is the VLM's
      pressure on the panels aft of the hinge line, strip by strip (normal force and hinge moment along the span),
      at the dive speed with 10 deg and at the manoeuvre speed with full throw, the deflection reduced to the
      viscous effectiveness of the NeuralFoil elevon polars (as tools/vlm_wing.py). The hinge stations are searched
      (coordinate descent from the design's layout and spread starts) for the lowest utilisation: sag / hinge gap,
      flex-web stress / allowable, glue shear / allowable. Constraints: the design's own span envelope of the hinges
-     (inboard: servo bay, torque rod; outboard: thin elevon lip), the slot depth the library can cut there (the
+     (inboard: servo bay, servo horn; outboard: thin elevon lip), the slot depth the library can cut there (the
      engine's hs_depth over the span: rear spar tube, skins), clear of the elevon pin tube, part joints and the
      servo bay, 2 hinges per elevon part. The best layout is verified by the engine's report (pin and slot checks).
   2  Flutter (p-k method). Structure: the FEM wing (fem_wing.wing_model, shell effective = model A, and the rods
@@ -36,7 +36,7 @@ TPU and LW-PLA as tools/fem_wing.py MAT. The flutter margin required: 1.2 x V_D 
 usage: .venv/bin/python tools/aeroelastic.py designs/wing1000_fin_winglet_rod3.scad [--out output/<name>/report]
        [--vd 25 --nlim 5 --servo-torque 0.2 --servo-deg 3 --margin 1.2] [--apply] [--quick]
 """
-import argparse, json, math, os, re, shutil, subprocess, sys, types
+import argparse, functools, json, math, os, re, shutil, subprocess, sys, types
 from fwrun import run          # subprocess.run that reports failed commands
 import numpy as np
 from scipy.interpolate import CubicSpline
@@ -58,20 +58,25 @@ include <@DESIGN@>
 part = "none";
 hinge_stations = [for (k = [0:@N@]) k/@N@];            // (a reassignment is evaluated where the design assigns it: literals only)
 flaperon_hinge_stations = [for (k = [0:@N@]) k/@N@];
-echo(str("AEJSON ", [[EL_S0, EL_S1, elevon_cap, EL_SM, EL_TWO ? 1 : 0, EL_PIN ? 1 : 0, EL_PIN ? EL_PIN_Z : [0, 0], HS_W, HS_SW, HS_TAPER,
+echo(str("AEJSON ", [[EL_S0, EL_S1, elevon_cap, EL_JS, EL_TWO ? 1 : 0, EL_PIN ? 1 : 0, EL_PIN_Z, HS_W, HS_SW, HS_TAPER,
   WJ, WS ? SV_CC : [0, 0], servo_size, hinge_slot, flaperon ? 1 : 0, flaperon ? FP_S0 : 0, flaperon ? FP_S1 : 0, S,
-  atan2(abs(HINGE_X1 - HINGE_X0), HAX_L), hinge_tpu, elevon_throw, FS ? 1 : 0],
-  [for (i = [0:HS_N - 1]) [hs_s(i), hs_depth("wing", i), hs_depth("elevon", i)]]]));
+  atan2(abs(HINGE_X1 - HINGE_X0), HAX_L), hinge_tpu, elevon_throw, FS ? 1 : 0, HS_FREE, HS_FREEF, line_width, SL_H, WS ? [HP_S0, HP_S1] : [0, 0]],
+  [for (i = [0:HS_N - 1]) [hs_s(i), hs_depth("wing", i), hs_depth("elevon", i), hs_gap(i)]]]));
 """
-AEK = ["EL_S0", "EL_S1", "cap", "EL_SM", "EL_TWO", "EL_PIN", "PIN_Z", "HS_W", "HS_SW", "HS_TAPER", "WJ", "SV_CC", "servo_size",
-       "hinge_slot", "flaperon", "FP_S0", "FP_S1", "S", "hinge_sweep", "hinge_tpu", "throw", "FS"]
+AEK = ["EL_S0", "EL_S1", "cap", "EL_JS", "EL_TWO", "EL_PIN", "PIN_Z", "HS_W", "HS_SW", "HS_TAPER", "WJ", "SV_CC", "servo_size",
+       "hinge_slot", "flaperon", "FP_S0", "FP_S1", "S", "hinge_sweep", "hinge_tpu", "throw", "FS", "FREE_EL", "FREE_FP", "lw", "SLH", "HP"]
 
 
 def engine(scad, echo):
     js = os.environ.get("FW_ENGINE", "js") == "js" and shutil.which("node")
     cmd = ["node", os.path.join(ROOT, "web", "cli.mjs"), scad, "-o", echo] if js else ["openscad", "-o", echo, scad]
-    run(cmd, capture_output=True, cwd=ROOT)
-    return open(echo).read() if os.path.exists(echo) else ""
+    if os.path.exists(echo):
+        os.remove(echo)                                      # (never an earlier run's output)
+    r = run(cmd, capture_output=True, cwd=ROOT)
+    txt = open(echo).read() if os.path.exists(echo) else ""
+    # a failed assertion stops the design after some output: that is no passing report
+    return txt if r.returncode == 0 else txt + "\nFAIL: the design does not evaluate" + (": " + a.group(1).strip() if (a := re.search(
+        r"Assertion.*?: ?([^\n]*)$", (r.stderr or b"").decode(errors="replace") if isinstance(r.stderr, bytes) else r.stderr or "", re.M)) else "")
 
 
 def export_ae(design, n=120):
@@ -101,6 +106,7 @@ def verify(design, surf_stations):
 
 
 # ---------------------------------------------------------------- Theodorsen strip aerodynamics with a flap
+@functools.lru_cache(maxsize=4096)
 def tfun(a, c):
     """Theodorsen's T-functions for the elastic axis a and the hinge c (semichords aft of mid chord)"""
     s = math.sqrt(max(0.0, 1 - c*c)); ac = math.acos(max(-1.0, min(1.0, c)))
@@ -174,6 +180,38 @@ def strip_matrix3(b, a, c, V, w, f=1.0, eta=1.0, flap=True, nc_only=False):
     return A
 
 
+class Strips:
+    """strip_matrix of all strips at once: arrays over the strips (b, a, c, f, eta, flap, width), the T-functions computed once"""
+    def __init__(self, strips):
+        col = lambda k: np.array([st[k] for st in strips], float)
+        self.b, self.a, self.c, self.f, self.eta, self.dy = (col(k) for k in ("b", "a", "c", "f", "eta", "dy"))
+        self.on = np.array([1.0 if st["flap"] else 0.0 for st in strips])
+        TT = [tfun(st["a"], st["c"]) if st["flap"] else None for st in strips]
+        self.T = {k: np.array([t[k] if t else 0.0 for t in TT]) for k in (1, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13)}
+        th = np.arccos(np.clip(-self.c, -1, 1)); self.qu = (math.pi - th - np.sin(th))/math.pi*self.on
+        self.R = np.array([st["rows"] for st in strips])      # strips x 4 x DOFs
+
+    def matrices(self, V, w):
+        b, a, c, f, eta, T, qu, r, pi = self.b, self.a, self.c, self.f, self.eta, self.T, self.qu, RHO, math.pi
+        k = w*b/V; C = np.ones(len(b), complex); q = k >= 1e-6
+        h1, h0 = hankel2(1, k[q]), hankel2(0, k[q]); C[q] = h1/(h1 + 1j*h0)
+        iw, w2, z = 1j*w, w*w, np.zeros(len(b), complex); o = np.ones(len(b), complex)
+        Q = np.array([iw*o, V + iw*b*(0.5 - a), (V*T[10]/pi + iw*b*T[11]/(2*pi))*eta])
+        Lnc = r*b*b*np.array([-pi*w2*o, pi*(iw*V + w2*b*a), -iw*V*T[4] + w2*b*T[1]])
+        Ma = -r*b*b*np.array([a*pi*b*w2 + z, pi*b*(0.5 - a)*V*iw - pi*b*b*(1/8 + a*a)*w2,
+                              self.on*((T[4] + T[10])*V*V + (T[1] - T[8] - (c - a)*T[4] + T[11]/2)*V*b*iw + (T[7] + (c - a)*T[1])*b*b*w2)])
+        Mb = -r*b*b*np.array([T[1]*b*w2 + z, (-2*T[9] - T[1] + T[4]*(a - 0.5))*V*b*iw - 2*T[13]*b*b*w2,
+                              V*V*(T[5] - T[4]*T[10])/pi - V*b*T[4]*T[11]/(2*pi)*iw + T[3]*b*b*w2/pi])
+        A = np.zeros((len(b), 4, 4), complex)
+        A[:, 0, :3] = -(Lnc + 2*pi*r*V*b*f*C*Q).T
+        A[:, 1, :3] = (Ma + 2*pi*r*V*b*b*(a + 0.5)*f*C*Q).T
+        A[:, 2, :3] = ((Mb - r*V*b*b*T[12]*f*C*Q)*self.on).T
+        ju = 1j*w*qu*eta; Lc = 2*pi*r*V*b*f*C*ju              # the surface's heave u (down), as strip_matrix
+        A[:, 0, 3] = -Lc; A[:, 1, 3] = 2*pi*r*V*b*b*(a + 0.5)*f*C*ju; A[:, 2, 3] = -r*V*b*b*T[12]*f*C*ju
+        A[:, 3, :3] = -qu[:, None]*(-A[:, 0, :3] - Lnc.T); A[:, 3, 3] = -qu*Lc
+        return A
+
+
 def self_test():
     """identities of the flap terms: a flap hinged at the leading edge (c = -1) is the whole airfoil pitching about
     it (a = -1), so its columns and its hinge moment equal the pitch ones"""
@@ -189,6 +227,15 @@ def self_test():
         N, xcp = F.flap_load(E, al, de)
         hm_glauert = -N*qd*2*b*xcp*E*2*b                   # flap normal force x arm, TE-down positive
         assert abs(A[2, col]*0.05 - hm_glauert) < 0.03*abs(hm_glauert) + 1e-9, (col, A[2, col]*0.05, hm_glauert)
+
+
+def set_inertia(D, m):
+    """the inertias of the design as built from its own mass items (as tools/vlm_wing.py prints them), so that they never depend on
+    which report folder has a vlm.txt: with fem_wing's rough guess (pitch inertia 3 x too high) body-freedom flutter disappears"""
+    if getattr(D, "I_model", None) is not m:
+        I = VW.inertia(m, D.sc["CG"], m.perf(min(0.44, 0.8*D.sc["CL_STALL"]), D.sc["CG"])["alpha"])
+        D.I = [float(I["Ixx"]), float(I["Iyy"]), float(I["Izz"])]; D.I_model = m
+    return D
 
 
 # ---------------------------------------------------------------- VLM: control surface loads strip by strip
@@ -256,7 +303,7 @@ class Surface:
     """elevon ("el") or flaperon ("fp") of one side: stations, section properties, mass points, drive"""
     def __init__(self, D, AE, surf, args):
         sc = D.sc
-        self.surf = surf
+        self.surf, self.AE = surf, AE
         self.s0, self.s1 = F.cs_span(sc, surf)
         self.idx = [k for k, r in enumerate(D.st) if r["elring"] and self.s0 - 1e-6 <= r["s"] <= self.s1 + 1e-6]
         self.st = D.s[self.idx]
@@ -265,22 +312,26 @@ class Surface:
         w, t, Lf = sc["hs_w"], sc["hs_web"], sc["hs_flex"]
         self.k_h = 12*tpu["E"]*(w*t**3/12)/Lf**3                       # N/mm, flex web fixed-guided
         self.k_hr = tpu["E"]*(w*t**3/12)/Lf                            # N mm/rad, flex web bending about the axis
-        self.torque = bool(sc["FS"]) and (surf == "fp" or not sc.get("flaperon"))
-        # drive: the servo's holding stiffness (ASSUMED: torque at a compliance), in series with the torque rod
+        self.fs = bool(sc["FS"]) and (surf == "fp" or not sc.get("flaperon"))
+        # drive: the servo's holding stiffness (ASSUMED: torque at a compliance); the fuselage servo at the inboard end
         k_servo = args.servo_torque*1000/math.radians(args.servo_deg)     # N mm/rad
-        if self.torque:
-            Jr = math.pi*sc["torque_d"]**4/32
-            k_rod = MAT["steel"]["G"]*Jr/max(1, sc["torque_L"])
-            self.k_t = 1/(1/k_servo + 1/k_rod); self.drive_s = self.st[0]
-        else:
-            self.k_t = k_servo; self.drive_s = sc["servo_s"]
+        self.k_t = k_servo; self.drive_s = self.st[0] if self.fs else sc["servo_s"]
         self.k_t_nom = self.k_t
         # hinge depth over the span (engine)
         dp = AE["depth_el"] if surf == "el" else AE["depth_fp"]
-        self.dp_s, self.dp_w, self.dp_e = dp[:, 0], dp[:, 1], dp[:, 2]
+        self.dp_s, self.dp_w, self.dp_e, self.dp_g = dp[:, 0], dp[:, 1], dp[:, 2], dp[:, 3]
         self.lo_u, self.hi_u = (AE["EL_S0"], AE["EL_S1"] - AE["cap"]) if surf == "el" else (AE["FP_S0"], AE["FP_S1"] - AE["cap"])
         self.hs = [h[0] for h in D.hs if self.s0 <= h[0] <= self.s1]
         self.hsd = {round(h[0], 2): (h[2], h[3]) for h in D.hs if self.s0 <= h[0] <= self.s1}
+        # per printed part: where hinge zones may lie; as far as the design's own reach (it was printed so), but never into the servo horn's slot
+        self.free = []
+        for j, (a, b) in enumerate(AE["FREE_EL"] if surf == "el" else AE["FREE_FP"]):
+            z = [q for q in map(self.zone, self.hs) if q[1] > a and q[0] < b]
+            lo = a if self.fs and j == 0 else min([a] + [q[0] for q in z])
+            for wj in AE["WJ"]:                                    # nor into the sleeve of the joint below
+                if self.s0 + 5 < wj < self.s1 - 5 and wj <= lo < wj + AE["SLH"] + 1:
+                    lo = wj + AE["SLH"] + 1
+            self.free.append((lo, max([b] + [q[1] for q in z])))
         # mass (one side): the surface item spread over its stations by the section perimeter; the pin on the axis
         per = np.array([D.elsecs[k]["per"] for k in self.idx])
         ds = np.gradient(self.st) if len(self.st) > 1 else np.ones(1)
@@ -290,10 +341,13 @@ class Surface:
         tot = np.trapezoid(pall, D.s[allk]) if len(allk) > 1 else 1.0
         self.mlin = per/tot*sc["WNG_M"][-1]/2/1000                     # kg/mm
         self.pin = (AE["EL_PIN"] and surf == "el")
-        self.AE = AE
 
     def depth(self, s):
         return float(np.interp(s, self.dp_s, self.dp_w)), float(np.interp(s, self.dp_s, self.dp_e))
+
+    def gap(self, s):
+        """least material between the surface's slot and its skins there (mm)"""
+        return float(np.interp(s, self.dp_s, self.dp_g))
 
     def frac(self, s):
         return (s - self.lo_u)/(self.hi_u - self.lo_u)
@@ -318,9 +372,9 @@ def beam_K(nodes, EI, GJ, cosL):
     return K
 
 
-def surface_static(D, S, hs, loads, k_t=None):
+def surface_static(D, S, hs, loads, k_t=None, bearing=True):
     """the surface on hinges hs under the strip loads (s, N/mm, N mm/mm): sag, hinge forces, web stress, glue,
-    twist, drive torque"""
+    twist, drive torque. bearing: the fuselage servo's horn, glued into the surface, also carries that end (False: a loose glue joint)"""
     sc = D.sc; tpu = MAT["tpu"]
     w, t, Lf = sc["hs_w"], sc["hs_web"], sc["hs_flex"]
     k_t = S.k_t if k_t is None else k_t
@@ -334,8 +388,8 @@ def surface_static(D, S, hs, loads, k_t=None):
     for i in ih:
         K[3*i, 3*i] += S.k_h; K[3*i + 2, 3*i + 2] += S.k_hr
     K[3*idr + 2, 3*idr + 2] += k_t
-    if S.torque:
-        K[0, 0] += 50.0                                     # the torque rod carries the inboard end
+    if S.fs and bearing:
+        K[0, 0] += 50.0                                     # the servo's shaft carries the inboard end
     s, dy, N, Mh = loads
     fN = np.interp(nodes, s, N, left=0, right=0); fM = np.interp(nodes, s, Mh, left=0, right=0)
     trib = np.gradient(nodes) if len(nodes) > 1 else np.ones(1)
@@ -352,104 +406,162 @@ def surface_static(D, S, hs, loads, k_t=None):
                 F=float(np.sum(fN*trib)), dep=dep)
 
 
-def utilisation(D, r):
-    sc = D.sc
-    return max(r["sag"]/sc["hinge_gap"], max(r["sig_web"])/MAT["tpu"]["s_allow"], max(r["glue"])/MAT["glue_lw"]["tau"])
+def utilisation(D, r, fault=False):
+    """fault: the hinges only have to hold, once - the TPU web against its strength instead of the allowable repeated stress; the
+    surface may rub on the hinge face"""
+    glue = max(r["glue"])/MAT["glue_lw"]["tau"]
+    if fault:
+        return max(max(r["sig_web"])/MAT["tpu"]["st"], glue)
+    return max(r["sag"]/D.sc["hinge_gap"], max(r["sig_web"])/MAT["tpu"]["s_allow"], glue)
 
 
 # ---------------------------------------------------------------- hinge layout search
-def feasible(S, hs, dmin):
-    A = S.AE
+GAP_MAX, END_MAX = 1.5, 0.75                                 # longest free length between hinges / beyond the last one, x span / hinges
+
+
+def bans_of(S):
+    """span ranges no hinge zone may touch: joint pins, part and wing joints with their sleeves (SLH beyond the joint), the horn pad"""
+    A = S.AE; bans = []; sl = A["SLH"] + 1
+    if S.surf == "el" and A["EL_PIN"]:
+        bans += [(a - 3, b + 3) for a, b in A["PIN_Z"]]
+    if S.surf == "el" and A["EL_TWO"] and not A["EL_PIN"]:
+        bans += [(j - 3, j + 3) for j in A["EL_JS"]]
+    joints = [(j - 1, j + sl) for j in A["WJ"] if S.s0 + 5 < j < S.s1 - 5]
+    if S.surf == "el" and A["HP"][1]:                        # the servo horn's pad in the elevon (the servo's bay limits the slot depth: hs_depth)
+        bans.append((A["HP"][0] - 1, A["HP"][1]))
+    # a ban the design's own layout already crosses was the designer's decision (e.g. a slot's webs beside the
+    # servo pocket): it does not count. A slot in a joint's sleeve does: the part falls apart in vase mode
+    zc = [S.zone(h) for h in S.hs]
+    return joints + [(a, b) for a, b in bans if not any(zz[1] > a and zz[0] < b for zz in zc)]
+
+
+def limits(S):
+    """what the search respects, from the geometry (never the design's present hinge positions: a search that kept to their
+    span could not leave a bad layout): bans, the slot depths and skin cover a hinge needs - full slots where the section
+    allows them, else no less than the design's own"""
+    cur, full = sorted(S.hs), 0.6*S.AE["hinge_slot"][1]
+    return dict(bans=bans_of(S), dw=min([full] + [S.depth(h)[0] for h in cur]), de=min([full] + [S.depth(h)[1] for h in cur]),
+                gap=min([S.AE["lw"]] + [S.gap(h) for h in cur]))
+
+
+def feasible(S, hs, lim):
     z = [S.zone(h) for h in hs]
     if any(z[i + 1][0] < z[i][1] + 2 for i in range(len(z) - 1)):
         return False
-    lo, hi = min(S.hs), max(S.hs)                            # the design's own envelope
-    if hs[0] < lo - 1e-6 or hs[-1] > hi + 1e-6:
+    n = [0]*len(S.free)
+    for zz in z:                                             # every zone inside one part's free range, clear of the bans
+        k = next((k for k, (a, b) in enumerate(S.free) if zz[0] >= a - 1e-6 and zz[1] <= b + 1e-6), None)
+        if k is None or any(zz[1] > a and zz[0] < b for a, b in lim["bans"]):
+            return False
+        n[k] += 1
+    if min(n) < 2:                                           # 2 hinges per printed part: its glued joint is no bearing
         return False
-    bans = []
-    if S.surf == "el" and A["EL_PIN"]:
-        bans.append((A["PIN_Z"][0] - 3, A["PIN_Z"][1] + 3))
-    if S.surf == "el" and A["EL_TWO"] and not A["EL_PIN"]:
-        bans.append((A["EL_SM"] - 3, A["EL_SM"] + 3))
-    for j in A["WJ"]:
-        if S.s0 + 5 < j < S.s1 - 5:
-            bans.append((j - 3, j + 3))
-    if A["SV_CC"][1] and not S.torque:
-        L = A["servo_size"][0]/2 + 2
-        bans.append((A["SV_CC"][1] - L, A["SV_CC"][1] + L))
-    # a ban the design's own layout already crosses was the designer's decision (e.g. a slot's webs beside the
-    # servo pocket): it does not count
-    zc = [S.zone(h) for h in S.hs]
-    bans = [(a, b) for a, b in bans if not any(zz[1] > a and zz[0] < b for zz in zc)]
-    for a, b in bans:
-        if any(zz[1] > a and zz[0] < b for zz in z):
-            return False
-    for h in hs:
-        dw, de = S.depth(h)
-        if dw < dmin[0] - 1e-6 or de < dmin[1] - 1e-6:
-            return False
-    # 2 hinges per part (the part joints of the surface)
-    cuts = [j for j in A["WJ"] if S.s0 + 5 < j < S.s1 - 5]
-    if S.surf == "el" and A["EL_TWO"]:
-        cuts = sorted(set(cuts + [A["EL_SM"]]))
-    edges = [S.s0] + cuts + [S.s1]
-    for a, b in zip(edges[:-1], edges[1:]):
-        if sum(1 for h in hs if a <= h <= b) < 2 and any(a <= h <= b for h in S.hs):
-            if sum(1 for h in S.hs if a <= h <= b) >= 2:
-                return False
-    return True
+    return all(S.depth(h)[0] >= lim["dw"] - 1e-6 and S.depth(h)[1] >= lim["de"] - 1e-6 and S.gap(h) >= lim["gap"] - 1e-6 for h in hs)
+
+
+def spread(S, hs):
+    """0 for well spread hinges; grows with the longest free length over what an even layout has (one hinge that lets go,
+    uneven prints and a gap that opens at a free end are not in the beam's utilisation)"""
+    even = (S.s1 - S.s0)/len(hs); hs = sorted(hs)
+    ends = max(hs[0] - S.s0, S.s1 - hs[-1]); mid = max(b - a for a, b in zip(hs[:-1], hs[1:]))
+    return max(0.0, mid/(GAP_MAX*even) - 1) + max(0.0, ends/(END_MAX*even) - 1)
+
+
+def layout_results(D, S, hs, cases):
+    """utilisation and results over the load cases, and for a surface on a fuselage servo the same without its shaft as the end bearing
+    (a fault: utilisation(fault))"""
+    rs = [surface_static(D, S, hs, L) for L in cases]; u = max(utilisation(D, r) for r in rs)
+    if S.fs:
+        u = max([u] + [utilisation(D, surface_static(D, S, hs, L, bearing=False), True) for L in cases])
+    return u, rs
+
+
+def seeds(S, n, k):
+    """n hinges shared among the printed parts by length (2 or more each), evenly in each part's free range; k > 0: jittered"""
+    rng = np.random.default_rng(k)
+    z0, z1 = S.zone(0.0); rg = [(a - z0, b - z1) for a, b in S.free]
+    cnt = [2]*len(rg)
+    while sum(cnt) < n:
+        cnt[int(np.argmax([(b - a)/c for (a, b), c in zip(rg, cnt)]))] += 1
+    out = []
+    for (a, b), c in zip(rg, cnt):
+        t = np.linspace(0, 1, c) if k == 0 else np.sort(rng.uniform(0, 1, c))
+        out += [round(a + 0.5 + x*(b - a - 1)) for x in t]
+    return sorted(out)
 
 
 def hinge_search(D, S, cases, n=None, quick=False):
-    """coordinate descent over the hinge stations (2 mm grid) from the design's layout and spread starts"""
-    cur = sorted(S.hs); n = n or len(cur)
-    dmin = (min(min(S.depth(h)[0] for h in cur), 0.6*S.AE["hinge_slot"][1]),
-            min(min(S.depth(h)[1] for h in cur), 0.6*S.AE["hinge_slot"][1]))
+    """coordinate descent over the hinge stations (1 mm) from the design's layout and spread starts: ((utilisation, stations,
+    results) of the best, (utilisation, results) of the design). Cost: utilisation + spread"""
+    cur = sorted(S.hs); n = max(n or len(cur), 2*len(S.free)); lim = limits(S); memo = {}
+
     def cost(hs):
-        if not feasible(S, hs, dmin):
-            return 1e9, None
-        rs = [surface_static(D, S, hs, L) for L in cases]
-        return max(utilisation(D, r) for r in rs), rs
-    lo, hi = min(cur), max(cur)
-    starts = []
-    if n == len(cur):
-        starts.append(list(cur))
-    for k in range(6 if not quick else 2):
-        g = np.linspace(lo, hi, n) if k == 0 else np.sort(np.r_[lo, hi, np.random.default_rng(k).uniform(lo, hi, n - 2)])[:n]
-        starts.append(list(g))
-    best = (1e9, None, None)
-    steps = [16, 8, 4, 2, 1]
-    for st0 in starts:
+        k = tuple(hs)
+        if k not in memo:
+            memo[k] = (layout_results(D, S, hs, cases)[0] + spread(S, hs)) if feasible(S, hs, lim) else 1e9
+        return memo[k]
+    lo, hi = S.free[0][0], S.free[-1][1]
+    move = lambda hs, i, d: sorted(hs[:i] + [min(hi, max(lo, hs[i] + d))] + hs[i + 1:])
+
+    def clash(hs):                                           # mm by which an infeasible layout misses the rules
+        z = [S.zone(h) for h in hs]; t = sum(max(0.0, z[i][1] + 2 - z[i + 1][0]) for i in range(len(z) - 1))
+        for h, zz in zip(hs, z):
+            t += min(max(0.0, a - zz[0]) + max(0.0, zz[1] - b) for a, b in S.free)
+            t += sum(max(0.0, min(zz[1] - a, b - zz[0])) for a, b in lim["bans"])
+            t += 10*(max(0.0, lim["dw"] - S.depth(h)[0]) + max(0.0, lim["de"] - S.depth(h)[1]) + max(0.0, lim["gap"] - S.gap(h)))
+        return t
+    best = (1e9, None)
+    for st0 in ([list(cur)] if n == len(cur) else []) + [seeds(S, n, k) for k in range(3 if quick else 7)]:
         hs = sorted(st0)
-        # nudge an infeasible start onto the grid of feasible stations
-        c, rs = cost(hs)
+        for _ in range(80):                                  # an infeasible start: to the nearest feasible layout
+            if cost(hs) < 1e9:
+                break
+            t = min((move(hs, i, d) for i in range(n) for d in (1, -1, 4, -4, 12, -12, 30, -30)), key=lambda t: (clash(t), abs(np.subtract(t, hs)).sum()))
+            if clash(t) >= clash(hs) - 1e-9:
+                break
+            hs = t
+        c = cost(hs)
         if c >= 1e9:
-            for _ in range(60):
-                for i in range(n):
-                    for d in (2, -2, 4, -4, 8, -8, 16, -16):
-                        t = sorted(hs[:i] + [min(hi, max(lo, hs[i] + d))] + hs[i + 1:])
-                        if cost(t)[0] < 1e9:
-                            hs = t; break
-                    if cost(hs)[0] < 1e9:
-                        break
-                if cost(hs)[0] < 1e9:
-                    break
-            c, rs = cost(hs)
-            if c >= 1e9:
-                continue
-        for step in steps:
+            continue
+        for step in (32, 16, 8, 4, 2, 1):
             improved = True
             while improved:
                 improved = False
                 for i in range(n):
                     for d in (step, -step):
-                        t = sorted(hs[:i] + [min(hi, max(lo, hs[i] + d))] + hs[i + 1:])
-                        ct, rt = cost(t)
+                        t = move(hs, i, d); ct = cost(t)
                         if ct < c - 1e-4:
-                            hs, c, rs, improved = t, ct, rt, True
+                            hs, c, improved = t, ct, True
         if c < best[0]:
-            best = (c, hs, rs)
-    return best, cost(list(cur))
+            best = (c, hs)
+    u, rs = layout_results(D, S, best[1], cases) if best[1] else (1e9, None)
+    return (u, best[1], rs), layout_results(D, S, cur, cases)
+
+
+def place_hinges(D, S, cases, quick=False):
+    """the design's layout, the best one with as many hinges and - when that is overloaded - the best with up to four more; "new":
+    the recommended stations, or None when the design's are as good (within 5 %) and allowed"""
+    (cb, hb, rb), (cc, rc) = hinge_search(D, S, cases, quick=quick)
+    plus = None
+    for k in (1, 2, 3, 4):
+        if hb and cb <= 1:
+            break
+        p = hinge_search(D, S, cases, n=max(len(S.hs), 2*len(S.free)) + k, quick=quick)[0]
+        if p[1] and (plus is None or p[0] < plus[0] - 0.02):
+            plus = p
+        if p[0] <= 1:
+            break
+    ok = feasible(S, sorted(S.hs), limits(S))
+    new, un = (plus[1], plus[0]) if plus and plus[0] < cb - 0.05 else (hb, cb)
+    if new and ok and un + spread(S, new) > cc + spread(S, S.hs) - 0.05:
+        new = None
+    # "best": the recommended layout (the design's own when nothing better was found)
+    if new is None:
+        best = (cc, sorted(S.hs), rc)
+    else:
+        best = plus if plus and new == plus[1] else (cb, hb, rb)
+    return dict(S=S, cur=sorted(S.hs), u_cur=cc, r_cur=rc, best=best[1], u_best=best[0], r_best=best[2], new=new, ok_cur=ok,
+                sp_cur=spread(S, S.hs), sp_best=spread(S, best[1]))
 
 
 # ---------------------------------------------------------------- structural model for flutter
@@ -484,7 +596,7 @@ def ring_points(ring, n=12):
 class Aeroelastic:
     """half-wing aeroelastic model: wing masters (W, R), surface nodes (U, beta), rigid DOFs (sym: Z, Theta; anti: phi)"""
     def __init__(self, D, m, Ss, hs_by, args, shell_k=1.0, mode="sym", k_t_scale=1.0, balance=False, rods=None):
-        self.D, self.m = D, m
+        self.D, self.m = set_inertia(D, m), m
         sc = D.sc; s = D.s
         self.mode = mode
         # masters: ~20 stations, root excluded
@@ -508,7 +620,7 @@ class Aeroelastic:
             for i in ih:
                 K[3*i, 3*i] += S.k_h; K[3*i + 2, 3*i + 2] += S.k_hr
             K[3*idr + 2, 3*idr + 2] += S.k_t*k_t_scale
-            if S.torque:
+            if S.fs:
                 K[0, 0] += 50.0
             # SI: u mm -> m, beta streamwise = beta_axis cosL  ->  beta_axis = beta / cosL
             nn = len(nodes); T = np.zeros((3*nn, 3*nn))
@@ -601,8 +713,8 @@ class Aeroelastic:
                         self._rigid(rz, rx, x/1000, z/1000, (sc["bw"] + sv)/1000, xcg)
                         rows_z.append(rz); rows_x.append(rx); mass.append(mk/len(P))
                         SB += mk/len(P)*(x - hx); mtot += mk/len(P)
-            if S.pin:                                        # the steel pin on the axis at the elevon joint
-                sv = S.AE["EL_SM"]; mp = 7.85e-6*math.pi/4*4*(S.AE["PIN_Z"][1] - S.AE["PIN_Z"][0])   # 2 mm steel
+            for sv, (pa, pb) in zip(S.AE["EL_JS"], S.AE["PIN_Z"]) if S.pin else ():      # the steel pins on the axis at the elevon joints
+                mp = 7.85e-6*math.pi/4*4*(pb - pa)   # 2 mm steel
                 kk = int(np.argmin(abs(s - sv))); wts = np.interp(sv, nodes, np.arange(nn)); i0 = int(min(nn - 2, math.floor(wts))); t = wts - i0
                 rz, rx = np.zeros(N), np.zeros(N)
                 rz[:nW] = IW[kk]; rz[nW:2*nW] = IR[kk]*(D.st[kk]["hinge"][0] - D.xax[kk])/1000
@@ -728,17 +840,19 @@ class Aeroelastic:
                 else:
                     rows[0, -1] = -(q[0]/1000 + dy/2)
                 strips.append(dict(b=b, a=a, c=0.0, f=f, eta=1.0, flap=False, dy=dy, rows=rows, y=q[0]/1000 + dy/2, xr=xcg))
-        self.strips = strips
+        self.strips = strips; self.sa = Strips(strips); self._phi = self._rphi = None
 
     def A(self, w, V, Phi=None):
         """generalised aerodynamic matrix (full or modal) at w rad/s and V m/s"""
-        out = None
-        for st in self.strips:
-            As = strip_matrix(st["b"], st["a"], st["c"], V, w, st["f"], st["eta"], st["flap"])*st["dy"]
-            R = st["rows"] if Phi is None else st["rows"] @ Phi
-            t = R.T @ As @ R
-            out = t if out is None else out + t
-        return out
+        SA = self.sa
+        if Phi is None:
+            R = SA.R
+        else:                                                 # (one modal basis per flutter run)
+            if self._phi is not Phi:
+                self._phi, self._rphi = Phi, SA.R @ Phi
+            R = self._rphi
+        AR = (SA.matrices(V, w)*SA.dy[:, None, None]) @ R
+        return R.reshape(-1, R.shape[2]).T @ AR.reshape(-1, R.shape[2])
 
     def modes(self, nm=14):
         lam, Phi = eigh(self.K, self.M)
@@ -933,17 +1047,16 @@ def main():
         th = min(sc["throw"], 20.0)
         cases = [cs_loads(m, D, S.surf, env["vd"], 10.0, sc["CG"])[:4], cs_loads(m, D, S.surf, env["va"], th, sc["CG"])[:4]]
         lbl = [f"V_D {env['vd']:.0f} m/s, 10°", f"V_A {env['va']:.1f} m/s, {th:g}°"]
-        (cb, hb, rb), (cc, rc) = hinge_search(D, S, cases, quick=a.quick)
-        plus = hinge_search(D, S, cases, n=len(S.hs) + 1, quick=a.quick)[0] if cc > 1 or (cb > 0.9) else None
-        H[S.surf] = dict(S=S, cases=cases, labels=lbl, cur=sorted(S.hs), u_cur=cc, r_cur=rc, best=hb, u_best=cb, r_best=rb, plus=plus)
-        print(f"  {S.surf}: hinges {', '.join(f'{x:.0f}' for x in sorted(S.hs))} -> utilisation {cc:.2f}; best "
-              f"{', '.join(f'{x:.0f}' for x in hb) if hb else '-'} -> {cb:.2f}"
-              + (f"; with one more: {', '.join(f'{x:.0f}' for x in plus[1])} -> {plus[0]:.2f}" if plus and plus[1] else ""), flush=True)
+        H[S.surf] = h = dict(place_hinges(D, S, cases, a.quick), cases=cases, labels=lbl)
+        fmt = lambda hs: ", ".join(f"{x:.0f}" for x in hs)
+        print(f"  {S.surf}: hinges {fmt(h['cur'])} -> utilisation {h['u_cur']:.2f}" + ("" if h["ok_cur"] else " (not a layout the search allows)")
+              + (f", uneven +{h['sp_cur']:.2f}" if h["sp_cur"] > 0.005 else "")
+              + (f"; recommended {fmt(h['new'])} -> {h['u_best']:.2f}" if h["new"] else "; as good as the best found"), flush=True)
     # engine check of the recommended layout
     rec = {}
     for k, h in H.items():
-        if h["best"] and h["u_best"] < h["u_cur"] - 0.02:
-            S = h["S"]; rec["hinge_stations" if k == "el" else "flaperon_hinge_stations"] = [S.frac(x) for x in h["best"]]
+        if h["new"]:
+            S = h["S"]; rec["hinge_stations" if k == "el" else "flaperon_hinge_stations"] = [S.frac(x) for x in h["new"]]
     vbad, vline = ([], "")
     if rec:
         vbad, vline, _ = verify(a.design, rec)
@@ -954,7 +1067,7 @@ def main():
             apply_stations(a.design, k, fr)
         print(f"  applied to {a.design}: " + "; ".join(f"{k} = [{', '.join(f'{x:.4f}' for x in v)}]" for k, v in rec.items()))
     hs_cur = {k: h["cur"] for k, h in H.items()}
-    hs_new = {k: (h["best"] if (use_new and h["best"] and h["u_best"] < h["u_cur"] - 0.02) else h["cur"]) for k, h in H.items()}
+    hs_new = {k: (h["new"] if use_new and h["new"] else h["cur"]) for k, h in H.items()}
 
     # ---- 2 flutter, 3 static aeroelastics, 4 sensitivity
     vmax = a.vmax or 4*env["vd"]
@@ -1082,23 +1195,29 @@ def write_report(a, D, m, env, H, rec, vbad, vline, use_new, runs, Vs, vdiv, eff
     L += ["## Hinge placement", "", "![hinges](aeroelastic_hinges.png)", ""]
     for k, h in H.items():
         S = h["S"]; nmS = "elevon" if k == "el" else "flaperon"
-        L += [f"### {nmS.capitalize()} (s {S.s0:.0f} … {S.s1:.0f}, {len(h['cur'])} hinges, drive {'torque rod' if S.torque else 'servo horn'} at s {S.drive_s:.0f})", "",
+        L += [f"### {nmS.capitalize()} (s {S.s0:.0f} … {S.s1:.0f}, {len(h['cur'])} hinges, drive {'fuselage servo' if S.fs else 'wing servo horn'} at s {S.drive_s:.0f})", "",
               f"Load from the VLM (pressure on the panels aft of the hinge line; abrupt input: the angle of attack of n = 1, then the full "
               f"deflection, reduced to the viscous effectiveness "
               f"{H[k]['S'] and runs['symmetric']['model'].eta.get(k, 1):.2f}): "
               + "; ".join(f"{lb}: {sum(c[2]*c[1]):.1f} N, hinge moment {sum(c[3]*c[1])/1000:.3f} N m per side" for lb, c in zip(h["labels"], h["cases"])) + ".", "",
               "| layout | stations s (mm) | fractions | utilisation | sag (mm) | web stress (MPa) | glue (MPa) | slot depth wing / surface (mm) |",
               "|---|---|---|---:|---:|---:|---:|---|"]
-        for lbl, hs, u, rs in (("design", h["cur"], h["u_cur"], h["r_cur"]), ("recommended", h["best"], h["u_best"], h["r_best"])) + \
-                ((("one hinge more", h["plus"][1], h["plus"][0], h["plus"][2]),) if h["plus"] and h["plus"][1] else ()):
-            if rs is None:
+        for lbl, hs, u, rs in (("design", h["cur"], h["u_cur"], h["r_cur"]), ("recommended", h["new"], h["u_best"], h["r_best"])):
+            if rs is None or not hs:
                 continue
             L.append(f"| {lbl} | {', '.join(f'{x:.0f}' for x in hs)} | {', '.join(f'{S.frac(x):.3f}' for x in hs)} | {u:.2f} | "
                      f"{max(r['sag'] for r in rs):.2f} | {max(max(r['sig_web']) for r in rs):.1f} | {max(max(r['glue']) for r in rs):.2f} | "
                      f"{' / '.join(f'{min(S.depth(x)[0], 99):.1f}' for x in hs)} ; {' / '.join(f'{S.depth(x)[1]:.1f}' for x in hs)} |")
         L += ["", f"Utilisation = max(sag / hinge gap {sc['hinge_gap']:g} mm, web stress / {MAT['tpu']['s_allow']:g} MPa, glue shear / "
-              f"{MAT['glue_lw']['tau']:g} MPa) over both cases. The search keeps the design's span envelope ({min(h['cur']):.0f} … {max(h['cur']):.0f}), "
-              "the slot depths the engine allows there, 2 hinges per part, and stays clear of the pin tube, part joints and servo bay.", ""]
+              f"{MAT['glue_lw']['tau']:g} MPa) over both cases"
+              + (f", with the servo's shaft as a bearing for its end of the surface and without it (a loose glue joint of the horn: a fault, "
+                 f"the hinges then only have to hold: web against its strength of {MAT['tpu']['st']:g} MPa, glue), whichever is worse; the columns beside it: with the bearing" if S.fs else "")
+              + f". The search is free over each printed part ({'; '.join(f'{a_:.0f} … {b_:.0f}' for a_, b_ in S.free)}): clear of the "
+              + ("servo horn's slot, " if S.fs else "") + "joint pins, part joints and the servo bay, with the slot depth the section allows, 2 hinges or more per part, "
+              f"no free length above {GAP_MAX:g} × (span / hinges) between two hinges or {END_MAX:g} × beyond the last ones"
+              + (f" (the design's: {'over that by %.0f %%' % (100*h['sp_cur']) if h['sp_cur'] > 0.005 else 'kept'})") + ".", ""]
+        if not h["ok_cur"]:
+            L += ["**The design's present stations break these rules** (a slot in a joint, the servo bay or the servo horn's slot, or a part with fewer than 2 hinges).", ""]
     if rec:
         L += [f"Engine check of the recommended stations ({'; '.join(f'`{k} = [{chr(44).join(f'{x:.4f}' for x in v)}]`' for k, v in rec.items())}): "
               + ("**OK** (pin, slot and report checks pass)" if not vbad else "**FAIL** " + "; ".join(vbad)) + ".", ""]
@@ -1106,7 +1225,7 @@ def write_report(a, D, m, env, H, rec, vbad, vline, use_new, runs, Vs, vdiv, eff
             L += ["The flutter results below use the recommended stations" + (" (written into the design)." if a.apply else
                   "; `--apply` writes them into the design."), ""]
     else:
-        L += ["The design's hinge stations are already (within 2 %) the best feasible layout.", ""]
+        L += ["The design's hinge stations are already (within 5 %) the best feasible layout.", ""]
     # flutter
     L += ["## Flutter (p-k)", "", "![V-g](aeroelastic_vg.png)", "",
           "| model | in-vacuo modes (Hz) | flutter |", "|---|---|---|"]
@@ -1154,9 +1273,9 @@ def write_report(a, D, m, env, H, rec, vbad, vline, use_new, runs, Vs, vdiv, eff
         rc.append("Hinges: " + "; ".join(f"`{k} = [{', '.join(f'{x:.4f}' for x in v)}]`" for k, v in rec.items()) + " lowers the hinge utilisation "
                   + ", ".join(f"{H[k]['u_cur']:.2f} -> {H[k]['u_best']:.2f}" for k in H if H[k]['best']) + ".")
     for k, h in H.items():
-        if h["u_best"] > 1 and h["plus"] and h["plus"][1] and h["plus"][0] < h["u_best"]:
-            rc.append(f"{'Elevon' if k == 'el' else 'Flaperon'} still over-utilised ({h['u_best']:.2f}); one more hinge at "
-                      f"{', '.join(f'{x:.0f}' for x in h['plus'][1])} brings it to {h['plus'][0]:.2f}.")
+        if h["u_best"] > 1:
+            rc.append(f"{'Elevon' if k == 'el' else 'Flaperon'} hinges over-utilised even with {len(h['best'])} hinges ({h['u_best']:.2f}): "
+                      "keep below V_D with large deflections, or a wider hinge (`hinge_slot`), a second drive or a shorter surface.")
     L += ["## Recommendations", ""] + ([f"* {r}" for r in rc] if rc else ["* none: flutter, divergence and reversal lie above the margin."]) + [""]
     L += ["## Method and assumptions", "",
           "* **Structure**: the FEM half wing (shell model A; the sensitivity repeats it with model B) clamped at the root face, reduced by unit "
@@ -1164,7 +1283,7 @@ def write_report(a, D, m, env, H, rec, vbad, vline, use_new, runs, Vs, vdiv, eff
           "coupling is in it (pitch about the span axis = the streamwise angle of attack). The control surface: Hermite beam (its LW-PLA shell "
           "section) heaving on the TPU hinges (fixed-guided flex web), torsion, rotation against the drive; the pin joint continuous.",
           f"* **Drive** (ASSUMED): servo {a.servo_torque:g} N m holding torque at {a.servo_deg:g}° compliance ({surfs[0].k_t_nom/1000:.2f} N m/rad), 1:1 horn"
-          + ("; the torque rod in series" if surfs[0].torque else "") + ".",
+          + ".",
           "* **Mass**: section items of lib/estimate.scad spread by the section perimeter on the section contour, rods on their axes, servo, "
           "winglet, control surface on its own contour (its centre of mass and inertia about the hinge from the shape). Rigid body: the VLM's "
           "inertias (as built) minus the wing half.",
@@ -1180,7 +1299,8 @@ def write_report(a, D, m, env, H, rec, vbad, vline, use_new, runs, Vs, vdiv, eff
     js = dict(design=name, vd=vd, margin=a.margin, flutter_sym=fl["symmetric"], flutter_anti=fl["antisymmetric"], v_flutter=vf if math.isfinite(vf) else None,
               v_div=vdiv if math.isfinite(vdiv) else None, v_rev=rev, roll_eff_vd=float(np.interp(vd, eff[:, 0], eff[:, 1])),
               ok=bool(vf >= req and vdiv >= req and (rev is None or rev >= req)),
-              hinges={k: dict(cur=h["cur"], u_cur=h["u_cur"], best=h["best"], u_best=h["u_best"],
+              params={k: "[" + ", ".join(f"{x:.4f}" for x in v) + "]" for k, v in rec.items()} if use_new else {},
+              hinges={k: dict(cur=h["cur"], u_cur=h["u_cur"], best=h["best"], u_best=h["u_best"], new=bool(h["new"]) and use_new, allowed=h["ok_cur"], uneven=h["sp_cur"],
                               fractions=[h["S"].frac(x) for x in h["best"]] if h["best"] else None) for k, h in H.items()},
               recommended=rec, engine_ok=not vbad, applied=bool(a.apply and use_new),
               sensitivity={t: [runs.get(f"{m_}: {t}", {}).get("flutter") for m_ in ("sym", "anti")] for t in sens})

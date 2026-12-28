@@ -8,7 +8,7 @@
 // flap section's inboard end (s2) and at hinge_axis_s in the tip, so it stays inside the
 // thin, twisted tip. The flat hinges lie on it, so they are collinear and the elevon turns freely.
 // elevon_root: the axis and the elevon start at the root face (s = 0) instead; the root section then
-// ends in the hinge face too and the elevon is two parts joined at the root | next joint (s1)
+// ends in the hinge face too and the elevon is one part per wing section, joined at the wing joints
 // flaperon: a second control surface on the same straight axis, from the root face to the flap section (s2); the
 // elevon then runs from s2 into the tip as without it. The hinge face starts at the root face (like elevon_root), the
 // root and mid sections end in it, and the flaperon is mid_count + 1 vase parts joined by sleeves at the wing joints.
@@ -81,7 +81,7 @@ function wing_ring(s) =
 // The elevon runs on the straight hinge axis from the flap section into the tip section
 // and ends where its chord (TE - axis) is elevon_tip_chord or the skin around the axis is
 // thinner than elevon_end_skin, whichever comes first; outboard of it nothing lies
-// aft of the hinge face, so its end is free. Two vase prints joined by a sleeve at EL_SM.
+// aft of the hinge face, so its end is free. Vase prints joined by sleeves (EL_J below).
 EL_S0 = FP_ALL ? s2 + flap_end_gap/2 : flaperon ? s2 + flap_end_gap : HS2 + flap_end_gap;      // inboard end (flaperon: the gap between the two
                                                                    // surfaces is flap_end_gap, centred on s2)
 // flaperon: inboard end, outboard end and the part joints (the wing joints s1 .. mid_s(mid_count - 1))
@@ -100,7 +100,13 @@ function cs_end(s) = flaperon && s < s2 ? FP_S1 : EL_S1;
 // (winglet: the elevon runs to the winglet joint at S, ending flap_end_gap short of the winglet_root's face)
 EL_S1 = winglet ? S - flap_end_gap
       : bisect(function(s) min(xte(s) - hinge_x_mm(s) - elevon_tip_chord, hinge_skin(s) - elevon_end_skin), two_sec ? s2 : s3, S - 1, false, 18);   // outboard end
-EL_SM = elevon_root ? s1 : two_sec ? EL_S1 : s3;                                                       // split: elevon | elevon_tip
+// the elevon's parts EL_J[j] .. EL_J[j + 1]: one (2 sections), two (elevon | elevon_tip: joint at s3, or at s1 with 2
+// sections and elevon_root), or with elevon_root on 4 sections one per wing section (elevon, elevon2, ..., elevon_tip:
+// joints at the wing joints - in two parts the outer one would be taller than the printer)
+EL_J  = !EL_TWO ? [EL_S0, EL_S1] : concat([EL_S0], elevon_root ? (two_sec ? [s1] : WJ) : [s3], [EL_S1]);
+EL_N  = len(EL_J) - 1;                                             // elevon parts
+EL_JS = [for (j = [1:1:EL_N - 1]) EL_J[j]];                        // their joints
+function el_name(j) = j == 0 ? "elevon" : j == EL_N - 1 ? "elevon_tip" : str("elevon", j + 1);
 function el_axis(s) = from3d([hinge_x_mm(s), hinge_pt(s)[1]], s);  // axis point, normalised
 // largest in-plane nose / face extent ahead of the axis over a span range (rib-free zones)
 function hx_ext(fr, sa, sb) = max([for (k = [0:24]) hx_rho(fr(lerp(sa, sb, k/24)), 180)]);

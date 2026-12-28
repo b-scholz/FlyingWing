@@ -42,6 +42,8 @@ CRIT = dict(dr_zeta=(0.08, 0.02), dr_zwn=(0.15, 0.05), spiral_t2=(12.0, 8.0), ti
 
 
 def find_avl(path=None):
+    if os.environ.get("FW_EXTERNAL") == "0":             # (the standard run: no programs to install, tools/pipeline.py)
+        return None
     for p in (path, os.environ.get("AVL"), os.path.join(ROOT, ".tools", "avl"), shutil.which("avl")):
         if p and os.path.isfile(p) and os.access(p, os.X_OK):
             return os.path.abspath(p)

@@ -11,7 +11,7 @@
 //  mid_count = 2, each <= 244 mm print height on the X1C), a 10 x 8 mm main and a 3 mm rear carbon spar, winglets
 //  instead of the fin (lib/winglet.scad), the fuselage of the 3 m design (200 mm wide, 4S 2600).
 //  Control surfaces on one straight hinge axis per side (TPU flat hinges):
-//    flaperon  root + mid sections (flaperon_sections = 2, s 1 .. 465, 2 vase parts), driven 1:1 by a torque rod from a
+//    flaperon  root + mid sections (flaperon_sections = 2, s 1 .. 465, 2 vase parts), driven 1:1 by a
 //              servo in the fuselage (servo_place = "fuselage").
 //    elevon    flap + tip sections (s 699 .. 1149, 2 parts), driven by a wing servo in the flap section's bay (horn).
 //  mid2 keeps its plain trailing edge.
@@ -47,21 +47,25 @@ flap_len      = 233;    // s2 = 699, s3 = 932, tip 218 (+ the winglet sleeve)
 /* [Control surfaces] */
 flaperon      = true;
 elevon_root   = false;
-servo_place   = "fuselage";   // fuselage servos drive the flaperons (torque rods), wing servos the elevons
+servo_place   = "fuselage";   // fuselage servos drive the flaperons, wing servos the elevons
 hinge_pos     = 74;
 hinge_axis_s  = 1120;
 flaperon_sections = 2;  // root + mid: 466 mm
-flaperon_hinge_stations = [0.3605, 0.4257, 0.5652, 0.6609, 0.8917];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
-                        // part joint at s 233, 2 hinges per part); tools/aeroelastic.py --apply refines them
+flaperon_hinge_stations = [0.1283, 0.287, 0.35, 0.413, 0.5652, 0.6283, 0.6957, 0.7674, 0.8978];   // tools/aeroelastic.py: over the whole flap (s = 60 .. 414 mm),
+                        // clear of the servo's horn and of the sleeve beyond the part joint at s 233
 hinge_stations = [0.0754, 0.3232, 0.4315, 0.6837, 0.9];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
 horn_pad      = true;
-torque_rod_d  = 2;
-torque_len    = 40;
 servo_span_pos = 0.46;  // the elevon servo bay (and the horn pad) outboard of the elevon's first hinge
 servo_chord_pos = 47;   // the bay between the main spar's tube and the hinge face: the 56 mm grid's diamond is wider than
 servo_inset   = 1.8;    // the room there, so it sits further aft and its pocket is 4 lines inside the cell (report: servo bay
                         // opening, >= 1.5 mm to the tube slit and 3 mm to the face; at 44.5 % / 0.9 the tube's slit opened into it)
-fservo_y      = 24;
+fservo_size   = [22.8, 22.7, 12.2];   // SG90 / MG90S, as wing1000_fin_motor_bodyservo
+fservo_shaft  = [5.5, 7];
+fservo_arm    = [5, 1.6];
+fservo_arm_w  = 7;
+fservo_mass   = 13;
+fservo_case_aft = false;
+fservo_pod_in = 8;      // the pod reaches the cavity's height across the waist beside it
 
 /* [Spars] */
 main_spar_d   = 10;     // 10 x 8 carbon tube

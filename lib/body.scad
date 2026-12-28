@@ -2,8 +2,7 @@
 // Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
 //  Fuselage parts body_nose and body_tail: the rib grid in the wall, the bores through the side
-//  walls (spar, servo lead and torque rod channels, root-face caps, the torque rod bushing's seat),
-//  the servo slot, the CG marker
+//  walls (spar and servo lead channels, the fuselage servos' dome bores, root-face caps), the CG marker
 // =====================================================================
 //  Shape and cavity: fuselage.scad; hatch: hatch.scad; tail cone, motor mount and fin: tailcone.scad.
 // =====================================================================
@@ -39,7 +38,9 @@ function b_stg_a(X, y) = rib_stagger <= 0 ? 0 :
 // (h: the band's half height with its stagger near the side; w: the bulge's reach; the side strip: the band, as high,
 // from 2 mm inside the cavity's side out to the bulge's tip - the cavity's own corner may lie inside the staggered band)
 function cz_h(X, a) = BR_B/2 + max([for (k = [-2:4]) b_stg_a(X, a + k)]) + 0.05;
-function cz_w(X, a, t, b) = let(m = b_mid(X, a), h = cz_h(X, a)) max(0.3, WALL_K*max(abs(t - (m + h)), abs(m - h - b)));
+// (a bulge that ends 1.5 to 0.9 mm short of the skin runs on to 0.9 mm: a slit that starts there stands on the skin's line)
+function cz_w(X, a, t, b) = let(m = b_mid(X, a), h = cz_h(X, a), w = max(0.3, WALL_K*max(abs(t - (m + h)), abs(m - h - b))),
+    g = b_ye(X) - a - w, g0 = 1.5*body_lw) g > g0 && g < 2.5*body_lw ? w + g - g0 : w;
 function cav_zone_ring(X, d, i) = let(r = cav_ring(X, d, i), M = 36, a = r[0][0], m = b_mid(X, a), h = cz_h(X, a),
     wl = cz_w(X, a, r[M][1], r[M + 1][1]), wr = cz_w(X, a, r[0][1], r[2*M + 1][1]))
   concat([for (j = [0:M]) r[j]], [[-a - wl, m + h], [-a - wl, m - h]], [for (j = [M + 1:2*M + 1]) r[j]], [[a + wr, m - h], [a + wr, m + h]]);
@@ -62,26 +63,6 @@ module b_band(xa, xb, tail) let(cs = x_seq(xa, xb, 3), cl = function(X) min(max(
            M = [for (X = cs) [for (p = b_band_ring_st(cl(X), -1)) [X, p[1], p[2]]]])
     loft(stair_rings(cs, P, M, tail ? tail_x : body_split, -1));
 
-// ---- servo mount slot (pushrod drive with tabs, servo_slot > 0): a pocket servo_slot deep in the cavity floor under both
-// servo_mounts (side by side: |Y| <= SS_W), so they drop into place, located in X and Y. Its ends along X are 45 deg ramps
-// (the cavity line steps into the hollow sandwich wall and back: no layer overhangs more than 45 deg either way up), its
-// sides along X are vertical. It lies in body_nose ahead of the joint ledge (cut short there), else in body_tail behind its
-// joint inset. The rib slits stop a bridge (CZ_D) short of it, tapering at rib_taper_angle, so the webs fuse with its line.
-SS_ON   = FS_PR && FS_TAB && servo_slot > 0;
-SS_W    = SS_ON ? FP_MY[1] + servo_slot_clear : 0;
-SS_NOSE = SS_ON && body_split - ledge_len - 0.5 >= FP_TX[0] + 2*servo_slot + 3;
-SS_X    = !SS_ON ? [0, 0] : SS_NOSE ? [FP_TX[0] - servo_slot_clear, min(FP_TX[1] + servo_slot_clear, body_split - ledge_len - 0.5)]
-                                    : [max(FP_TX[0] - servo_slot_clear, body_split + 2 + LG_I + 0.5), FP_TX[1] + servo_slot_clear];
-assert(!SS_ON || servo_slot <= body_wall - BR_B - body_lw, "servo_slot: leave a bridge + a line of the wall under the slot");
-assert(!SS_ON || SS_X[1] - SS_X[0] >= 2*servo_slot + 2, "servo_slot: too short between the mount's ends and the joint");
-// depth at X (< 0 outside) of a slot D deep over a .. b with end slopes s; the slot floor
-function ss_d(X, D = servo_slot, a = SS_X[0], b = SS_X[1], s = 1) = min(D, (X - a)*s, (b - X)*s);
-function ss_floor(X, y) = SS_ON && ss_d(X) > 0 ? sec_lo_in(X, y, body_wall - ss_d(X), b_ye(X)) : cav_floor(X, y);
-module ss_cut(D, a, b, s, w) ring_loft(x_seq(a - 0.05, b + 0.05, 0, [a + D/s, b - D/s]), function(X)
-  let(ye = b_ye(X), d = ss_d(X, D, a, b, s), ys = [for (j = [0:16]) -w + 2*w*j/16])
-  concat([for (y = ys) [y, sec_lo_in(X, y, body_wall - d, ye)]], [for (j = [16:-1:0]) [ys[j], cav_mid(X)]]));
-module servo_slot() if (SS_ON) ss_cut(servo_slot, SS_X[0], SS_X[1], 1, SS_W);
-module servo_slot_zone() if (SS_ON) let(D = servo_slot + CZ_D) ss_cut(D, SS_X[0] - D/TN, SS_X[1] + D/TN, TN, SS_W + CZ_D);
 // channels: [axis start, axis end (right side), radius]; the zone is the axis +- dz vertically
 // (dz: reaches the band) hulled with the band point L = (r + dz)/tan(taper) further forward
 function sp_r(i) = [main_spar_d, rear_spar_d][i]/2 + spar_clearance/2 + body_lw;
@@ -90,34 +71,13 @@ CAB_Z = to3d([servo_chord_pos, fc(servo_chord_pos, 0)], 0)[1] + wing_z;
 // the zones start where the bores start (RC_Y0, inside the cavity): near the cavity's side the bores
 // reach into its top and floor walls, and a rib slit must stop a bridge short of them there too
 RC_Y0  = 0.625*bw;                                        // bores start here, inside the cavity (50 mm at bw 80)
-// third channel: the servo lead (servo_place = "wing") or the torque rod's bearing bore along the hinge axis
-// (servo_place = "fuselage", from just outboard of the servo arm)
+// third channel: the servo lead (servo_place = "wing") or the bore of the fuselage servo's gear dome along the hinge axis
 // (fuselage servos and wing servos, i.e. a flaperon wing: both, the servo lead as the fourth channel)
 CHANNELS = concat(
   [for (i = [0, 1]) [spar_pt_ac(i, RC_Y0 - bw), spar_pt_ac(i, 2), sp_r(i)]],
-  FS ? [[fs_ax(FS_YB), fs_ax(bw + 2), FS_BORE_R + body_lw]] : [],   // (zone: the bushing's bore)
+  FS ? [[fs_ax(FS_O[1]), fs_ax(bw + 2), FS_DR + body_lw]] : [],
   WS ? [[[CAB_X, RC_Y0, CAB_Z], [CAB_X, bw + 2, CAB_Z], cable_d/2]] : []);
 RC_K = len(CHANNELS) - 1;                                  // last channel index (2 or 3)
-// torque rod bushing (torque_bush, lib/fservo.scad). The side-wall bore is stepped: the brass tube's seat from where the axis
-// enters the side wall (TB_Y0, out of the cavity) to where 2 lines of wall are left round it (TB_Y1: the fuselage thins toward
-// the wing root; at most the root face), then the plain rod bore to the face.
-function tb_skin(y) = let(yy = min(y, bw - 0.3), p = fs_ax(yy)) min(b_up(p[0], yy) - p[2], p[2] - b_lo(p[0], yy));   // axis -> nearer skin
-TB_Y0 = !FS ? bw : bisect(function(y) y - (cav_a(fs_ax(y)[0]) - TB_R), FS_YB, bw, true, 20);
-TB_Y1 = !TB_ON ? bw : tb_skin(bw) >= TB_R + 2*body_lw ? bw : bisect(function(y) tb_skin(y) - (TB_R + 2*body_lw), TB_Y0, bw, false, 20);
-// Reaching the root face, the seat is open there (the tube goes in from the face, flush). Ending short of it, the seat is a blind
-// pocket closed toward the cavity by a TB_SKIN skin, drilled open from the cavity side at assembly: opened into the cavity's thin
-// side tip it would cut the side wall in two in some layers (no longer one vase loop; the layers cut the seat obliquely, so a
-// thinner skin let it meet the tip).
-TB_OPEN = TB_ON && TB_Y1 >= bw - 0.01;
-TB_SKIN = 2;
-// the tube runs from the cavity side face (TB_Y0: a blind seat's skin is drilled open to the tube's diameter, so the tube
-// fills that hole too) to TB_Y1
-TB_L  = TB_ON ? floor(norm(fs_ax(TB_Y1) - fs_ax(TB_Y0))) : 0;                                 // tube length along the axis
-// (V-shaped like the other bores, tip forward: no overhang nose up; the tube is glued in, the rod turns in the tube)
-module tb_bore() if (TB_ON) both_sides() let(a = fs_ax(TB_OPEN ? TB_Y0 : TB_Y0 + TB_SKIN), b = fs_ax(TB_OPEN ? bw + 3 : TB_Y1), t = sp_tip(2, TB_R)) hull() {
-  cyl_between(a, b, 2*TB_R, $fn = 32);
-  cyl_between(a + t, b + t, 0.05, $fn = 4);
-}
 function ch_pt(c, t) = lerp(c[0], c[1], t);
 // at least one bridge beyond the bore wall (c[2] - body_lw), so a rib slit that ends above or below the bore
 // leaves 2 fused lines there, not a single one
@@ -135,18 +95,19 @@ module channel_zone(c, k = 0, v = false) let(dz = ch_dz(c), L = (c[2] + dz)/TN, 
 // rib_taper_angle instead of ending flat, so the webs ahead grow from the skins toward the band a layer at a time
 // rather than starting at their full height in one layer (centre line: where the fore- and aft-running grid slits cross)
 CZ_FH = max([for (p = cav_ring(CAV_X0, CZ_D, 0)) abs(p[1] - b_mid(CAV_X0, p[0]))]);
-module cav_zone_front() let(L = CZ_FH/TN + 0.2, n = max(2, ceil(L/0.5)))
-  loft([for (i = [0:n]) let(f = i/n, X = CAV_X0 + 0.05 - f*L)
-          [for (p = cav_ring(CAV_X0, CZ_D, 0)) let(m0 = b_mid(CAV_X0, p[0]), m = b_mid(max(X, X_NOSE + 0.1), p[0]), h = p[1] - m0,
-                                                     hm = sign(h)*min(abs(h), max(0.02, CZ_FH*(1 - f))))
-             [X, p[0], m + hm]]]);
+// (a hull of the cavity's front ring and a bar on the band's mid line: a loft along the band's curve has near-coincident faces that
+// the browser's geometry kernel trips over)
+module cav_zone_front() let(L = CZ_FH/TN + 0.2, r = cav_ring(CAV_X0, CZ_D, 0), X1 = CAV_X0 + 0.5 - L, Xm = max(X1, X_NOSE + 0.1), a = r[0][0]) hull() {
+  ring_loft([CAV_X0, CAV_X0 + 0.5], function(X) r);
+  for (sg = [-1, 0, 1]) translate([X1, sg*a, b_mid(Xm, sg*a)]) cube([0.05, 0.1, 0.4], center = true);
+}
 module br_slits(xa, xb, tail) if (body_ribs) difference() {
   br_grid(xa, xb);
   b_band(xa - 1, xb + 1, tail);
   if (xb > CAV_X0) cav_zone_loft(max(xa - 1, CAV_X0), xb + 1, CZ_D, tail);
   if (!tail && xa < CAV_X0 && xb > CAV_X0) cav_zone_front();
   if (tail) jb_groove(-CZ_D*sqrt(2));                         // (the joiner base's floor groove)
-  for (j = [0:len(CHANNELS) - 1]) channel_zone(CHANNELS[j], j, rc_vk(j));
+  for (j = [0:len(CHANNELS) - 1]) channel_zone(CHANNELS[j], j, true);
   if (root_cap) for (k = RF_K) if (jt_on(k))                  // the joiner tunnels (a bridge round them; + their slide in X)
     channel_zone([rc_pt(k, jt_y0(k) - BR_B), rc_pt(k, bw + 2), jt_r(k) + BR_B], k, true);
   else if (rf_on(k))                                         // the flange pockets (a bridge round them)
@@ -155,8 +116,8 @@ module br_slits(xa, xb, tail) if (body_ribs) difference() {
   drop_pocket_zones();
   ar_zone(xa, xb);                                           // the alignment rods' channels and slits
   st_zones();                                                // the servo trays' sockets
-  servo_slot_zone();
-  fs_bay(FS_PS + BR_B + 0.3);                                // (horn) no ribs in the pod's skin round the servo bay
+  if (tail && fin) fin_groove_zone(xa, xb);                  // the fin's groove
+  fs_bay(FS_PS + BR_B + 0.3);                                // no ribs in the pod's skin round the servo bay
 }
 
 // ---------------------------------------------------------------------
@@ -168,14 +129,12 @@ module br_slits(xa, xb, tail) if (body_ribs) difference() {
 // ---------------------------------------------------------------------
 $caps  = true;
 RC_H   = root_cap_t*sqrt(2);                               // X offset of a 45 deg wall that is root_cap_t thick
-// (k = 2: the torque rod (fuselage servos) or the servo lead; k = 3: the servo lead next to a torque rod)
-function rc_r(k)     = k < 2 ? ([main_spar_d, rear_spar_d][k] + spar_clearance)/2 : k == 2 && FS ? FS_ROD_BR : cable_d/2;
+// (k = 2: the fuselage servo's gear dome or the servo lead; k = 3: the servo lead next to a dome)
+function rc_r(k)     = k < 2 ? ([main_spar_d, rear_spar_d][k] + spar_clearance)/2 : k == 2 && FS ? FS_DR : cable_d/2;
 function rc_pt(k, y) = k < 2 ? spar_pt_ac(k, y - bw) : k == 2 && FS ? fs_ax(y) : [CAB_X, y, CAB_Z];
-function rc_y0(k)    = k == 2 && FS ? FS_YB - (FS_HO ? 0.5 : 0) : RC_Y0;   // bore start (inside the cavity; horn: inside the bay)
+function rc_y0(k)    = k == 2 && FS ? FS_O[1] - 0.5 : RC_Y0;   // bore start (inside the cavity; the dome's: inside the bay)
 function rc_u(k)     = unit(rc_pt(k, bw + 1) - rc_pt(k, bw));
-// radius of what leaves the face: the bore, or (torque rod) the bushing's seat where it is open to the face
-function rc_re(k)    = k == 2 && TB_OPEN ? max(rc_r(k), TB_R) : rc_r(k);
-function rc_a(k)     = rc_re(k)/(rc_u(k)[1]/norm([rc_u(k)[0], rc_u(k)[1]]));  // half width in X of the exit ellipse
+function rc_a(k)     = rc_r(k)/(rc_u(k)[1]/norm([rc_u(k)[0], rc_u(k)[1]]));  // half width in X of the exit ellipse
 // V-shaped bores (spars, servo leads, the servo dome). body_tail prints nose up (print Z = -X), so a round bore through the side wall is a
 // near-horizontal hole whose forward side overhangs up to 90 deg (no bridging in vase mode). The spar bores are widened
 // forward into a V: the hull of the round bore and a line r sqrt(2) ahead of the axis (toward -X, perpendicular to the
@@ -184,14 +143,13 @@ function rc_a(k)     = rc_re(k)/(rc_u(k)[1]/norm([rc_u(k)[0], rc_u(k)[1]]));  //
 function sp_v(k)      = let(u = rc_u(k), w = [1, 0, 0] - u[0]*u) -unit(w);             // forward, perpendicular to the rod
 function sp_tip(k, r) = r*sqrt(2)*sp_v(k);                                              // the V's tip from the axis
 // the V's tip at the root face (X, Z from the exit's centre: the tip line followed along the rod to the face plane)
-function rc_tip(k)    = let(t = sp_tip(k, rc_re(k)), u = rc_u(k), q = t - t[1]/u[1]*u) [q[0], q[2]];
+function rc_tip(k)    = let(t = sp_tip(k, rc_r(k)), u = rc_u(k), q = t - t[1]/u[1]*u) [q[0], q[2]];
 // a bore of radius r along the rod from a to b (V-shaped for the spars, v)
-function rc_vk(k) = !(k == 2 && FS_RD && !TB_ON);   // V-shaped: all but a torque rod's bore without a bushing (round: the rod turns in it)
-module rc_bore(k, a, b, r, v = undef) hull() {
+module rc_bore(k, a, b, r, v = true) hull() {
   cyl_between(a, b, 2*r, $fn = 48);
-  if (is_undef(v) ? rc_vk(k) : v) let(t = sp_tip(k, r)) cyl_between(a + t, b + t, 0.05, $fn = 4);
+  if (v) let(t = sp_tip(k, r)) cyl_between(a + t, b + t, 0.05, $fn = 4);
 }
-// Fused flanges round the holes that are cut open at assembly (spars, torque rod). In vase mode the side wall between the
+// Fused flanges round the holes that are cut open at assembly (spars, the servo's gear dome). In vase mode the side wall between the
 // cavity and the root face is two lines (the cavity's and the face's) with only the rib webs between: cut flush, a cap would
 // leave a single face line round the hole. A pocket round the bore just behind the face (open to the bore, so the layer stays
 // one loop; V-shaped, tip forward, 45 deg: no overhang), root_flange_len long, ends root_cap_t short of the face: the face
@@ -201,9 +159,9 @@ module rc_bore(k, a, b, r, v = undef) hull() {
 // nearer - round a big bore (the servo's gear dome) close under the skins a round pocket limited by the nearest skin would leave
 // the bore's line and the skins' lines parted (hollow between) over most of the cut. None where the skins come within
 // root_cap_t + 0.3 mm of the bore over the whole length (they already close in on it).
-// (every hole: the spars, the torque rod or the servo's gear dome, the servo lead - the connecting slits, rc_slits, join the
-// pocket's piece in every layer to the cavity; none for an open bushing seat, which is open to the face)
-RF_K = [for (k = [0:RC_K]) if (!(k == 2 && TB_OPEN)) k];
+// (every hole: the spars, the servo's gear dome, the servo lead - the connecting slits, rc_slits, join the
+// pocket's piece in every layer to the cavity)
+RF_K = [for (k = [0:RC_K]) k];
 function rf_y1(k)   = bw - root_cap_t;                                                  // pocket end (the plate behind it)
 // pocket start: root_flange_len before its end; but where that would leave less than 2 lines + 0.3 mm of side wall between the
 // cavity and the pocket (a strip a rib slit would cut in two), from 1 mm inside the cavity: the pocket opens into it
@@ -286,12 +244,12 @@ module jt_shape(k, r, m = 0) intersection() {
 // wider in the layer and its lines would part), the cut along the face goes through fused lines only and leaves the bore's own
 // outline. Its aft end (print: underneath) is a 45 deg chamfer from the face meeting it where the exit ends; on the chamfer, under
 // root_cap_t high, there is no void: the cap is fused through (over the bore) and the bands beside the bore are root_cap_t wide.
-function rc_ez(k, d) = let(a = rc_a(k), b = rc_re(k), T = rc_tip(k),
+function rc_ez(k, d) = let(a = rc_a(k), b = rc_r(k), T = rc_tip(k),
     P = [for (j = [0:47]) [a*cos(7.5*j), b*sin(7.5*j)]],
     zs = concat(abs(d) <= a ? [b*sqrt(max(0, 1 - d*d/(a*a))), -b*sqrt(max(0, 1 - d*d/(a*a)))] : [],
-                rc_vk(k) ? [for (e = P) if ((d - T[0])*(d - e[0]) <= 0 && abs(e[0] - T[0]) > 1e-9) lerp(T[1], e[1], (d - T[0])/(e[0] - T[0]))] : []))
+                [for (e = P) if ((d - T[0])*(d - e[0]) <= 0 && abs(e[0] - T[0]) > 1e-9) lerp(T[1], e[1], (d - T[0])/(e[0] - T[0]))]))
   len(zs) ? [min(zs), max(zs)] : [0, 0];                                            // the exit's Z range at X offset d
-function rc_cx0(k)  = rc_vk(k) ? rc_tip(k)[0] : -rc_a(k);                              // the exit's forward end (X offset)
+function rc_cx0(k)  = rc_tip(k)[0];                              // the exit's forward end (X offset)
 // (the chamfer ends root_cap_t aft of the exit: over the open bore the cap is at least root_cap_t high - thinner than a line it
 // would part in the layer - and past the exit it tapers at 45 deg in Z too)
 function rc_cye(k, d) = max(0, min(rc_h(k), rc_a(k) + root_cap_t - d));                 // height beyond the face (aft chamfer)
@@ -332,13 +290,12 @@ module rc_voids() { rf_pockets(); rc_bore_voids(); rc_slits(); }
 // to the plate root_cap_t behind the face, over the bore's whole X range, joins every layer's piece to the cavity (the
 // lines on both sides of it butt-join, as at the rib slits; it stops short of the face, so the plate stays whole).
 function rc_sy0(k) = k == 2 && FS ? rc_y0(k) : min(RC_Y0, cav_a(rc_xf(k) - 0.5) - 1, cav_a(rc_xa(k)) - 1);
-// (none for an open bushing seat: open to the face, it is part of the loop already, and a slit to the cavity would part the layer)
 // body_tail prints nose up, so the slit begins at its aft end xb, over the whole side wall at once: a web from the cavity to
 // the face in one layer. Up to RC_BR that is a bridge; where the wall is wider (more sweep, a wide lifting body) the slit
 // starts further aft at the cavity and grows outward at 45 deg, until the rest is a bridge.
 RC_BR = 7;
 function rc_web(k) = bw - root_cap_t - cav_a(rc_xa(k)) - RC_BR;                              // the web's length beyond a bridge
-module rc_slits() both_sides() for (k = [0:RC_K]) if (!(k == 2 && TB_OPEN)) let(xa = rc_xf(k) - 0.5, xb = rc_xa(k), y1 = bw - root_cap_t)
+module rc_slits() both_sides() for (k = [0:RC_K]) let(xa = rc_xf(k) - 0.5, xb = rc_xa(k), y1 = bw - root_cap_t)
 {
   if (rc_web(k) > 0) let(xc = xb + rc_web(k) + 1, zf = function(y) rc_pt(k, y)[2])
     hull() for (p = [[xb - 0.1, rc_sy0(k)], [xb - 0.1, y1 - RC_BR], [xb, y1 - RC_BR], [xc, min(cav_a(xc), cav_a(xb)) - 1.5]])
@@ -412,7 +369,6 @@ module body_nose() let(xb = body_split) difference() {
     hatch_sockets();
     drop_cut();
     drop_pockets(true);
-    if (SS_NOSE) servo_slot();
   }
   fs_bay();
   br_slits(X_NOSE - 1, xb + 1, false);
@@ -422,7 +378,7 @@ module body_tail() let(xa = body_split) union() {
   difference() {
     union() {
       difference() {
-        f_loft(x_seq(xa, tail_x, 3, CAV_BP));
+        union() { f_loft(x_seq(xa, tail_x, 3, CAV_BP)); fin_saddle(xa, tail_x); }
         difference() { intersection() { cav_loft(xa - 1, tail_x + 1, 0, true); bt_cav_limit(); } hatch_socket_bosses();
                        ar_bosses(1, tail_x - AR_L[1][0] - 0.01, tail_x + 1, false); }
         keel_dr(xa - 1, tail_x + 1, tail_x);
@@ -432,17 +388,16 @@ module body_tail() let(xa = body_split) union() {
         hatch_sockets();
         drop_cut();
         drop_pockets(true);
-        if (!SS_NOSE) servo_slot();
         cg_marker();
         fs_bay();
         br_slits(xa - 1, tail_x + 1, true);
+        if (fin && FIN_XF < tail_x) fin_slot();                // (a fin root that reaches ahead of the cone)
         jb_groove();
         st_sockets();                                      // (the servo trays' screws)
       }
       if (root_cap && $caps) rc_outer();
     }
     if (root_cap) rc_voids();
-    tb_bore();
   }
   ledge();
 }

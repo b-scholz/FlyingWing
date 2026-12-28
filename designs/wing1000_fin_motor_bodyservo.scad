@@ -7,9 +7,9 @@
 //  The elevon starts at the root face (elevon_root) and runs out to the tip; it is two
 //  vase parts per side (elevon | elevon_tip), joined by a sleeve at the root | outer joint.
 //  The root and the outer section both end in the hinge face. Each elevon is driven directly
-//  by an SG90 in the fuselage (fservo_drive = "horn"): the servo's output shaft lies ON the
+//  by an SG90 in the fuselage: the servo's output shaft lies ON the
 //  elevon's hinge axis, its case top just behind the root face; the stock horn, cut to the
-//  elevon's root profile, is glued into a slot in the elevon's inboard end. No rod, coupler,
+//  elevon's root profile, is glued into a slot in the elevon's inboard end. No rod,
 //  crank or pushrod; no servo bay, cover or pod in the wing. The wing root is only ~3.5 mm
 //  thick at the axis, so each servo lies in a bay of a local, faired pod of the fuselage that
 //  reaches the root face. The fuselage's centre sections are 14 % thick (wing1000_fin_motor: 12 %) and the
@@ -57,8 +57,8 @@ horn_pad      = false;  // no wing horn: the fuselage servo's cut horn drives th
 /* [Servo placement] */
 servo_place   = "fuselage";
 servo_cable   = false;  // no servo lead through the wing
-fservo_drive  = "horn"; // the SG90's shaft ON the hinge axis, its stock horn cut to the elevon's root profile and glued into a
-                        // slot in the elevon's inboard end: no rod, coupler, crank or pushrod. The wing root is only ~3.5 mm
+                        // (the SG90's shaft ON the hinge axis, its stock horn cut to the elevon's root profile and glued into a
+                        // slot in the elevon's inboard end: no rod, crank or pushrod. The wing root is only ~3.5 mm
                         // thick at the axis, so each servo lies in a bay of a local pod of the fuselage (lib/fservo.scad)
 // ASSUMED: SG90 class (published dimensions vary by batch - measure yours): case length x height (along the shaft) x
 // thickness, mounting tabs cut off; shaft 5.9 mm from the case's end (5.5 off its centre); with the horn on the spline its
@@ -66,7 +66,6 @@ fservo_drive  = "horn"; // the SG90's shaft ON the hinge axis, its stock horn cu
 servo_size    = [22.8, 22.7, 12.2];
 servo_shaft   = [5.5, 7];
 servo_dome    = [11.8, 4];
-servo_tabs    = [0, 0, 0, 0];
 servo_mass    = 9;
 servo_arm     = [5, 1.6];   // stock horn: cut to a 5 mm arm (from the axis; the root is 1.5 mm high inside at the hub, 0.7 at 5 mm), 1.6 mm plate
 servo_arm_w   = 7;      // horn hub (turns in the dome bore's end, outside the elevon)

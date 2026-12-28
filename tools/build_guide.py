@@ -21,12 +21,12 @@ import design_io as D
 
 VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "battery_cells", "battery_size", "CG_TGT",
                        "CG_BUILT", "X_NOSE", "X_BATT_BUILT", "target_sm", "elevon_throw", "line_width", "body_lw",
-                       "layer_height", "slit_w", "two_sec", "mid_count", "FS", "FS_HO", "FS_RD", "FS_PR", "FS_CO", "TB_ON",
+                       "layer_height", "slit_w", "two_sec", "mid_count", "FS", "ST_SCR",
                        "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "drop_bay", "cam_mount", "AR_ON",
                        "ALL_PARTS", "HS_N", "cg_mark", "tail_ballast", "DE_BUILT", "servo_place", "build_notes",
                        "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed")}
 VALS.update(xle0="xle(0)", ar_on=f"[for (j = [0, 1]) AR_ON && ar_on(j)]", dr_name="FS ? DR_NAME : \"\"",
-            fp_n="flaperon ? FP_N : 0", af_st="[for (a = airfoils) [a[0], bw + a[0]*S, chord(a[0]*S), xle(a[0]*S)]]")
+            fp_n="flaperon ? FP_N : 0", el_n="EL_N", af_st="[for (a = airfoils) [a[0], bw + a[0]*S, chord(a[0]*S), xle(a[0]*S)]]")
 
 # per part kind: material, slicer mode, print orientation, bottom layers, what it is
 PART_INFO = {
@@ -43,8 +43,6 @@ PART_INFO = {
     "servo_cover": ("PLA", "normal", "flat (a pod cover: rim down, supports)", "-", "flush servo cover with arm fairing"),
     "servo_horn": ("PLA", "normal", "flat", "-", "elevon horn"),
     "servo_tray": ("PLA", "normal, 20 % infill", "as placed by the STL", "-", "holds the fuselage servo"),
-    "servo_mount": ("PLA", "normal", "flat top down", "-", "fuselage servo rails"),
-    "servo_coupler": ("PLA", "normal", "as placed by the STL", "-", "servo-to-torque-rod coupler"),
     "body_nose": ("LW-PLA", "vase", "joint face down, nose up", "3", "front fuselage"),
     "body_tail": ("LW-PLA", "vase", "base down", "3", "centre fuselage with the wing root faces"),
     "body_end": ("LW-PLA", "vase", "round end down", "3", "tail cone"),
@@ -206,24 +204,21 @@ def main():
     if T("winglet"):
         st.append(("Winglets", f"Slide `winglet_root` onto the spar rods into `{secs[-1]}`'s tip sleeve and glue it; glue "
                    "`winglet`'s neck into `winglet_root`'s sleeve (glue fills the chamfer groove)."))
-    el = "Glue `elevon_tip` into `elevon` on a flat surface" + (" with the steel joint pin on the hinge axis" if T("EL_PIN") else "") + ". " if T("EL_TWO") else ""
+    many = int(v.get("el_n") or 1) > 2
+    el = ((f"Glue the {int(v['el_n'])} elevon parts together (`elevon`, `elevon2` ... `elevon_tip`)" if many else "Glue `elevon_tip` into `elevon`")
+          + " on a flat surface" + (f" with the steel joint pin{'s' if many else ''} on the hinge axis" if T("EL_PIN") else "") + ". ") if T("EL_TWO") else ""
     if v.get("fp_n"):
         el += f"Glue the {v['fp_n']} flaperon parts together. "
     st.append(("Control surfaces", el + f"Glue the {int(v['HS_N'])} TPU hinges per side into the wing's slots, then into the "
                "control surface (keep glue off the flex zone); check free travel."))
-    if T("FS_HO"):
-        st.append(("Fuselage servos (horn drive)", "Cut the mounting tabs off the two servos and slide each into its pod bay in "
+    if T("FS"):
+        srf = v["dr_name"] or "elevon"
+        st.append(("Fuselage servos", "Cut the mounting tabs off the two servos and slide each into its pod bay in "
                    "`body_tail`, case top against the end wall, shaft on the hinge axis; push the `servo_tray` plug in behind "
-                   "it (right tray first, the ears stack) and screw both through the stacked ears into the floor socket. "
-                   "Centre the servos, cut each stock horn to the elevon root's profile (sizes in the bill of materials), "
-                   "screw it on the spline; the horn is glued into the slot in the elevon's inboard end when the wings go on."))
-    elif T("FS_RD"):
-        st.append(("Fuselage servos (torque rods)", ("Glue the brass bushings into the torque-rod seats in `body_tail`'s side "
-                   "walls (see the bill of materials for the drilling). " if T("TB_ON") else "")
-                   + f"Push each torque rod from the cavity through the bearing bore into the {v['dr_name'] or 'elevon'}'s tube; "
-                   "fit the servos on their " + ("`servo_mount` rails" if T("FS_PR") else "`servo_tray` blocks")
-                   + (", connect arm and crank with the pushrod" if T("FS_PR") else "") + "; centre servo and control surface, "
-                   "glue the rod into the control surface, then fix the trays / mounts in the cavity."))
+                   + ("it (right tray first, the ears stack) and screw both through the stacked ears into the floor socket. " if T("ST_SCR")
+                      else "it and hold it with a few drops of hot glue. ")
+                   + f"Centre the servos, cut each stock horn to the {srf} root's profile (sizes in the bill of materials), "
+                   f"screw it on the spline; the horn is glued into the slot in the {srf}'s inboard end when the wings go on."))
     if T("WS"):
         st.append(("Wing servos", "Glue `servo_box` into the bay, fit the servo, screw on `servo_cover`; glue `servo_horn` "
                    "onto the horn pad and connect the pushrod (lengths in the bill of materials) with servo and elevon centred."))
@@ -237,7 +232,7 @@ def main():
         fus.append("Glue the 1 mm alignment rods into one part of each fuselage joint; they slide into the other part's channels.")
     fus.append("Fit `body_nose` over `body_tail`'s ledge and screw the joint; glue `body_end` into `body_tail`'s base.")
     if T("fin"):
-        fus.append("Drop the `fin` into the tail cone's groove and glue it.")
+        fus.append("Dry-fit the `fin` in the groove in the fuselage's top (it runs along the centre line behind the hatch), check it stands upright, then glue it in along both sides.")
     if T("motor"):
         fus.append("Press the heat-set inserts into `motor_mount`, run the motor wires through it, glue it into the cone's end; "
                    "fit the motor and the folding prop.")
@@ -251,8 +246,8 @@ def main():
         st.append(("FPV camera", "Screw the camera between the two `cam_mount` halves, glue them onto `hatch_nose` at the "
                    "report's X, drill a hole for the lead just behind and fit a connector so the hatch stays removable."))
     st.append(("Wings to fuselage", "Slide the wing halves onto the spars in the joiner and glue the root faces against the "
-               "fuselage's side faces" + (" (glue the cut servo horns into the elevon roots at the same time, servos and "
-               "elevons centred)" if T("FS_HO") else "") + "; check the wing is straight and untwisted before the epoxy cures."))
+               "fuselage's side faces" + (" (glue the cut servo horns into the control surfaces at the same time, servos and "
+               "surfaces centred)" if T("FS") else "") + "; check the wing is straight and untwisted before the epoxy cures."))
     bal = (f"Put the battery into its bay, centred at X = {v['X_BATT_BUILT']:.0f} mm ({v['X_BATT_BUILT'] - v['X_NOSE']:.0f} mm "
            f"behind the nose tip). Balance the model at {cg_nose:.0f} mm behind the nose tip"
            + (f" - the V-groove across the underside marks it" if v.get("cg_mark", 0) > 0 else "") + ". ")

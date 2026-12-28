@@ -13,6 +13,9 @@ import { valueLit } from "./emit.js";
 
 const TESS = new Set(["circle", "sphere", "cylinder", "rotate_extrude", "linear_extrude", "offset", "text", "roof"]);
 
+// the tree's coordinates to 0.1 um: a second try where the WebAssembly OpenSCAD stops at a numerical coincidence ("memory access out of
+// bounds" at one value of a parameter and not beside it)
+export const rounded = (text) => text.replace(/(\.\d{4})\d+(?![\d]*e)/g, "$1");
 export class CsgBuilder {
   constructor() {
     this.S = null;
@@ -60,13 +63,17 @@ export class CsgBuilder {
   // the CSG text; chunks are joined once (parts can be several MB)
   text() {
     const out = [];
+    this.write((t) => out.push(t));
+    return out.join("");
+  }
+  // the same in pieces (the assembly of a large wing is longer than the longest string)
+  write(put) {
     const w = (n, ind) => {
-      if (n.kids.length === 0) { out.push(`${ind}${n.name}(${n.a});\n`); return; }
-      out.push(`${ind}${n.name}(${n.a}) {\n`);
+      if (n.kids.length === 0) { put(`${ind}${n.name}(${n.a});\n`); return; }
+      put(`${ind}${n.name}(${n.a}) {\n`);
       for (const k of n.kids) w(k, ind + " ");
-      out.push(`${ind}}\n`);
+      put(`${ind}}\n`);
     };
     for (const n of this.stack[0]) w(n, "");
-    return out.join("");
   }
 }

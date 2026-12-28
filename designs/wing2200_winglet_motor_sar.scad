@@ -7,9 +7,9 @@
 //  door (drop_bay, lib/dropbay.scad), plus FPV video gear and an ArduPilot flight controller with GPS.
 //  Airframe: the wing2500_winglet_motor_flaperon layout shortened to 2.2 m (at 2.5 m and 2.2 kg the printed wing met body-freedom flutter at
 //  20 m/s and its glued root limited it to +3.9 g, tools/aeroelastic.py, tools/fem_wing.py), winglets, MH64 / EH2010,
-//  without flaperons
-//  (their fuselage servos and torque rods would sit where the bottle goes): elevons on the flap and tip
-//  sections, wing servos; a deeper fuselage: its centre sections have a belly pod under the wing's chord plane,
+//  without flaperons: elevons on the flap and tip sections, wing servos (flaperon = true or elevon_root = true with
+//  servo_place = "fuselage" fit too: the fuselage servos then lie beside the drop bay); a deeper fuselage:
+//  its centre sections have a belly pod under the wing's chord plane,
 //  so the bottle lies along X under the spar joiner, ahead of the CG as far as the base allows.
 //  Drop: the bottle hangs in a strap from a release (servo pin) under the joiner plate; released, it falls onto
 //  the door, pushes it open against its magnets (the door swings down about its front pivot plate) and drops
@@ -52,9 +52,18 @@ hinge_axis_s  = 975;
 hinge_stations = [0.0754, 0.3052, 0.3955, 0.6343, 0.882];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
 horn_pad      = true;
 servo_span_pos = 0.46;
+// (used with servo_place = "fuselage" only) MG90S on the hinge axes at the root, beside the drop slot
+fservo_size   = [22.8, 22.7, 12.2];   // SG90 / MG90S, as wing1000_fin_motor_bodyservo
+fservo_shaft  = [5.5, 7];
+fservo_arm    = [5, 1.6];
+fservo_arm_w  = 7;
+fservo_mass   = 13;
+fservo_case_aft = false;
+flaperon_sections = 2;  // (flaperon = true) root + mid, as wing2500_winglet_motor_flaperon: it is driven at its inboard end only
+flaperon_hinge_stations = [0.1244, 0.3122, 0.3985, 0.4695, 0.5838, 0.6574, 0.7589, 0.9340];   // tools/aeroelastic.py: over the whole flap, 4 per part (s = 50 .. 369 mm)
 
 /* [Spars] */
-main_spar_d   = 12;     // 12 x 10 carbon tube (tools/spar_opt.py study: symmetric flutter 35 m/s; the 10 x 8 tube gave 29.5)
+main_spar_d   = 12;     // 12 x 10 carbon tube (the stiffest that fits the airfoil; tools/spar_opt.py: flutter 29 m/s, enough for a dive speed of 24 m/s)
 main_spar_gpm = 54;
 rear_spar_d   = 3;
 rear_spar_gpm = 11;

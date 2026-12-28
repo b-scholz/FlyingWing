@@ -13,8 +13,8 @@
 //      wrap and leads): about 2.5x the energy of a LiPo of the same mass at cruise currents; ahead of the spar joiner
 //    * VTX + antenna and the ESC in the aft compartment, GPS on hatch_tail
 //  Changes against wing1000_fin_winglet_rod3 that the payload forced:
-//    * wing servos (as wing1000_fin_motor: a slim micro servo in each wing's bay, horn and pushrod) instead of the fuselage servos and
-//      torque rods: their mounts sat where the battery has to go; the rear rod therefore ends at s 225 (2 mm), inboard of
+//    * wing servos (as wing1000_fin_motor: a slim micro servo in each wing's bay, horn and pushrod) instead of the fuselage
+//      servos: they sat where the battery has to go; the rear rod therefore ends at s 225 (2 mm), inboard of
 //      the servo bay; the 3 mm main rod still carries the winglet
 //    * sweep 8 deg (was 15) and washout 13: the heavy battery cannot sit at the joiner, and a less swept wing moves the
 //      CG target forward to where it can (static margin 13 % as built instead of ~25 % at 15 deg)
@@ -47,7 +47,6 @@ servo_bulge   = 3.5;
 servo_yaw     = 38;     // (33 on wing1000_fin_motor: this airfoil's bay cell needs the servo turned further for its sleeve and arm)
 servo_chord_pos = 45.0; // bay 1.7 % further forward than wing1000_fin_motor's (46.72): with this design's hinge face the open bay's aft
                         // wall left too thin a strip to the hinge face's web there (vase check: 44.8 .. 45.2 % pass)
-servo_slot    = 0;
 
 /* [Spars] */
 rear_spar_d   = 2;      // 2 mm rod, ending inboard of the servo bay (as wing1000_fin_motor)

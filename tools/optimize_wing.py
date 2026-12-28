@@ -35,6 +35,7 @@ pick library airfoils instead (move af, --airfoils candidates).
 The design's own options come first (its optimize_args parameter, e.g. "--moves afgen,load --sms 10"), the command
 line's after them. --apply writes the result into the design file: the values in place, the designed airfoils
 (named <PREFIX>_<i>, --af-name) as a generated block in the file itself, so the design stays one self-contained file;
+the carbon rods and hinge stations are then sized for the new wing (tools/optimize_structure.py; --no-structure: not);
 it also starts from such a block (the generator parameters are in it). Without --apply the result is printed and the
 designed airfoils are written to airfoils/<PREFIX>_<i>.scad + _polar.scad.
 
@@ -100,9 +101,7 @@ best = len(ok) == 0 ? [0, 0, 0, 0, 0, NP_EFF] : let(m = max([for (q = ok) q[0]])
 kdh = -(2*LL_A2*PI/180/(ST_S*ST_B))*ll_int(function(q) q[0] >= bw ? q[2]*q[0] : 0);
 sp = function(i) let(se = spar_end_s(i), od = 2*(tube_r([main_spar_d, rear_spar_d][i]) + slit_w/2 + line_width))
        thick(spar_chord_f(i, se), se) - (od + 2*line_width + 0.5);
-servo = FS_PR ? min(min(fp_case_fit(), fp_arm_fit(), fp_crank_fit(), fp_rod_fit(), fp_push_fit()) - 0.2, fp_servo_gap() - 1, fp_joiner_gap() - 1)
-      : FS_HO ? min(fs_mid_gap() - 1, fs_joiner_gap() - 0.5, FS_IN_FIT)            // (horn drive: the report's checks)
-      : FS ? min(min(fs_case_fit(), fs_arm_fit(), fs_rod_fit()) - 0.2, fs_mid_gap() - 1, fs_joiner_gap() - 0.5)
+servo = FS ? min(fs_mid_gap() - 1, fs_joiner_gap() - 0.5, FS_IN_FIT)            // (the report's checks)
       : min(min(sv_box_fit(), sv_arm_fit()) - 0.2, sv_scr_fit() - 0.5, SV_HMIN - (SV_TRAY + servo_tray_t + 0.3));
 hinge = min(concat([for (i = [0:HS_N-1]) hs_depth("elevon", i)], [for (i = [0:HS_N-1]) hs_depth("wing", i)])) - {hmin};
 xb = (best[5]*AUW - MX)/battery_mass;
@@ -379,6 +378,8 @@ def main():
     ap.add_argument("--reflex-tip-gain", type=float, default=REFLEX_TIP_GAIN, help="the tip's reflex at least this much above the root's (%% chord)")
     ap.add_argument("--apply", action="store_true", help="write the result into the design file (values in place, designed "
                     "airfoils as a generated block in it: the design stays self-contained)")
+    ap.add_argument("--no-structure", action="store_true", help="with --apply: leave the carbon rods and the hinge stations as they are "
+                    "(default: size them for the new wing, tools/optimize_structure.py)")
     ap.add_argument("--af-name", default=None, help="name prefix of the designed airfoils written to airfoils/ (default: from the design)")
     ap.add_argument("--prandtl", action="store_true", help="the washout + Prandtl polynomial twist law instead of the load design")
     ap.add_argument("--load-terms", type=int, default=3, choices=[1, 2, 3], help="load_shape coefficients varied: A3/A1 [, A5/A1 [, A7/A1]]")
@@ -520,6 +521,9 @@ def main():
     vals, designed, lib_afs = result_values(cur, a.af_name, a.apply, r["dihedral"] if r is not None else None)
     if a.apply:
         write_design(DESIGN, vals, designed, lib_afs, "tools/optimize_wing.py --apply")
+        if not a.no_structure:                            # the rods and hinges of the new shape
+            import optimize_structure
+            sys.exit(1 if optimize_structure.structure(DESIGN, apply=True, jobs=a.jobs) else 0)
         return
     print("\ndesign lines (paste into the design, or run with --apply):")
     print("".join(f"include <../airfoils/{n.lower()}.scad>\ninclude <../airfoils/{n.lower()}_polar.scad>\n" for n in sorted(set(lib_afs) | set(designed))), end="")

@@ -5,6 +5,18 @@
 // =====================================================================
 
 // The design report (echo), in sections; tools/make_report.py and the checks read it.
+// (wing servo: mm of material between the bay's opening and the main spar's tube, the hinge face [99: none there]; the least of the
+// servo's and arm's clearances over the 0.2 mm they need; height to spare over the tray; the cover's screw posts'; and between the opening and
+// the rear spar's tube [99: none there] - the wizard places the servo by them)
+SV_ROOM = !WS ? undef : let(c = servo_cell(), hd = bay_hd())
+  [main_spar_end > c[1] - hd ? c[0] - hd - spar_axis_pt(0, c[1])[0] - tube_r(main_spar_d) : 99,
+   c[1] > HS2 ? face_x(c[1]) - (c[0] + hd) : 99,
+   min(sv_box_fit(), sv_arm_fit()) - 0.2, servo_diag ? SV_HMIN - SV_TRAY - servo_tray_t - 0.3 : 1, servo_diag ? sv_scr_fit() - 0.5 : 1,
+   sv_rear_room(rear_spar_end)];
+function sv_rear_room(end) = let(c = servo_cell(), hd = bay_hd())
+  min([99, for (k = [-8:8]) let(s = c[1] + hd*k/8) if (s < end) spar_axis_pt(1, s)[0] - tube_r(rear_spar_d) - (c[0] + hd*(1 - abs(k)/8))]);
+SV_BAY_S = !WS ? undef : servo_cell()[1] - bay_hd();         // the pocket's inboard end (a rear rod that ends before it)
+REAR_HI = !WS || sv_rear_room(1e4) >= line_width + 0.1 ? 1e4 : SV_BAY_S - 3;   // how far the rear rod may reach (the optimiser)
 module report() {
   report_performance();
   report_body();
@@ -111,6 +123,9 @@ module report_spars() {
         od = 2*(tube_r(sp[1]) + tube_slit_w/2 + line_width), t = thick(f_end, se))
     echo(str(sp[2], " spar: rod ", sp[1], " mm, bore ", sp[1] + spar_clearance, " mm, printed tube OD ", od,
              " mm; airfoil depth at rod end (s=", se, ") ", t, " mm -> ", ok(t >= od + 2*line_width + 0.5, "TOO THIN")));
+  // the rear rod runs ahead of the hinge face (which starts at the root with full-span elevons and flaperons)
+  if (spar_style == "tube") let(s0 = HF_ROOT ? 0 : s2, g = [for (s = [s0:5:rear_spar_end + 2]) face_x(s) - spar_axis_pt(1, s)[0] - HS_RT])
+    if (len(g)) echo(str("rear spar and hinge face: at least ", min(g), " mm between the rod's tube and the concave face -> ", ok(min(g) >= 1, "TOO CLOSE")));
   for (sp = [[0, "main"], [1, "rear"]]) let(p = spar_pt_ac(sp[0], 0), p2 = spar_pt_ac(sp[0], 100))
     echo(str(sp[1], " spar hole in the wing root face at X=", p[0], " Z=", p[2], ", sweep in plan ",
              atan((p2[0] - p[0])/100), " deg"));
@@ -123,12 +138,10 @@ module report_servos() {
            " - opening half-diagonal ", bay_hd(), " mm"));
   // the opening between the main spar's tube and the hinge face (at the cell's centre station, where its corners lie):
   // material left between the pocket and the tube's ring slit / the concave face (> one line, or the slit opens into it)
-  let(c = servo_cell(), hd = bay_hd(), sp = main_spar_end > c[1] - hd,
-      ms = sp ? c[0] - hd - spar_axis_pt(0, c[1])[0] - tube_r(main_spar_d) : 99,
-      mf = c[1] > HS2 ? face_x(c[1]) - (c[0] + hd) : 99)
+  let(c = servo_cell(), hd = bay_hd(), ms = SV_ROOM[0], mf = SV_ROOM[1], mr = SV_ROOM[5], sp = ms < 99)
     echo(str("servo bay opening: X ", c[0] - hd, " .. ", c[0] + hd, " at s ", c[1], "; material to the main spar's tube slit ",
-             sp ? str(ms, " mm") : "(no tube there)", ", to the hinge face ", mf < 99 ? str(mf, " mm") : "-", " -> ",
-             ok(ms >= line_width + 0.1 && mf >= line_width + 0.1, "TOO CLOSE (move servo_chord_pos / raise servo_inset)")));
+             sp ? str(ms, " mm") : "(no tube there)", ", to the hinge face ", mf < 99 ? str(mf, " mm") : "-", ", to the rear spar's ",
+             mr < 99 ? str(mr, " mm") : "-", " -> ", ok(min(ms, mf, mr) >= line_width + 0.1, "TOO CLOSE (move servo_chord_pos / raise servo_inset)")));
   if (servo_diag)
     echo(str("servo box (servo ", servo_size, ", shaft ", SV_YAW, " deg off the hinge -> pushrod meets the horn at ",
              90 - SV_YAW, " deg, ", cos(SV_YAW)*100, " % of the stroke): diamond sleeve + tray, servo shifted [",
@@ -159,7 +172,7 @@ module report_servos() {
 module report_controls() {
   let(ss = [for (k = [0:6]) lerp(EL_S0 + 2, EL_S1 - elevon_cap - 1, k/6)], c = [for (sg = [-1, 1], s = ss) el_face_clear(s, sg*elevon_throw)],
       rr = [for (s = ss) el_r(s)])
-    echo(str("elevon: s = ", EL_S0, " .. ", EL_S1, " (", EL_S1 - EL_S0, " mm, ", !EL_TWO ? "one part" : str(elevon_root ? "from the root face to the tip" : "into the tip section", "; 2 parts joined by a sleeve at s = ", EL_SM),
+    echo(str("elevon: s = ", EL_S0, " .. ", EL_S1, " (", EL_S1 - EL_S0, " mm, ", !EL_TWO ? "one part" : str(elevon_root ? "from the root face to the tip" : "into the tip section", "; ", EL_N, " parts joined by ", EL_N > 2 ? "sleeves" : "a sleeve", " at s = ", EL_N > 2 ? EL_JS : EL_JS[0]),
              "; inboard end gap ", flap_end_gap, " mm, free outboard end at ", xte(EL_S1) - hinge_x_mm(EL_S1), " mm chord, ", S - EL_S1,
              " mm short of the tip, skin over the axis there ", hinge_skin(EL_S1), " mm); convex nose / concave hinge face about the axis, radius ",
              min(rr), " .. ", max(rr), " mm, radial gap ", hinge_gap, " mm; clearance to the hinge face at +-", elevon_throw, " deg: min ", min(c), " mm -> ",
@@ -173,11 +186,15 @@ module report_controls() {
              ") on the elevon's hinge axis, ", flap_end_gap, " mm gap to the elevon at s = ", s2, "; chord aft of the axis ", xte(FP_S0) - hinge_x_mm(FP_S0), " .. ",
              xte(FP_S1) - hinge_x_mm(FP_S1), " mm (", round(100*(xte(FP_S0) - hinge_x_mm(FP_S0))/chord(FP_S0)), " .. ", round(100*(xte(FP_S1) - hinge_x_mm(FP_S1))/chord(FP_S1)),
              " % chord), ", FP_AREA/1e4, " dm2 both (elevons ", EL_AREA/1e4, " dm2); as a camber flap CL ", CL_DF, " and Cm ", cm_df(CG_TGT),
-             " per deg at the target CG, trimmed by ", -cm_df(CG_TGT)/cm_de(CG_TGT), " deg elevon per deg; driven by the fuselage servos (torque rods), the elevons by the wing servos",
+             " per deg at the target CG, trimmed by ", -cm_df(CG_TGT)/cm_de(CG_TGT), " deg elevon per deg; driven by the fuselage servos, the elevons by the wing servos",
              "; clearance to the hinge face at +-", elevon_throw, " deg: min ", min(c), " mm -> ", ok(min(c) >= 0.2, "TOUCHES")));
-  if (EL_TWO) echo(str("elevon sleeve joint at s=", EL_SM, ": C sleeve ", SL_W, " mm over the LE, open aft ", el_xt(EL_SM) - hinge_x_mm(EL_SM),
-           " mm behind the hinge axis (elevon chord ", xte(EL_SM) - hinge_x_mm(EL_SM), " mm)"));
-  if (EL_PIN) echo(str("elevon joint pin: ", elevon_pin[0], " mm steel on the hinge axis, s = ", EL_PIN_Z[0], " .. ", EL_PIN_Z[1],
+  if (len(HS_JS)) let(bad = [for (i = [0:HS_N - 1]) if (hs_on_joint(i)) hs_s(i)])
+    echo(str("hinge slot zones and the part joints at s = ", HS_JS, " (sleeves ", SL_H, " mm): ", len(bad) ? str("hinges at s = ", bad, " ") : "", ok(len(bad) == 0, "OVERLAPS (move them outboard of the sleeve)")));
+  let(near = [for (i = [0:HS_N - 1]) let(m = hs_bay(i)) if (m < 99) [hs_s(i), m]], m = min([99, for (q = near) q[1]]))
+    if (len(near)) echo(str("hinge slots beside the servo bay: s = ", [for (q = near) q[0]], ", ", m, " mm for the slot between the bay and the hinge face -> ", ok(m >= 3, "TOO CLOSE (move the hinge along the span)")));
+  if (EL_TWO) for (sj = EL_JS) echo(str("elevon sleeve joint at s=", sj, ": C sleeve ", SL_W, " mm over the LE, open aft ", el_xt(sj) - hinge_x_mm(sj),
+           " mm behind the hinge axis (elevon chord ", xte(sj) - hinge_x_mm(sj), " mm)"));
+  if (EL_PIN) echo(str("elevon joint pin: ", elevon_pin[0], " mm steel on the hinge axis, s = ", EL_N > 2 ? EL_PIN_Z : str(EL_PIN_Z[0][0], " .. ", EL_PIN_Z[0][1]),
            " (", elevon_pin[1], " mm into each part, tube bore ", elevon_pin[0] + spar_clearance, " mm); hinge slots ",
            ok(EL_PIN_HINGE, "HIT BY THE PIN (FAIL)"), "; nose radius left around the tube ", EL_PIN_ROOM, " mm -> ", ok(EL_PIN_ROOM >= 0.4, "TOO THIN")));
 }
@@ -225,7 +242,7 @@ module report_fuselage() {
            [2*cav_a(JOINER_X1), cav_h(JOINER_X1, 0)], ", base ", [2*cav_a(tail_x - 0.01), cav_h(tail_x, 0)], " mm; compartments: battery X ", BAY_XF, " .. ", JOINER_X0,
            ", joiner X ", JOINER_X0, " .. ", JOINER_X1, ", flight computer, Rx, ESC X ", JOINER_X1, " .. ", tail_x));
   echo(str("access hatch: stepped slot ", hatch_w, " mm wide through the top wall, X ", HATCH_X0, " .. ", HT_X1, " (", HT_X1 - HATCH_X0,
-           " mm across the joint, ends ", FIN_XLE - HT_X1, " mm ahead of the fin root; 45 deg point and narrowed to the cavity at the front, ", hatch_r,
+           " mm across the joint, ends ", FIN_XF - HT_X1, " mm ahead of the fin's groove; 45 deg point and narrowed to the cavity at the front, ", hatch_r,
            " mm round aft corners); seat ", HT_E, " mm wide, ", HT_F, " mm deep (normal to the skin); 2 flush vase hatches ", body_wall, " mm thick (flange ", HT_F,
            " mm + plug), ribbed, ", hatch_clear, " mm clearance, ", HT_EST[0], " g: hatch_nose X ", HATCH_XS[0], " .. ", hatch_split,
            " (", hatch_split - HATCH_XS[0], " mm, ", HT_EST[1], " g), hatch_tail X ", hatch_split, " .. ", HATCH_XS[1], " (", HATCH_XS[1] - hatch_split, " mm, ",
@@ -270,12 +287,12 @@ module report_fuselage() {
   if (root_cap)
     echo(str("root-face hole covers: bores through the side wall for the main spar (", 2*rc_r(0), " mm), rear spar (", 2*rc_r(1),
              " mm; both widened forward into a 45 deg V, tip ", sqrt(2)*rc_r(0), " / ", sqrt(2)*rc_r(1), " mm ahead of the axis: no overhang in the nose-up vase print, the rods lie loose in it, located by the joiner's glued sleeves)",
-             FS_HO ? str(", servo gear dome (", 2*rc_r(2), " mm, V)") : FS ? str(", torque rod (", 2*rc_r(2), " mm", TB_ON ? ", V; its bushing's seat too" : "", ")") : "", WS ? str(", servo lead (", 2*rc_r(RC_K), " mm, V)") : "",
+             FS ? str(", servo gear dome (", 2*rc_r(2), " mm, V)") : "", WS ? str(", servo lead (", 2*rc_r(RC_K), " mm, V)") : "",
              ", each closed at the flat face |Y| = ", bw, " by a cap whose walls are ", root_cap_t, " mm (2 fused lines) wide in every print layer (the exit grown by that in Z, over the exit's own extent in X so every layer of it opens to the bore, a 45 deg chamfer underneath; its void starts at the face, so the cut leaves the bore's own outline), ", root_cap_h,
-             " mm high (lower on small bores): cut all ", 2*(RC_K + 1), " off flush with a knife before gluing the wing (the torque rods and the servo leads pass through them)"));
+             " mm high (lower on small bores): cut all ", 2*(RC_K + 1), " off flush with a knife before gluing the wing (the rods, the servos' gear domes and the servo leads pass through them)"));
   if (root_cap && root_flange > 0)
     echo(str("root-face flanges (the inner and outer wall lines fused into one ", root_cap_t, " mm plate round each hole behind the face, so the caps cut off cleanly): ",
-             [for (k = RF_K) str(k < 2 ? ["main spar", "rear spar"][k] : k == 2 && FS_HO ? "servo gear dome" : k == 2 && FS ? "torque rod" : "servo lead",
+             [for (k = RF_K) str(k < 2 ? ["main spar", "rear spar"][k] : k == 2 && FS ? "servo gear dome" : "servo lead",
                  jt_on(k) ? str(": joiner tunnel, radius ", jt_r(k), " (V), from the cavity at |Y| ", jt_y0(k), " to the plate at ", rf_y1(k), ", filled by a joiner_collar")
                : rf_on(k) ? str(" to radius ", rf_R(k), " (", root_flange, " mm beyond the bore", rf_r(k) < rf_R(k) ? str("; following the skins ", root_cap_t, " mm inside them, down to ", rf_r(k) - rc_r(k), " mm beyond the bore") : "", "; pocket |Y| ", rf_y0(k), " .. ", rf_y1(k), ")")
                : str(": the skins close in on the bore (", max(rf_sk(k)) - rc_r(k) + root_cap_t, " mm beyond it to the nearer skin), no pocket"))]));
@@ -289,8 +306,7 @@ module report_fuselage() {
   echo(str("channels (rib ends cradle the rod, through the side wall into the cavity): main spar X ", spar_pt_ac(0, 0)[0], " .. ", spar_pt_ac(0, -body_wall)[0],
            ", rear spar X ", spar_pt_ac(1, 0)[0], " .. ", spar_pt_ac(1, -body_wall)[0], ", slit-free radius ", [sp_r(0), sp_r(1)], " +- ",
            [ch_dz(CHANNELS[0]), ch_dz(CHANNELS[1])], " mm vertical; ",
-           FS_HO ? str("servo dome bore on the hinge axis from the case top |Y| ", FS_YB, " to the face (X ", fs_ax(bw)[0], ", Z ", fs_ax(bw)[2], "), ", 2*FS_BORE_R, " mm (V)") :
-           FS ? str("torque rod bearing bore on the hinge axis from |Y| ", FS_YB, " (X ", fs_ax(FS_YB)[0], ") to the face (X ", fs_ax(bw)[0], ", Z ", fs_ax(bw)[2], "), ", 2*FS_BORE_R, " mm", TB_ON ? " (brass bushing)" : "")
+           FS ? str("servo dome bore on the hinge axis from the case top |Y| ", FS_O[1], " to the face (X ", fs_ax(bw)[0], ", Z ", fs_ax(bw)[2], "), ", 2*FS_DR, " mm (V)")
               : str("servo lead X ", CAB_X, ", Z ", CAB_Z, ", ", cable_d, " mm")));
   echo(str("spar joiner (", 3 + (len(JC_K) ? 2 : 0), " PLA parts, ~", JOINER_M, " g, built in body_tail's cavity through the hatch): joiner_left / joiner_right (printed on the flat top): main + rear V sleeves to the side wall", len(JC_K) ? " or the joiner_collar" : "", " (",
            joiner_a(0), " mm each), top plate ", joiner_plate, " mm, ribs ", joiner_rib, " x ", joiner_rib_h, " mm (centre, ", joiner_rib_y, "), X ", JOINER_X0, " .. ", JOINER_X1,
@@ -318,7 +334,8 @@ module report_fuselage() {
 }
 // fin, winglets, motor mount, fuselage outline checks
 module report_tail() {
-  if (fin) echo(str("fin (vase, ribbed ", fin_ribgrid, " mm grid, flat-bottomed root tab in a blind groove in the cone's top wall, ", FG_D[0], " .. ", FG_D[1], " mm deep, floor sloped ", atan(FG_B),
+  if (fin) echo(str("fin (vase, ribbed ", fin_ribgrid, " mm grid, flat-bottomed root tab in a blind groove in the fuselage's top wall, X ", FIN_XF, " .. ", FIN_XTE, ", ", FG_D[0], " .. ", FG_D[1], " mm deep",
+           FG_H > 0 ? str(" (cheeks up to ", FG_H, " mm above the skin)") : "", FIN_XF > FIN_XLE ? str("; root cut off at 45 deg ahead of X ", FIN_XF, ", clear of the hatch") : "", "; floor sloped ", atan(FG_B),
            " deg (", BR_B, " mm above the cavity at the closest), ", fin_clear, " mm glue gap per side): ", FIN_S/100, " cm2 exposed, ", fin_h, " mm high, chord ", fin_chord, ", LE sweep ", fin_sweep,
            " deg, NACA 00", round(fin_t*100) < 10 ? "0" : "", round(fin_t*100), "; X ", FIN_XLE, " .. ", fin_xl(fin_h) + fin_chord[1], ", tip ", FIN_Z0 + fin_h,
            " mm", motor ? str(" (prop tip ", THR_Z + prop_d/2, "); tip TE ", CONE_X1 + mount_t + 32 - (fin_xl(fin_h) + fin_chord[1]),

@@ -18,7 +18,7 @@ lifting-line load distributions, fuselage sections):
      ultimate loads (n_limit x safety factor, positive and negative), fit in the airfoil, tip deflection,
      and the shell alone outboard of the rod ends; the lightest that passes is recommended.
   3  Elevon on its hinges: the elevon shell as a beam on the TPU hinges (springs: the flex web as a fixed-guided
-     beam) and the drive (torque rod or horn) as a torsion spring; thin-airfoil flap loading (Glauert, with a
+     beam) and the drive (the servo's horn) as a torsion spring; thin-airfoil flap loading (Glauert, with a
      viscous factor) at the design dive speed and at the manoeuvre speed. Hinge web stresses, glue, sag between
      hinges against the hinge gap, elevon twist, drive torque.
   4  Impacts (quasi-static FE stiffness + energy balance with the effective mass of the strike point):
@@ -111,10 +111,9 @@ FX_SCAL = [["span", span], ["bw", bw], ["S", S], ["S_END", FX_S_END], ["s1", s1]
         ["body_wall", body_wall], ["main_d", main_spar_d], ["rear_d", rear_spar_d], ["main_end", main_spar_end],
         ["rear_end", rear_spar_end], ["spar_clear", spar_clearance], ["main_gpm", main_spar_gpm],
         ["rear_gpm", rear_spar_gpm], ["joint_len", joint_len], ["joint_gap", joint_gap], ["EL_S0", EL_S0],
-        ["EL_S1", EL_S1], ["EL_SM", EL_SM], ["throw", elevon_throw], ["hinge_gap", hinge_gap],
+        ["EL_S1", EL_S1], ["throw", elevon_throw], ["hinge_gap", hinge_gap],
         ["hs_w", hinge_slot[0]], ["hs_t", hinge_slot[2]], ["hs_leaf", hinge_tpu[0]], ["hs_web", hinge_tpu[1]],
-        ["hs_flex", hinge_tpu[2]], ["FS", FS ? 1 : 0], ["torque_d", torque_rod_d], ["torque_L", FS ? FS_ROD_L : 0],
-        ["torque_len", torque_len], ["nose_box", nose_box ? 1 : 0], ["nose_pos", nose_box_pos],
+        ["hs_flex", hinge_tpu[2]], ["FS", FS ? 1 : 0], ["nose_box", nose_box ? 1 : 0], ["nose_pos", nose_box_pos],
         ["nose_spokes", nose_spokes], ["winglet", winglet ? 1 : 0], ["WL_M", winglet ? WL_M : 0],
         ["WL_HV", winglet ? WL_HV : 0], ["WL_C", winglet ? winglet_chord[0] : 0], ["WL_T", winglet ? winglet_t : 0],
         ["WL_SV", winglet ? WL_SV : 0], ["X_NOSE", X_NOSE], ["JOINER_X0", JOINER_X0], ["JOINER_X1", JOINER_X1],
@@ -503,14 +502,10 @@ def elevon_analysis(D, a, env, add_hinge=None, surf="el"):
     own = [h for h in D.hs if s0 <= h[0] <= s1]           # this surface's hinges
     hs_s = [h[0] for h in own] + ([add_hinge] if add_hinge else [])
     hsd = own + ([own[-1]] if add_hinge else [])
-    # drive: the torque rod (fuselage servos: the flaperon, or the elevon of an elevon-only wing), else the wing servo's horn
-    torque = sc["FS"] and (surf == "fp" or not sc.get("flaperon"))
-    if torque:
-        dsteel = MAT["steel"]; Jr = math.pi*sc["torque_d"]**4/32
-        k_t = dsteel["G"]*Jr/sc["torque_L"] if sc["torque_L"] > 0 else 2e5   # N mm / rad (no rod: the servo's horn in the root, stiff)
-        drive_s = s[0]
-    else:
-        k_t = 2e5; drive_s = sc["servo_s"]                 # pushrod + horn: stiff (servo gears)
+    # drive: the fuselage servo's horn at the inboard end (the flaperon, or the elevon of an elevon-only wing), else the wing servo's horn;
+    # stiff (servo gears)
+    root = sc["FS"] and (surf == "fp" or not sc.get("flaperon"))
+    k_t = 2e5; drive_s = s[0] if root else sc["servo_s"]     # N mm / rad
     res = []
     for nm, V, dmax in (("V_D, 10 deg", env["vd"], 10.0), ("V_A, full throw", env["va"], min(sc["throw"], 20.0))):
         m = FEModel3D()
@@ -531,7 +526,7 @@ def elevon_analysis(D, a, env, add_hinge=None, surf="el"):
             m.def_support(f"E{i}", False, False, True, False, False, False)
         m.def_support_spring(f"E{idr}", "RX", k_t)
         m.def_support(f"E{idr}", True, False, True, False, True, False)
-        if torque:                                         # the torque rod also carries the inboard end
+        if root:                                           # the servo's shaft also carries the inboard end
             m.def_support_spring("E0", "DY", 50.0)
         # loads: flap normal force per span from the section's alpha (lift at n = 1) and the deflection
         sl, lift, mom, xc4, CL, cl = D.strip_loads(1.0, V)
@@ -561,7 +556,7 @@ def elevon_analysis(D, a, env, add_hinge=None, surf="el"):
                         sig_web=sig_web, tau_glue=tau_glue, k_h=k_h, nodes=nodes, s_sag=s_sag,
                         dy=[m.nodes[f"E{i}"].DY["L"] for i in range(len(nodes))],
                         rx=[math.degrees(m.nodes[f"E{i}"].RX["L"]) for i in range(len(nodes))], hs=[nodes[i] for i in ih],
-                        torque=torque, n_h=len(hs_s)))
+                        root=root, n_h=len(hs_s)))
     return res
 
 
@@ -1270,7 +1265,7 @@ def report(D, a):
     L += [""]
     L += ["## Elevon and hinges", "", "![elevon](fem_elevon.png)", "",
           f"Elevon on {EL[0]['n_h']} TPU hinges per side (flex web {sc['hs_web']:g} × {sc['hs_w']:g} mm, {sc['hs_flex']:g} mm free: {EL[0]['k_h']:.2f} N/mm each), "
-          f"driven by {'the torque rod at its inboard end' if EL[0]['torque'] else 'the horn'}.", "",
+          f"driven by {'the fuselage servo at its inboard end' if EL[0]['root'] else 'the horn'}.", "",
           "| case | load (N) | hinge moment (N mm) | hinge forces (N) | web stress (MPa) | glue (MPa) | sag (mm) at s | twist (°) |", "|---|---:|---:|---|---|---:|---|---:|"]
     for e in EL + ([dict(e, case=e["case"] + f", + hinge at s {EL2[0]['hs'][-1]:.0f}") for e in EL2] if EL2 else []):
         L.append(f"| {e['case']} ({e['V']:.1f} m/s, {e['delta']:g}°) | {e['F']:.2f} | {e['H']:.0f} | {', '.join(f'{p:.2f}' for p in e['P'])} | "
@@ -1278,19 +1273,18 @@ def report(D, a):
     L += ["", f"* The sag is mostly the hinges' own springiness (P/k ≈ {max(EL[0]['P'])/EL[0]['k_h']:.1f} mm) plus the elevon's bending between and beyond them; "
           f"beyond {sc['hinge_gap']:g} mm (the radial gap) the elevon nose rests on the concave face: a stop, but friction.",
           f"* Drive torque {max(e['T'] for e in EL)/1000:.3f} N m at the worst case"
-          + (f"; torque rod {sc['torque_d']:g} mm: τ {16*max(e['T'] for e in EL)/(math.pi*sc['torque_d']**3):.0f} MPa" if EL[0]['torque'] and sc['torque_L'] > 0
-             else "; the servo's cut horn in the root drives it directly" if EL[0]['torque'] else "")
+          + ("; the servo's cut horn in the root drives it directly" if EL[0]['root'] else "")
           + " — far below a micro servo's 0.15–0.18 N m.", ""]
     if FP:
         L += ["### Flaperon", "",
-              f"Flaperon (s {sc['FP_S0']:.0f} .. {sc['FP_S1']:.0f}) on {FP[0]['n_h']} TPU hinges per side, driven by the torque rod at its inboard end "
+              f"Flaperon (s {sc['FP_S0']:.0f} .. {sc['FP_S1']:.0f}) on {FP[0]['n_h']} TPU hinges per side, driven by the fuselage servo at its inboard end "
               "(the same load model: the flap's normal force at the section's lift plus the deflection).", "",
               "| case | load (N) | hinge moment (N mm) | hinge forces (N) | web stress (MPa) | glue (MPa) | sag (mm) at s | twist (°) |", "|---|---:|---:|---|---|---:|---|---:|"]
         for e in FP:
             L.append(f"| {e['case']} ({e['V']:.1f} m/s, {e['delta']:g}°) | {e['F']:.2f} | {e['H']:.0f} | {', '.join(f'{p:.2f}' for p in e['P'])} | "
                      f"{', '.join(f'{x:.1f}' for x in e['sig_web'])} | {max(e['tau_glue']):.2f} | {e['sag']:.2f} at {e['s_sag']:.0f} | {e['twist']:.1f} |")
         Tf = max(e['T'] for e in FP)
-        L += ["", f"* Drive torque {Tf/1000:.3f} N m; torque rod {sc['torque_d']:g} mm: τ {16*Tf/(math.pi*sc['torque_d']**3):.0f} MPa; "
+        L += ["", f"* Drive torque {Tf/1000:.3f} N m; the servo's cut horn in the root drives it directly; "
               f"twist of the flaperon over its span up to {max(e['twist'] for e in FP):.1f}° (the far end lags the driven end).", ""]
     L += ["## Impacts", "", "### Leading edge", "", "![LE](fem_le.png)", "",
           f"Force to the first damage of the LE (per rib pitch, {le_mid[0]['b']:.0f} mm of span) and the elastic energy up to it. Any strike at flying speed "
@@ -1408,8 +1402,8 @@ def report(D, a):
         rec.append(f"**Hinges**: adequate ({worst_web:.1f} MPa in the flex web, sag {worst_sag:.2f} mm).")
     if worst_tw > 3:
         rec.append(f"**Elevon torsion**: {worst_tw:.1f}° of twist along the elevon at the worst case (driven at one end): the outer elevon lags — at speed "
-                   "less roll and pitch authority than the polars promise. A 2-line elevon skin or a carbon rod in the elevon nose (on the hinge axis, "
-                   "continuing the torque rod) stiffens it.")
+                   "less roll and pitch authority than the polars promise. A 2-line elevon skin or a carbon rod in the elevon nose (on the hinge axis) "
+                   "stiffens it.")
     rec.append(f"**Leading edge**: best force per gram here: {bestle['sp'] or 'no'} spokes" + (f" at {bestle['pos']} % chord" if bestle["sp"] else "")
                + f", {bestle['tl']} skin line(s) ({bestle['F0']:.0f} N head-on, {bestle['F45']:.0f} N from below)"
                + (": a **2-line skin over the front 15 % of the chord** (two perimeters there, or a 0.8 mm extrusion width) quadruples the bending "

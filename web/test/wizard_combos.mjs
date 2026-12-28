@@ -4,7 +4,9 @@
 // usage: node test/wizard_combos.mjs [span ...] [--verbose] [--jobs N] [--only regex] [--opt regex]
 //   --only: the combinations whose tag ("1860 plain motor fin wing") matches; --opt: also run one round of the optimiser
 //   (few candidates) on those that match
-// exit 1 on a design error or a combination without a feasible start for the optimiser
+// exit 1 on a design error, a combination without a feasible start for the optimiser, or a failed check on a size all of
+// whose combinations are meant to pass (PASS)
+import { REPORT_FAIL } from "../src/checks.js";
 import os from "os";
 import { fork } from "child_process";
 import { readFiles } from "./engine_vs_native.mjs";
@@ -13,11 +15,11 @@ import { designFeatures, templates, resolveConfig, combos, balance, BALANCE_VALU
 import { designParams, generateDesign, airfoilCatalog } from "../src/model.js";
 import { DEFAULTS, snippet, optimize, startState, stateOverrides } from "../src/optimizer.js";
 
-const REPORT_FAIL = /TOO TALL|DOES NOT FIT|TOO THIN|TOO SMALL|UNSTABLE|\bFAIL/;
 class SkipReport extends NullBuilder { user(name, bg, fn) { if (name !== "report") fn(); } }
 const args = process.argv.slice(2);
 const opt = (n) => { const i = args.indexOf(n); return i < 0 ? undefined : args.splice(i, 2)[1]; };
 const jobs = +(opt("--jobs") ?? Math.max(1, Math.min(8, os.cpus().length - 2)));
+const PASS = /^2200 /;               // the search-and-rescue wing: every control layout, stability and drive fits
 const optRe = opt("--opt"), only = new RegExp(opt("--only") ?? "");
 const tag = (c) => `${c.span} ${c.mission} ${c.motor ? "motor" : "glider"} ${c.stab} ${c.control}`;
 const verbose = args.includes("--verbose");
@@ -28,7 +30,8 @@ for (const f of Object.keys(files)) if (/\/_/.test(f)) delete files[f];
 const catalog = airfoilCatalog(files);
 const designs = templates(files, Object.keys(files).filter((f) => f.startsWith("designs/")));
 const feats = designs.map((d) => designFeatures(files, d));
-const all = [...new Set(feats.map((f) => f.span))].filter((s) => !spans.length || spans.includes(s)).sort((a, b) => a - b)
+// (any span in the wizard's range; default: the repository designs' own)
+const all = (spans.length ? spans : [...new Set(feats.map((f) => f.span))]).sort((a, b) => a - b)
   .flatMap((s) => combos(feats, s)).filter((c) => only.test(tag(c)));
 
 async function one(c) {
@@ -71,14 +74,14 @@ if (process.send) {                      // a worker: combination numbers in, re
     w.on("exit", (code) => { if (code) reject(new Error(`worker ended (${code})`)); });
     feed();
   })));
-  let nErr = 0, nFail = 0, nOpt = 0;
+  let nErr = 0, nFail = 0, nOpt = 0, nMust = 0;
   for (const r of out) {
     if (r.err) { nErr++; console.log(`ERROR   ${r.tag} (base ${r.base}): ${r.err.slice(0, 300)}`); continue; }
-    if (r.fails.length) nFail++;
+    if (r.fails.length) { nFail++; if (PASS.test(r.tag)) { nMust++; console.log(`MUST PASS: ${r.tag}: ${r.fails[0].slice(0, 200)}`); } }
     if (!r.opt.ok) nOpt++;
     console.log(`${r.fails.length ? `${r.fails.length} fail ` : "ok     "} ${r.tag} (base ${r.base}); optimiser: ${r.opt.ok ? `L/D ${r.opt.ld0.toFixed(2)}${r.opt.ld > r.opt.ld0 ? ` -> ${r.opt.ld.toFixed(2)}` : ""} at SM ${r.opt.sm.toFixed(0)} %` : `INFEASIBLE START: ${r.opt.why}`}${r.opt.nose ? `, nose +${r.opt.nose} mm` : ""}`);
-    if (verbose) for (const f of [...r.notes, ...r.fails, ...r.opt.log]) console.log("      " + f.slice(0, 260));
+    if (verbose) for (const f of [...r.notes, ...r.fails, ...r.opt.log]) console.log("      " + f.slice(0, 700));
   }
   console.log(`${out.length} combinations: ${out.length - nErr - nFail} pass, ${nFail} with failed checks, ${nErr} errors; optimiser: ${out.length - nErr - nOpt} with a feasible start, ${nOpt} without`);
-  process.exit(nErr || nOpt ? 1 : 0);
+  process.exit(nErr || nOpt || nMust ? 1 : 0);
 }

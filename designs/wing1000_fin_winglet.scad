@@ -31,7 +31,6 @@ include <../airfoils/mh45_polar.scad>
 wing_sections = 2;      // (repeated: the Makefile reads these from the design file)
 elevon_root   = true;
 servo_place   = "fuselage";
-fservo_drive  = "horn";      // (repeated for the Makefile: servo_tray, no coupler)
 motor         = false;
 fin           = true;   // small centre fin: Dutch roll zeta 0.060 -> 0.084 (tools/vlm_lat.py) for ~2 % L/D
 fin_chord     = [80, 38];

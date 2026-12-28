@@ -59,7 +59,7 @@ module exploded_left() {
   // flaperon parts: pulled aft off their sections, each with its section
   if (flaperon) for (j = [0:FP_N - 1]) translate((j == 0 ? e[0] : e[1] + (j - 1)*80*explode)*d) {
     multmatrix(M_LEFT) translate(explode*70*EL_AFT) color("MediumPurple") flaperon_part(j);
-    if (j == 0) let(sm = FP_J[0] + 60) label(str("FLAPERON (", FP_N, " parts, torque rod)"), [xte(sm) + explode*70 + 40, -(bw + sm), lz], 10);
+    if (j == 0) let(sm = FP_J[0] + 60) label(str("FLAPERON (", FP_N, " parts, fuselage servo)"), [xte(sm) + explode*70 + 40, -(bw + sm), lz], 10);
   }
   translate(e[2]*d) {
     multmatrix(M_LEFT) {
@@ -69,7 +69,7 @@ module exploded_left() {
     }
     label(str(two_sec ? "OUTER SECTION" : "FLAP SECTION", WS ? " + servo" : "", two_sec && !winglet ? " + tip" : ""), [xle(sm) + 15, -(bw + sm), lz]);
     label(str(HS_N, " TPU hinges"), [xte(sm) + explode*35 - 25, -(bw + sm), lz], 9);
-    label(EL_TWO ? str("ELEVON (2 parts", elevon_root ? ", root -> tip)" : ", into the tip)", flaperon ? ", wing servo" : "") : "ELEVON (1 part)", [xte(sm) + explode*70 + 25, -(bw + sm), lz], 10);
+    label(EL_TWO ? str("ELEVON (", EL_N, " parts", elevon_root ? ", root -> tip)" : ", into the tip)", flaperon ? ", wing servo" : "") : "ELEVON (1 part)", [xte(sm) + explode*70 + 25, -(bw + sm), lz], 10);
   }
   if (winglet) {
     translate((e[2] + explode*60)*d) multmatrix(M_LEFT) color("Gainsboro") winglet_root();
@@ -94,10 +94,10 @@ module exploded() {
   ex = explode;
   exploded_left();
   mirror([0, 1, 0]) let($labels = false) exploded_left();
-  label(str("carbon spars: ", main_spar_d, " mm main, ", rear_spar_d, " mm rear; elevons (", EL_TWO ? "2 parts" : "1 part",
+  label(str("carbon spars: ", main_spar_d, " mm main, ", rear_spar_d, " mm rear; elevons (", EL_N, EL_TWO ? " parts" : " part",
             elevon_root ? ", root -> tip" : ", into the tip", ") on ", HS_N, " printed TPU hinges each",
-            flaperon ? str("; flaperons (", FP_N, " parts) from the root: fuselage servos, torque rods; elevons: wing servos")
-            : FS ? "; servos in the fuselage, torque rods on the hinge axes" : ""), [-40, 560, 30], 11);
+            flaperon ? str("; flaperons (", FP_N, " parts) from the root: fuselage servos; elevons: wing servos")
+            : FS ? "; servos in the fuselage on the hinge axes" : ""), [-40, 560, 30], 11);
   bo = [-ex*110, ex*40];                                    // body_nose / body_tail pulled apart along X
   translate([bo[0], 0, 0]) color("LightGray") body_nose();
   translate([bo[1], 0, 0]) color("Silver") body_tail($caps = false);
@@ -117,12 +117,11 @@ module exploded() {
     label(str(2*((ar_on(0) ? 1 : 0) + (ar_on(1) ? 1 : 0)), " x ", align_rod[0], " mm ALIGNMENT RODS (side-wall channels across the fuselage joints)"),
           [(bo[0] + bo[1])/2 + body_split - 70, -(bw + ex*40 + 20), 20], 10);
   translate([bo[1], 0, ex*60]) fs_parts(ex);
-  if (FS) label(FS_HO ? "2 SERVOS in the pods' bays, shafts on the hinge axes, cut horns in the elevons"
-                      : str("2 SERVOS on mounts, torque rods (on the hinge axes)", TB_ON ? ", brass bushings in the side walls" : ""), [60 + bo[1] + 40, 120, ex*100 + 30], 10);
+  if (FS) label(str("2 SERVOS in the pods' bays, shafts on the hinge axes, cut horns in the ", DR_NAME, "s"), [60 + bo[1] + 40, 120, ex*100 + 30], 10);
   label("FUSELAGE: 2 upright vase parts, constant ribbed wall around the cavity (NOSE: battery hatch, TAIL: joint ledge, spar channels)", [-270 + bo[0], 0, 20], 11);
   label(str("electronics cavity: battery, flight computer + Rx, ESC; ", len(LG_SCREWS), " x M2 into the ledge"), [-305 + bo[0], 0, 20], 11);
   label(motor ? "TAIL CONE (vase) + MOTOR MOUNT + MOTOR + PROP" : "TAIL CONE (vase, closed blunt tail tip)", [CONE_X1 + bo[1] + ex*80 + 40, -230, 20], 12);
-  if (fin) label("FIN (vase, glued into the cone)", [FIN_XLE + bo[1] + ex*40, -60, FIN_Z0 + fin_h + ex*70 + 15], 10);
+  if (fin) label("FIN (vase, glued into its groove)", [FIN_XLE + bo[1] + ex*40, -60, FIN_Z0 + fin_h + ex*70 + 15], 10);
   label(str("PRANDTL ELLIPTIC FLYING WING ", span/1000, " m  -  exploded view"), [640, 660, 0], 22);
   label(str("SPAR JOINER (3 PLA parts through the hatch: halves + ", JB_FLOOR ? "floor base" : "base under the sleeves", ", glued + ", len(JS_P), " x M2)"), [60 + bo[1], 120, ex*60 + 30], 10);
 }

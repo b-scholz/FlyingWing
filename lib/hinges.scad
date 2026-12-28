@@ -21,9 +21,26 @@
 HS_P = 2*line_width + slit_w;                     // web pitch
 HS_W = hinge_slot[0];
 HS_T = hinge_slot[2];
+// (hinge_stations = [], flaperon_hinge_stations = []: two per part, near its ends: HS_AUTO, HS_AUTOF). HS_FREE / HS_FREEF: where
+// slot zones may lie in each elevon / flaperon part - clear of the servo's horn at the driven end, the
+// joint pins and sleeves and the closing end; HS_AP: the wing servo's horn pad and bay, between them no hinge
+HS_AZ = HS_W/2 + (hinge_slot[1] + 8)*abs(HAX_U[0]);                // half a slot zone (hs_span, with some margin)
+HS_AP = WS ? [HP_S0, max(HP_S1, SV_CC[1] + servo_size[0]/2 + 2)] : [0, 0];
+HS_DR = FS ? max(8, FSV_ARM[1] + FSV_ARM[0]*abs(HAX_U[0]) + 5) : 8;  // the driven end: the horn's slot + 3 mm
+HS_FREE = [for (j = [0:EL_N - 1]) [EL_J[j] + (j > 0 ? elevon_pin[1] + 3 : flaperon ? 8 : HS_DR),
+                                   EL_J[j + 1] - (j == EL_N - 1 ? elevon_cap + 4 : elevon_pin[1] + 3)]];
+HS_FREEF = !flaperon ? [] : [for (j = [0:FP_N - 1]) [FP_J[j] + (j > 0 ? SL_H + 1 : HS_DR), FP_J[j + 1] - (j == FP_N - 1 ? elevon_cap + 4 : 3)]];
+function hs_auto(free, ap, m = 9) = [for (j = [0:1:len(free) - 1]) let(f = free[j], l0 = f[0] + HS_AZ + (j > 0 ? m : 9), h = f[1] - HS_AZ - 2, w = h - l0,
+                                                 l = ap[1] > f[0] && ap[0] < f[1] ? max(l0, ap[1] + HS_AZ + 9) : l0)
+                               each l > l0 ? [l, max(h, l + 2*HS_AZ + 11)] : [l0 + 0.1*w, l0 + 0.9*w]];
+HS_AUTO = hs_auto(HS_FREE, HS_AP);
+HS_AUTOF = hs_auto(HS_FREEF, [0, 0], 2);
+// joints inside a control surface: the part below reaches SL_H beyond them as a sleeve with the hinge face on it; a slot zone there cuts it apart
+HS_JS = [for (sj = WJ) if ((sj > EL_S0 + 5 && sj < EL_S1 - 5) || (flaperon && sj > FP_S0 + 5 && sj < FP_S1 - 5)) sj];
+function hs_on_joint(i) = let(z = hs_span(i)) len([for (sj = HS_JS) if (z[0] < sj + SL_H && z[3] > sj - 1) 1]) > 0;
 // hinge centre stations: the flaperon's (flaperon_hinge_stations, fractions of its span), then the elevon's
-HS_SS = concat(flaperon ? [for (f = flaperon_hinge_stations) lerp(FP_S0, FP_S1 - elevon_cap, f)] : [],
-               [for (f = hinge_stations) lerp(EL_S0, EL_S1 - elevon_cap, f)]);
+HS_SS = concat(!flaperon ? [] : len(flaperon_hinge_stations) ? [for (f = flaperon_hinge_stations) lerp(FP_S0, FP_S1 - elevon_cap, f)] : HS_AUTOF,
+               len(hinge_stations) ? [for (f = hinge_stations) lerp(EL_S0, EL_S1 - elevon_cap, f)] : HS_AUTO);
 HS_N = len(HS_SS);
 HS_TM = elevon_throw + 3;                         // half angle of the fan relief in the elevon nose
 function hs_s(i) = HS_SS[i];
@@ -55,7 +72,12 @@ function hs_depth(side, i) =
   side == "elevon" ? ds :
   let(sc = hs_s(i), ss = [for (k = [0:6]) lerp(sc - HS_W/2 - 8, sc + HS_W/2 + 2, k/6)])
   min(concat([ds],
-             [for (s = ss) if (s <= rear_spar_end + 2) face_x(s) - spar_axis_pt(1, s)[0] - HS_RT - 1 - 2*HS_P - slit_w]));
+             [for (s = ss) if (s <= rear_spar_end + 2) face_x(s) - spar_axis_pt(1, s)[0] - HS_RT - 1 - 2*HS_P - slit_w],
+             // (beside the wing servo's bay, a diamond: the zone's webs would cut the bay's roof and floor into islands)
+             [max(1, hs_bay(i))]));
+// room for slot i's depth between the wing servo's bay (a diamond, bay_hd()) and the hinge face, with the zone's webs (99: not beside it)
+function hs_bay(i) = !WS ? 99 : let(c = servo_cell(), hd = bay_hd(), sc = hs_s(i))
+  min([99, for (k = [0:6]) let(s = lerp(sc - HS_W/2 - 8, sc + HS_W/2 + 2, k/6)) if (abs(s - c[1]) < hd) face_x(s) - (c[0] + hd - abs(s - c[1])) - 2*HS_P - slit_w]);
 // webs: from the opening to one beyond the slot end
 function hs_nweb(side, i) = ceil((hs_depth(side, i) + (side == "wing" ? 0 : hinge_x_mm(hs_s(i)) - el_nose_x(hs_s(i))))/HS_P) + 1;
 HS_TAPER = (4 + 0.5)/tan(rib_taper_angle);                               // webs grow in over this span
@@ -167,22 +189,27 @@ module hinge_slot_cuts(side, n = 16)
         else translate([-F, -HS_T/2, -HS_W/2]) cube([F + D, HS_T, HS_W]);
       }
       if (side != "wing") {
-        hs_el_cut(sc, F, D, 0);
+        hs_el_cut(sc, F, D, [0, 0]);
         // where the slot or its fan comes within 2 lines of a skin (an axis near a flat skin, a thin nose) the cut goes
         // on through it: the sliver of skin left there would be thinner than a line - a separate loop in those layers
-        if (hs_thin(i)) difference() { hs_el_cut(sc, F, D, 2*line_width); hs_fan_room(sp[0] - 1, sp[3] + 1); }
+        // (each side by itself: grown on the thick side too, the cut would leave a crack inside that lip)
+        if (hs_thin(i)) difference() {
+          hs_el_cut(sc, F, D, [for (k = [1, -1]) hs_gap(i, k) < line_width ? 2*line_width : 0]);
+          hs_fan_room(sp[0] - 1, sp[3] + 1);
+        }
       }
     }
   }
 // the least material between the elevon's slot (+ fan) and either skin, from half the nose radius ahead of the axis to the
-// slot's deep end (closer to the nose the fan opens through the nose's front anyway); thin: less than a line
-function hs_gap(i) = let(sc = hs_s(i), D = hs_depth("elevon", i))
+// slot's deep end (closer to the nose the fan opens through the nose's front anyway); side 1: upper, -1: lower skin, 0: the
+// less of both; thin: less than a line
+function hs_gap(i, side = 0) = let(sc = hs_s(i), D = hs_depth("elevon", i))
   min([for (k = [0:4], m = [0:8]) let(s = lerp(sc - HS_W/2, sc + HS_W/2, k/4), dx = lerp(-el_r(s)/2, D, m/8),
                                      x = hinge_x_mm(s) + dx, yp = hinge_pt(s)[1], h = hs_half("elevon", dx))
-         min(surf_pt(x, s, 1)[1] - (yp + h), (yp - h) - surf_pt(x, s, -1)[1])]);
+         min(side < 0 ? 99 : surf_pt(x, s, 1)[1] - (yp + h), side > 0 ? 99 : (yp - h) - surf_pt(x, s, -1)[1])]);
 function hs_thin(i) = hs_gap(i) < line_width;
-// the elevon's fan relief (grown by g across the slot plane)
+// the elevon's fan relief (grown by g = [up, down] across the slot plane)
 module hs_el_cut(sc, F, D, g) multmatrix(hs_frame(sc)) multmatrix(HS_SH) translate([0, 0, -HS_W/2]) linear_extrude(height = HS_W)
-  polygon([[D, -HS_T/2 - g], [D, HS_T/2 + g], [0, HS_T/2 + g], [-F, HS_T/2 + g + F*tan(HS_TM)], [-F, -HS_T/2 - g - F*tan(HS_TM)], [0, -HS_T/2 - g]]);
+  polygon([[D, -HS_T/2 - g[1]], [D, HS_T/2 + g[0]], [0, HS_T/2 + g[0]], [-F, HS_T/2 + g[0] + F*tan(HS_TM)], [-F, -HS_T/2 - g[1] - F*tan(HS_TM)], [0, -HS_T/2 - g[1]]]);
 module hs_fan_room(sa, sb) let(n = max(2, ceil((sb - sa)/3)))
   loft([for (i = [0:n]) let(s = lerp(sa, sb, i/n)) ring3d(el_eroded_ring(s, 2*line_width), s)]);

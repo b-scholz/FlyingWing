@@ -33,7 +33,7 @@ figure { margin: 1em 0; text-align: center; }
 img { max-width: 100%; height: auto; }
 figcaption { display: none; }
 
-/* tables: compact, zebra, numbers right-aligned by pandoc's align attributes */
+/* tables: compact, zebra, numbers right-aligned by the converter's align attributes */
 table { border-collapse: collapse; margin: 0.8em 0 1.2em; font-size: 0.86em; line-height: 1.35;
         display: block; overflow-x: auto; max-width: 100%; }
 th, td { padding: 4px 9px; border-bottom: 1px solid var(--rule); vertical-align: top; }

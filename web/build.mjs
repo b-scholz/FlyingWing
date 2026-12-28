@@ -38,20 +38,24 @@ async function bundle(entry, extra = {}) {
 
 const t0 = Date.now();
 let rev = "unversioned";
-try { rev = execSync("git rev-parse --short HEAD", { cwd: ROOT }).toString().trim() + (execSync("git status --porcelain lib designs airfoils", { cwd: ROOT }).toString().trim() ? "+changes" : ""); } catch { /* not a repo */ }
+try { rev = execSync("git rev-parse --short HEAD", { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] }).toString().trim() + (execSync("git status --porcelain lib designs airfoils", { cwd: ROOT }).toString().trim() ? "+changes" : ""); } catch { /* not a repo */ }
 const wasmPkg = JSON.parse(fs.readFileSync(path.join(HERE, "node_modules/openscad-wasm/package.json"), "utf8"));
 const BUILD_INFO = `built ${new Date().toISOString().slice(0, 16).replace("T", " ")} from ${rev}; OpenSCAD 2025.07.18 WebAssembly (openscad-wasm ${wasmPkg.version}), three.js`;
 
 const ENGINE_SRC = await bundle("src/worker_engine.js");
 const STL_SRC = await bundle("src/worker_stl.js");
 const FILES = repoFiles();
+// the scripts that install and start the local server, offered by the page when no server answers
+const SETUP = Object.fromEntries(["flyingwing_server.sh", "flyingwing_server.bat"].map((f) => {
+  const t = fs.readFileSync(path.join(ROOT, "setup", f), "utf8").replace(/\r\n/g, "\n"); return [f, f.endsWith(".bat") ? t.replace(/\n/g, "\r\n") : t]; }));
 const virtual = {
   name: "virtual-bundle",
   setup(b) {
     b.onResolve({ filter: /^virtual:bundle$/ }, () => ({ path: "bundle", namespace: "virtual" }));
     b.onLoad({ filter: /.*/, namespace: "virtual" }, () => ({
       contents: `export const ENGINE_SRC = ${JSON.stringify(ENGINE_SRC)};\nexport const STL_SRC = ${JSON.stringify(STL_SRC)};\n` +
-                `export const FILES = ${JSON.stringify(FILES)};\nexport const BUILD_INFO = ${JSON.stringify(BUILD_INFO)};\n`,
+                `export const FILES = ${JSON.stringify(FILES)};\nexport const BUILD_INFO = ${JSON.stringify(BUILD_INFO)};\n` +
+                `export const SETUP = ${JSON.stringify(SETUP)};\n`,
       loader: "js",
     }));
   },

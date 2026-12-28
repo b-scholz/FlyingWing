@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Bernhard Scholz
-"""Local server for the browser designer: the web app (web/dist/flyingwing.html) drives the repository's tools -
-reports, STLs, checks, optimisers, propulsion, build instructions - over a small JSON / HTTP protocol. A design is
+"""Local server for the browser designer: the web app (web/dist/flyingwing.html) drives the repository's tools
+over a small JSON / HTTP protocol: one run analyses a design, optimises it into a new one, checks that it prints and writes the documents. A design is
 one file (designs/<name>.scad, its options included); everything else is derived from it into output/<name>/.
 
     python tools/server.py [--port 8765] [--host 127.0.0.1] [--workers 1]      (start_server.bat / .command / .sh, make serve)
@@ -20,12 +20,16 @@ Protocol (JSON bodies; errors: {"error": text} with a 4xx / 5xx status)
   POST /api/jobs                      {design, task, args?: [str], apply?: bool} -> {id, ...job}
   GET  /api/jobs                      [job] (newest first; without the log)
   GET  /api/jobs/<id>?since=<n>       job with log lines n.. : {id, design, task, cmd, state (queued | running | done |
-                                      failed | cancelled), rc, created, started, ended, log, next, design_changed}
+                                      failed | cancelled), rc, created, started, ended, log, next, design_changed};
+                                      task run: also progress {pct, phase, phases, running, done, total, left (s)},
+                                      new (the new design's name) and, at the end, result (report/run.json)
   POST /api/jobs/<id>/cancel          stops a queued / running job
   GET  /api/outputs/<name>            [{path, size, mtime}] under output/<name>/ (report/, stl/)
   GET  /out/<name>/<path>             a file of output/<name>/ (report.html and its images, build.html, *.md, *.stl ...)
 
-Tasks: report-txt, stl, check, report, all, build-guide, renders, vlm, fem, propulsion (make targets with
+Task run: tools/pipeline.py, the page's Run button (args: --no-optimise, --to NAME, --rounds N, --no-pictures). It needs only
+Python and Node.js; its documents are in output/<new>/report/ and in output/<new>/<new>_documents.zip.
+Single tasks: report-txt, stl, check, report, all, build-guide, renders, vlm, fem, propulsion (make targets with
 DESIGN=designs/<name>.scad), optimize, optimize-vlm (the optimisers with the design's optimize_args first; args are
 added, apply=true writes the result into the design file). Jobs run one at a time per worker (--workers); make
 itself runs in parallel (-j, the CPU count).
@@ -53,9 +57,10 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from design_io import title_of as design_title  # noqa: E402
+from pipeline import new_name  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-VERSION = 1
+VERSION = 2
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 ARG_RE = re.compile(r"^[A-Za-z0-9_.,:=+\-/ ]{1,200}$")
 PY = sys.executable
@@ -68,8 +73,10 @@ MAKE_TASKS = {"report-txt": "the OpenSCAD design report (report.txt)", "stl": "e
               "xfoil": "XFOIL check of the NeuralFoil polars (xfoil.md)",
               "robustness": "robustness to CG, twist, Re and Ncrit errors (robustness.md)",
               "loaded": "loaded shape (elastic twist, flexible NP) and body-freedom flutter (loaded.md)"}
-TOOL_TASKS = {"optimize": ("tools/optimize_wing.py", "lifting-line optimiser (designed airfoils, spanwise load, planform)"),
+TOOL_TASKS = {"run": ("tools/pipeline.py", "analyse, optimise, analyse the new design, check the parts, write the documents", "positional"),
+              "optimize": ("tools/optimize_wing.py", "lifting-line optimiser (designed airfoils, spanwise load, planform)"),
               "optimize-vlm": ("tools/optimize_vlm.py", "vortex-lattice optimiser (multi-point, camber flaps, designed airfoils)"),
+              "optimize-structure": ("tools/optimize_structure.py", "carbon rods and hinge stations: apply writes them", "positional"),
               "loaded-shape": ("tools/loaded_shape.py", "loaded shape: apply writes elastic_twist and np_flex", "positional"),
               "sweep-corr": ("tools/sweep_correct.py", "sweep load correction of the lifting line: apply writes sweep_corr", "positional")}
 LOG_MAX = 50000
@@ -98,6 +105,9 @@ class Job:
         self.log, self.proc, self.lock = [], None, threading.Lock()
         self.cancelled = False
         self.mtime0 = None
+        self.progress, self.new = None, None
+        if task == "run":
+            self.new = design if "--no-optimise" in args else args[args.index("--to") + 1] if "--to" in args[:-1] else new_name(design)
         self.cmd = self.command()
 
     def command(self):
@@ -111,9 +121,15 @@ class Job:
             return ["make", f"-j{NPROC}", "--no-print-directory", self.task, f"DESIGN={d}", f"PY={make_python()}"] + extra
         script, _, *how = TOOL_TASKS[self.task]
         dd = [d] if how and how[0] == "positional" else ["--design", d]
-        return [PY, "-u", os.path.join(ROOT, script)] + dd + self.args + (["--apply"] if self.apply else [])
+        return [PY, "-u", os.path.join(ROOT, script)] + dd + self.args + (["--apply"] if self.apply and self.task != "run" else [])
 
     def add(self, line):
+        if self.task == "run" and line.startswith("@progress "):
+            try:
+                self.progress = json.loads(line[10:])
+            except ValueError:
+                pass
+            return
         with self.lock:
             self.log.append(line.rstrip("\n"))
             if len(self.log) > LOG_MAX:
@@ -125,6 +141,13 @@ class Job:
         v = dict(id=self.id, design=self.design, task=self.task, args=self.args, apply=self.apply, cmd=self.cmd,
                  state=self.state, rc=self.rc, created=self.created, started=self.started, ended=self.ended,
                  design_changed=changed, lines=len(self.log))
+        if self.task == "run":
+            v.update(progress=self.progress, new=self.new)
+            if self.state == "done":
+                try:
+                    v["result"] = json.loads(read_text(os.path.join(ROOT, "output", self.new, "report", "run.json")))
+                except (OSError, ValueError):
+                    v["result"] = None
         if since is not None:
             with self.lock:
                 v["log"] = self.log[since:]
@@ -214,6 +237,8 @@ def designs_list():
                                  "readme": os.path.exists(os.path.join(o, "report", "README.md")),
                                  "build": os.path.exists(os.path.join(o, "report", "build.md")),
                                  "build_html": os.path.exists(os.path.join(o, "report", "build.html")),
+                                 "pdf": os.path.exists(os.path.join(o, "report", "report.pdf")),
+                                 "documents": os.path.exists(os.path.join(o, n + "_documents.zip")),
                                  "stl": os.path.isdir(os.path.join(o, "stl"))}))
     return out
 
@@ -254,12 +279,14 @@ def make_handler(jobs, allowed_hosts):
                 self.send_header("Access-Control-Allow-Headers", "Content-Type")
                 self.send_header("Access-Control-Allow-Private-Network", "true")
 
-        def send(self, code, obj=None, body=None, ctype="application/json"):
+        def send(self, code, obj=None, body=None, ctype="application/json", download=None):
             data = body if body is not None else json.dumps(obj).encode()
             self.send_response(code)
             self.cors()
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
+            if download:
+                self.send_header("Content-Disposition", f'attachment; filename="{download}"')
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             if self.command != "HEAD":
@@ -340,7 +367,8 @@ def make_handler(jobs, allowed_hosts):
                         return self.err(404, "not found")
                     ct = mimetypes.guess_type(fp)[0] or "application/octet-stream"
                     if fp.endswith((".md", ".txt", ".param", ".csv")): ct = "text/plain; charset=utf-8"
-                    return self.send(200, body=open(fp, "rb").read(), ctype=ct)
+                    with open(fp, "rb") as f:
+                        return self.send(200, body=f.read(), ctype=ct, download=os.path.basename(fp) if fp.endswith(".zip") else None)
                 return self.err(404, "unknown path")
             except BrokenPipeError:
                 pass
@@ -391,7 +419,12 @@ def make_handler(jobs, allowed_hosts):
                     return self.err(400, "args: a list of plain option strings")
                 if t in MAKE_TASKS and t != "propulsion" and args:
                     return self.err(400, f"task {t} takes no args (its options are in the design file)")
-                j = jobs.submit(Job(n, t, args, bool(b.get("apply"))))
+                j = Job(n, t, args, bool(b.get("apply")))
+                if t == "run" and not NAME_RE.match(j.new or ""):
+                    return self.err(400, "bad name for the new design")
+                if t == "run" and any(o.task == "run" and o.state in ("queued", "running") and o.new == j.new for o in jobs.jobs.values()):
+                    return self.err(409, f"a run into {j.new} is already going on")
+                jobs.submit(j)
                 return self.send(201, j.view(0))
             m = re.fullmatch(r"/api/jobs/([0-9a-f]+)/cancel", p)
             if m:

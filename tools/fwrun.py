@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Bernhard Scholz
 """subprocess.run that reports failures: a command that exits non-zero prints the command line, its exit code and
-the tail of its stderr to stderr (the tools capture the output of OpenSCAD / the JS engine / pandoc / ..., so a
+the tail of its stderr to stderr (the tools capture the output of OpenSCAD / the JS engine / ..., so a
 failure was silent before and only showed later as a missing echo or a parse error).
 
     from fwrun import run

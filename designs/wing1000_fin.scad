@@ -14,7 +14,6 @@ include <wing1000_fin_motor_bodyservo.scad>
 wing_sections = 2;      // (repeated: the Makefile reads these from the design file)
 elevon_root   = true;
 servo_place   = "fuselage";
-fservo_drive  = "horn";      // (repeated for the Makefile: servo_tray, no coupler)
 
 /* [Tail] */
 motor         = false;  // glider: no motor, mount or prop
