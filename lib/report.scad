@@ -315,7 +315,7 @@ module report_fuselage() {
            !JB_FLOOR ? str("joiner_base: ", JB_W, " x ", JB_X[1] - JB_X[0], " x ", joiner_base_t, " mm plate hanging under the sleeves (Z ", JB_Z0, " .. ", JB_ZT, drop_bay ? "; drop bay: the slot lies under the joiner)" : "; the floor lies too far below)")
                   : str("joiner_base: ", JB_W, " x ", JB_X[1] - JB_X[0], " mm plate on the cavity floor, ", JB_ZT - JB_FMAX, " .. ", JB_ZT - min(jb_floor_pts()), " mm thick (flat top Z ", JB_ZT, ")"),
            "; ", len(JS_P), " M2 x ", JS_L, " self-tapping screws at X ", JS_X, ", |Y| ", JS_Y, " (pilot ", joiner_screw[0], ", clearance ", joiner_screw[1], " mm) + glue. Through the hatch (",
-           hatch_w, " mm wide, ", HT_X1 - HATCH_X0, " long): base flat ", JB_FIT[0], " / ", JB_FIT[1], " mm to spare, each half on edge (", JOINER_T - JN_ZB,
+           hatch_w, " mm wide, ", HT_X1 - HATCH_X0, " long): base flat ", JB_FIT[0], " / ", JB_FIT[1], " mm to spare, each half on edge (", JOINER_T - JN_ZL,
            " mm high) ", JN_FIT[0], " / ", JN_FIT[1], " mm", min(concat(JB_FIT, JN_FIT)) >= 0 ? " -> fits" : " -> DOES NOT FIT through the hatch"));
   if (joiner_groove_h > 0)
     echo(str("joiner locating grooves: V-grooves ", joiner_groove_h, " mm deep (flat ", joiner_groove_tip, " mm, 45 deg flanks) all round body_tail's cavity at X ",
@@ -338,7 +338,8 @@ module report_tail() {
   if (fin) echo(str("fin (vase, ribbed ", fin_ribgrid, " mm grid, flat-bottomed root tab in a pocket in the fuselage, X ", FIN_XE, " .. ", FIN_XTE, ", floor flat X ", FIN_XF, " .. ", FIN_XR, ", ", FG_D[0], " .. ", FG_D[1], " mm deep there",
            FG_CT ? str("; root cut off at 45 deg ahead of X ", FIN_XF, ", clear of the hatch", FS ? " and the servos' bay" : "") : "", "; floor sloped ", atan(FG_B),
            " deg, ", fin_clear, " mm glue gap per side: the fin can lean ", FG_TILT, " deg and turn ", FG_TWIST, " deg at most ",
-           ok(FG_TILT <= 1.5 && FG_TWIST <= 0.5, "TOO LOOSE (deeper fin_groove_d, smaller fin_clear)"), "): ", FIN_S/100, " cm2 exposed, ", fin_h, " mm high, chord ", fin_chord, ", LE sweep ", fin_sweep,
+           ok(FG_TILT <= 1.5 && FG_TWIST <= 0.5, "TOO LOOSE (deeper fin_groove_d, smaller fin_clear)"), "; least depth ", FG_D[0],
+           ok(FG_D[0] >= fin_groove_min - 0.3, "TOO SHALLOW to glue the fin (shorter fin_chord, or more room under it: joiner, payload, body_sections)"), "): ", FIN_S/100, " cm2 exposed, ", fin_h, " mm high, chord ", fin_chord, ", LE sweep ", fin_sweep,
            " deg, NACA 00", round(fin_t*100) < 10 ? "0" : "", round(fin_t*100), "; X ", FIN_XLE, " .. ", fin_xl(fin_h) + fin_chord[1], ", tip ", FIN_Z0 + fin_h,
            " mm", motor ? str(" (prop tip ", THR_Z + prop_d/2, "); tip TE ", CONE_X1 + mount_t + 32 - (fin_xl(fin_h) + fin_chord[1]),
            " mm ahead of the prop") : "", "; arm ", ST_LF, " mm, volume coefficient ", FIN_S*ST_LF/(ST_S*ST_B),

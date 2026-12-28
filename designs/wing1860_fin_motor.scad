@@ -348,6 +348,7 @@ joiner_base_t = 4;      // joiner_base: a plate on the cavity floor (its undersi
                         // plate of this thickness hanging under the sleeves
 joiner_screw  = [1.6, 2.3, 7];   // M2 self-tapping screws, 2 per half through a boss into joiner_base: pilot hole,
                         // clearance hole, boss diameter
+joiner_pad    = 25;     // where the base cannot sit on the floor (drop bay, deep pod): the sleeves' outer ends stand on the cavity's floor over this length
 joiner_gap    = 0.2;    // glue gap between the joiner parts (halves at the centre line, halves on the base)
 root_cap      = true;   // spar and servo-lead channels are modelled as bores through the side wall, closed at the root
                         // face by a cap of root_cap_t (2 fused lines) that protrudes root_cap_h beyond the flat face: the
@@ -393,6 +394,7 @@ fin_cap        = 3;     // the tip closes over its last mm (vase print top)
 fin_clear      = 0.12;  // glue gap of the root tab in the fuselage's pocket (per side)
 fin_groove_d   = 12;    // greatest depth of the pocket the fin's root is glued into, below the skin (less where the cavity is too low
                         // for it): the fin can lean by 2 fin_clear/depth and turn by 2 fin_clear/length
+fin_groove_min = 3;     // least depth of the pocket along its flat floor: where the skin falls away steeply the pocket goes deeper than fin_groove_d for it
 
 /* [Winglets] (lib/winglet.scad) */
 winglet        = false; // winglets instead of (or with) the fin: the wing ends in a sleeve joint at the tip station; a

@@ -30,7 +30,7 @@ battery_len   = 54;
 battery_size  = [54, 17, 12];
 // no lead: the fuselage servos on the hinge axes (X ~80) and the empty tail balance the battery in its bay at 10 %
 tail_ballast  = [0, 0];
-hinge_stations = [0.2286, 0.3877, 0.706, 0.8047];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
+hinge_stations = [0.1501, 0.3786, 0.4301, 0.6161, 0.8558];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
 
 // ==== generated: designed airfoils ====
 // tools/optimize_vlm.py --apply (2026-12-27): tools/airfoil_gen.py, NeuralFoil polars

@@ -137,7 +137,7 @@ echo(str("JOINERJSON ", jobj([["geo", jobj([["T", JOINER_T], ["a", joiner_a(0)],
           ["plate", joiner_plate], ["hx0", HATCH_X0], ["hx1", HT_X1], ["hatch_w", hatch_w], ["wall", body_wall],
           ["blw", body_lw], ["xle0", xle(0)], ["xte0", xte(0)], ["bw", bw], ["clear", spar_clearance],
           ["drop", drop_bay ? 1 : 0], ["hang", JB_FLOOR ? 0 : 1], ["jb_w", JB_W], ["jb_x", JB_X], ["jb_zt", JB_ZT],
-          ["zb", JN_ZB], ["js_p", JS_P], ["js_grip", JS_GRIP], ["gap", joiner_gap], ["jb_t", joiner_base_t],
+          ["zb", JN_ZB], ["pad", JP_ON ? [jp_y0(0), jp_y0(1)] : [999, 999]], ["js_p", JS_P], ["js_grip", JS_GRIP], ["gap", joiner_gap], ["jb_t", joiner_base_t],
           ["screw", joiner_screw], ["x0", JOINER_X0], ["x1", JOINER_X1]]), true],
           ["stations", FX_JS]])));
 // FEMJSON: one object; tables: lifting line rows [s, ...], body rows [X, outer ring, cavity ring, hatch half width],

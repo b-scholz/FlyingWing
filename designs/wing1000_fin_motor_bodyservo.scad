@@ -42,7 +42,7 @@ elevon_root   = true;   // elevon from the root face to the tip
 hinge_pos     = 75;     // % chord at the axis points (end of the root fairing, s 55, and hinge_axis_s): a straight
                         // axis over the elliptic span lies further forward in between (~63 % mid span), so the elevon
                         // is ~25 % of the chord at the root and the tip and ~37 % mid span
-hinge_stations = [0.2219, 0.3833, 0.706, 0.8047];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
+hinge_stations = [0.1255, 0.3092, 0.3898, 0.6004, 0.6497, 0.8827];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
                         // s = 100, 172 (inner elevon part) and 316, 360 (elevon_tip; 370 splits the thin MH62 elevon's lower lip):
                         // 4 per side; the inner two moved by tools/aeroelastic.py (VLM elevon loads, FEM beam: utilisation 1.19 -> 0.96)
                         // (elevon shell EI with LW-PLA, TPU flex webs as springs 0.6 N/mm each, the servo horn as the

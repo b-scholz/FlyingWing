@@ -34,10 +34,9 @@ elevon_end_skin = 0;    // ... ending only where the axis meets the skin: s 450 
                         // (1.5 mm, the default, would end it at s 370; 1.0 at s 433, leaving a notch behind the face)
 elevon_cap    = 3;
 hinge_slot    = [7, 7, 1.0];
-hinge_stations = [0.2153, 0.3230, 0.4306, 0.5383, 0.6460];   // s = 276, 299.5, 323, 346.5, 370 on the 221 mm elevon: all
-                        // outboard of the servo bay (the first slot's webs reach the pocket's aft corner at s 272) and of
-                        // the rear spar end; five, as the outboard ones grip the thin elevon only shallowly (one beyond s ~375
-                        // splits the elevon's thin lower lip; the last 80 mm run free to the tip)
+hinge_stations = [0.1924, 0.2885, 0.3847, 0.5313, 0.8335];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
+                        // (s = 271 .. 411 on the 221 mm elevon: outboard of the servo bay; the outer slots open the thin elevon's lower
+                        // side, as they did at s 300 .. 370: those hinges are glued to the upper lip only)
 
 /* [Rib grid] */
 ribgrid       = 37;     // coarse (scaled: 26 mm): lighter; one cell is the servo bay. Its 34 mm diagonal is just the

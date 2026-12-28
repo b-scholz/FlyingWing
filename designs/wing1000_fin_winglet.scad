@@ -77,7 +77,7 @@ winglet_ribgrid = 20;
 // forward than 15 deg: the battery at the front of its bay plus lead in the nose ahead of it give the 10 % CG
 tail_ballast  = [9, -122];
 np_shift      = 11.2;   // VLM neutral point X 68.7 (winglets as lifting surfaces), lifting line 57.5
-hinge_stations = [0.2686, 0.388, 0.7057, 0.8047];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
+hinge_stations = [0.1889, 0.3667, 0.6178, 0.8289];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
 target_sm     = 10;     // as wing1000_fin_motor_bodyservo; at 12 deg sweep the battery at the front of its bay reaches only ~6.5 %: the nose lead (tail_ballast) does the rest
 
 // ==== generated: designed airfoils ====

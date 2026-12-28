@@ -39,7 +39,7 @@ rear_spar_d   = 3;      // 3 mm solid carbon rod
 rear_spar_gpm = 11;
 rear_spar_end_pos = 42; // (was 48) the rear spar line runs forward toward the tip: the 3 mm rod's 5.2 mm tube needs
                         // 6.6 mm of airfoil depth at its end in the winglet stub (s 467), 6.8 mm there at 42 % (6.1 at 48 %)
-hinge_stations = [0.273, 0.388, 0.7057, 0.8047];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
+hinge_stations = [0.1511, 0.34, 0.3867, 0.7067, 0.8556];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
 winglet_cant  = 10;   // 0 deg prints with overhangs beyond 45 deg in the halves of the bend (vase check)
 winglet_toe   = 0;     // toe-out (deg, nose outboard)
 np_shift      = 11.4;   // VLM neutral point X 68.9 (winglets as lifting surfaces), lifting line 57.5

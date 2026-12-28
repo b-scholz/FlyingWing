@@ -21,7 +21,7 @@ flap_len      = 217;  // outboard flap section (print height = flap_len + sleeve
 
 /* [Elevon (separate part, slotted flat hinges)] */
 hinge_axis_s  = 620;  // outboard axis station in the tip (keeps the axis inside the thin, twisted tip)
-hinge_stations= [];  // flat hinges, fractions of the elevon span (2 per elevon part; the
+hinge_stations = [0.1701, 0.3775, 0.7561, 0.9317];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
 flaperon_hinge_stations= [];  // flat hinges of the flaperon, fractions of its span, off the part joints and outboard of the
 
 /* [Spars] */

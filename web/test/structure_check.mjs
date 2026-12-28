@@ -37,7 +37,8 @@ const total = (S, q) => q.slice(1).reduce((s, v, i) => s + (v + q[i]) / 2 * (S.s
 
 // [design, overrides, flutter m/s, { surface: [N at V_D, utilisation] }]
 const FLAPS = { flaperon: "true", servo_place: '"fuselage"' };
-const cases = [["wing1000_fin", {}, 30.8, { elevon: [2.2, 1.48] }], ["wing2200_winglet_motor_sar", {}, 29.1, { elevon: [2.1, 0.97] }], ["wing1860_fin_motor", {}, 34.5, { elevon: [1.8, 0.58] }],
+const cases = [["wing1000_fin", {}, 30.8, { elevon: [2.2, 0.99] }], ["wing1000_fin", { hinge_stations: "[0.2286, 0.3877, 0.706, 0.8047]" }, 30.8, { elevon: [2.2, 1.48] }],
+  ["wing2200_winglet_motor_sar", {}, 29.1, { elevon: [2.1, 0.97] }], ["wing1860_fin_motor", {}, 34.5, { elevon: [1.8, 0.58] }],
   ["wing2500_winglet_motor_flaperon", {}, 19.2, { flaperon: [5.5, 0.96] }], ["wing2200_winglet_motor_sar", FLAPS, 30.1, { flaperon: [3.9, 0.93] }]].map(([name, extra, vf, surf]) => async () => {
   const d = design(name, extra), t = `${name}${extra.flaperon ? " with flaps" : ""}: `, X = await gather(d.evalText, d.designOf, {}, await d.numbers({})), r = sizeRods(X);
   yes(`${t}flutter ${r.cur.v.toFixed(1)} against ${vf}`, r.cur.v > 0.8 * vf && r.cur.v < 1.08 * vf);

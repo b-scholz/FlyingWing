@@ -22,7 +22,7 @@ import design_io as D
 VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "battery_cells", "battery_size", "CG_TGT",
                        "CG_BUILT", "X_NOSE", "X_BATT_BUILT", "target_sm", "elevon_throw", "line_width", "body_lw",
                        "layer_height", "slit_w", "one_sec", "two_sec", "MIDN", "BM_ON", "FS", "ST_SCR",
-                       "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "drop_bay", "cam_mount", "AR_ON",
+                       "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "drop_bay", "JB_FLOOR", "JP_ON", "cam_mount", "AR_ON",
                        "ALL_PARTS", "HS_N", "cg_mark", "tail_ballast", "DE_BUILT", "servo_place", "build_notes",
                        "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed")}
 VALS.update(xle0="xle(0)", ar_on=f"[for (j = [0, 1]) AR_ON && ar_on(j)]", dr_name="FS ? DR_NAME : \"\"",
@@ -225,9 +225,12 @@ def main():
     if T("WS"):
         st.append(("Wing servos", "Glue `servo_box` into the bay, fit the servo, screw on `servo_cover`; glue `servo_horn` "
                    "onto the horn pad and connect the pushrod (lengths in the bill of materials) with servo and elevon centred."))
-    st.append(("Spar joiner", "Inside `body_tail` through the hatch slot: glue `joiner_base` onto the cavity floor (ridge in the "
-               "floor's V-groove); lower each `joiner` half on edge through the slot, turn it flat and slide it outboard onto "
-               "the base until its sleeve sits against the side wall in the locating grooves; glue the feet and the centre "
+    st.append(("Spar joiner", "Inside `body_tail` through the hatch slot: "
+               + ("glue `joiner_base` onto the cavity floor (ridge in the floor's V-groove); " if T("JB_FLOOR") else
+                  "`joiner_base` hangs under the halves (hold it in place while the glue cures); ") + "lower each `joiner` half on edge through the slot, turn it flat and slide it outboard onto "
+               "the base until its sleeve sits against the side wall in the locating grooves; "
+               + ("coat the undersides of the sleeves' outer feet and the cavity floor under them well with epoxy (this joint "
+                  "carries the wing's load into the fuselage); " if T("JP_ON") else "") + "glue the feet and the centre "
                "butt, drive the joiner screws, then push the spars in from the root faces to align the sleeves before the "
                "epoxy cures." + (" Glue the `joiner_collar`s onto the sleeve mouths at the side walls." if any(p == "joiner_collar" for p, _ in v["ALL_PARTS"]) else "")))
     fus = ["Fit the electronics (positions in the bill of materials)."]
