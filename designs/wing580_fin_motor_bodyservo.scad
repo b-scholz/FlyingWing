@@ -18,7 +18,7 @@ sweep         = 24;  // straight quarter-chord (main spar) sweep (deg)
 
 /* [Elevon (separate part, slotted flat hinges)] */
 hinge_axis_s  = 236;  // outboard axis station in the tip (keeps the axis inside the thin, twisted tip)
-hinge_stations= [];  // flat hinges, fractions of the elevon span (2 per elevon part; the
+hinge_stations = [0.2541, 0.5421, 0.864];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
 flaperon_hinge_stations= [];  // flat hinges of the flaperon, fractions of its span, off the part joints and outboard of the
 
 /* [Spars] */

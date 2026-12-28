@@ -162,7 +162,8 @@ MOUNT_MASS = !motor ? 0 : (PI*pow(cone_d/2, 2)*mount_t + 2*PI*(CN_RC - mount_cle
 //  2 fin_clear/length (FG_TWIST). The wall is much thinner than that, so the pocket hangs into the cavity: its walls and floor
 //  are BR_B thick (two fused lines: the pocket's own and the cavity's, which runs round it; the keel slit through its floor
 //  keeps every layer one loop). The floor is a plane Z = fg_p(X), as deep as the cavity allows (FG_GAP above its floor for the
-//  motor's wires), its slope chosen for the greatest depth at the shallowest place. At the aft end it rises at 45 deg to just
+//  motor's wires), its slope chosen for the greatest depth at the shallowest place. Where the skin falls away over the root
+//  (the tail of a deep pod) it goes deeper than fin_groove_d, until it is fin_groove_min deep everywhere. At the aft end it rises at 45 deg to just
 //  below the skin at the TE (body_end's cavity line, printed round end down, can only come down from the wall at 45 deg; the
 //  motor mount's plug is slotted there). The pocket starts behind the access hatch and the fuselage servos' bay (FIN_XE); a fin root that is longer is
 //  cut off at 45 deg from there, so that the hatch comes out under it. The fin prints standing on its bottom plane (both 45 deg
@@ -178,24 +179,39 @@ function fin_cav(X) = X < tail_x ? [cav_floor(X, 0), cav_ceil(X, 0) + gr_p(X)] :
 FG_K    = !FS ? [-999, 0] : let(p = fs2a([FS_X1, FS_BY0, FS_BH]), q = fs2a([FS_X1, FS_BY0, -FS_BH]))
             [max(p[0], q[0]) + max(0, 6 - p[1])*abs(FS_EY[0]/FS_EY[1]) + 0.5, max(p[2], q[2]) + 0.3 + sqrt(2)*BR_B];
 FIN_XE0 = max(FIN_XLE, HT_X1 + HT_E + 2);
-FIN_XE  = let(f = function(X) fin_top(X) - FG_K[1] - FG_K[0] + X) FG_K[0] <= FIN_XE0 || f(FIN_XE0) >= 0 ? FIN_XE0
+FIN_XE1 = let(f = function(X) fin_top(X) - FG_K[1] - FG_K[0] + X) FG_K[0] <= FIN_XE0 || f(FIN_XE0) >= 0 ? FIN_XE0
             : bisect(f, FIN_XE0, min(FG_K[0], FIN_XTE), true, 20);
-FG_CT   = FIN_XE > FIN_XLE;                                  // the root is cut off there (45 deg)
 FG_GAP  = 1;                                                 // least height left between the pocket and the cavity's floor (the motor wires pass beside it)
 // the 45 deg edges: down from the skin at the front (a cut root only) and at the TE (fg_te below the skin: a last bit of wall)
 FG_TE   = 0.5;
-FG_ZE   = fin_top(FIN_XE);
 FG_ZT   = fin_top(FIN_XTE - 0.01) - FG_TE;
-function fg_r(X) = max(FG_CT ? FG_ZE - (X - FIN_XE) : -999, FG_ZT - (FIN_XTE - X));
-// floor plane: samples [X, skin, lowest floor there] along the root; for a slope b the plane lies at the lowest allowed height, but not deeper
-// than fin_groove_d; the b with the greatest least depth between the 45 deg edges wins (level where the root is cut: its front edge
+function fg_re(xe, ze, X) = max(xe > FIN_XLE ? ze - (X - xe) : -999, FG_ZT - (FIN_XTE - X));
+// what the pocket hangs over: the spar joiner's top plate, the payload in the drop bay
+function fg_over(X) = max(X > JOINER_X0 - 1 && X < JOINER_X1 + 3 ? JOINER_T + 0.5 : -999,
+                          DR_ON && payload[0] > 0 && X > PL_X[0] - 1 && X < PL_X[1] + 1 ? PL_ZC + pl_r(min(max(X, PL_X[0]), PL_X[1])) + 1 : -999);
+// floor plane: samples [X, skin, lowest floor there] along the root from xe; for a slope b the plane lies at the lowest allowed height, but not
+// deeper than g; the b with the greatest least depth between the 45 deg edges wins (level where the root is cut: its front edge
 // would lean out by more than 45 deg on a plane that falls to the back, so would the aft edge on one that rises)
-FG_S = [for (k = [0:30]) let(X = lerp(FIN_XE, FIN_XTE - 0.01, k/30), c = fin_cav(X)) [X, fin_top(X), min(c[1], c[0] + FG_GAP) + BR_B]];
-function fg_a(b) = max([for (q = FG_S) max(q[2], q[0] < FIN_XE + (FG_CT ? 0.8*fin_groove_d : 0) ? -999 : q[1] - fin_groove_d) - b*(q[0] - FIN_XE)]);
-function fg_dmin(b) = let(a = fg_a(b)) min([for (q = FG_S) let(p = a + b*(q[0] - FIN_XE)) if (p >= fg_r(q[0])) q[1] - p]);
-FG_BS = FG_CT ? [0] : [for (k = [0:90]) -k*0.01];
-FG_B  = let(d = [for (b = FG_BS) let(m = fg_dmin(b)) is_undef(m) ? -999 : m], m = max(d)) [for (i = [0:len(d) - 1]) if (d[i] == m) FG_BS[i]][0];
-FG_A  = fg_a(FG_B);
+function fg_smp(xe) = [for (k = [0:30]) let(X = lerp(xe, FIN_XTE - 0.01, k/30), c = fin_cav(X)) [X, fin_top(X), max(min(c[1], c[0] + FG_GAP), fg_over(X)) + BR_B]];
+function fg_a(S, g, b) = let(xe = S[0][0]) max([for (q = S) max(q[2], q[0] < xe + (xe > FIN_XLE ? 0.8*g : 0) ? -999 : q[1] - g) - b*(q[0] - xe)]);
+function fg_dmin(S, b, a) = let(xe = S[0][0], ze = S[0][1], d = [for (q = S) let(p = a + b*(q[0] - xe)) if (p >= fg_re(xe, ze, q[0])) q[1] - p]) len(d) ? min(d) : -999;
+// [least depth, a, b, xe] for the greatest depth g
+function fg_fit(S, g) = let(bs = S[0][0] > FIN_XLE ? [0] : [for (k = [0:90]) -k*0.01], t = [for (b = bs) let(a = fg_a(S, g, b)) [fg_dmin(S, b, a), a, b, S[0][0]]],
+    m = max([for (e = t) e[0]])) [for (e = t) if (e[0] == m) e][0];
+// where the skin falls away over the root (a deep pod's tail) a flat floor fin_groove_d deep would come near the skin, or out of it: the
+// pocket goes deeper until it is fin_groove_min deep everywhere, as far as the cavity, the joiner and the payload allow
+function fg_grow(S, g, best) = let(t = fg_fit(S, g), n = best == undef || t[0] > best[0] + 0.05 ? t : best)
+  n[0] >= fin_groove_min || g >= fin_groove_d + 30 ? n : fg_grow(S, g + 1, n);
+// ... and if that is not enough, the root is cut off behind the joiner
+FG_F = let(f = fg_grow(fg_smp(FIN_XE1), fin_groove_d), x2 = max(FIN_XE1, JOINER_X1 + 5)) !fin || f[0] >= fin_groove_min || x2 <= FIN_XE1 || x2 > FIN_XTE - 40 ? f
+       : let(f2 = fg_grow(fg_smp(x2), fin_groove_d)) f2[0] > f[0] + 0.5 ? f2 : f;
+FIN_XE  = FG_F[3];
+FG_CT   = FIN_XE > FIN_XLE;                                  // the root is cut off there (45 deg)
+FG_ZE   = fin_top(FIN_XE);
+FG_S    = fg_smp(FIN_XE);
+FG_A    = FG_F[1];
+FG_B    = FG_F[2];
+function fg_r(X) = fg_re(FIN_XE, FG_ZE, X);
 function fg_p(X) = FG_A + FG_B*(X - FIN_XE);                 // the floor's plane
 function fg_z(X) = max(fg_p(X), fg_r(X));                    // the floor (= the fin's bottom edge) with its 45 deg ends
 // where the plane meets the 45 deg edges

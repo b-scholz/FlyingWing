@@ -56,9 +56,10 @@
 //    fuselage     fuselage      fuselage shape, cavity, keel cut, ledge geometry, rib grid in plan
 //                 hatch         access hatch, flush hatches, magnets
 //                 body          wall rib grid, side-wall bores and caps, body_nose / body_tail
+//                 joiners       spar joiner
+//                 payload       payload in the drop bay: model and fit
 //                 tailcone      tail cone (body_end), motor mount, fin
 //                 alignrods     alignment rod channels across the fuselage joints
-//                 joiners       spar joiner
 //                 fservo_mount  fuselage servos in the cavity: fits, servo trays
 //                 winglet       winglets (stub, bend, winglet)
 //    analysis     estimate      area, MAC, NP, CG, mass, L/D, stability
@@ -105,10 +106,10 @@ include <hatch.scad>
 include <dropbay.scad>
 include <cammount.scad>
 include <body.scad>
-include <tailcone.scad>
-include <alignrods.scad>
 include <joiners.scad>
 include <payload.scad>
+include <tailcone.scad>
+include <alignrods.scad>
 include <fservo_mount.scad>
 include <winglet.scad>
 include <estimate.scad>

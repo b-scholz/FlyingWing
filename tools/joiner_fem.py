@@ -77,6 +77,7 @@ class Joiner:
             "T a d0 d1 dir0 dir1 p00 p01 rib rib_h rib_y plate hx0 hx1 hatch_w wall blw xle0 xte0 bw clear drop hang jb_w jb_x "
             "jb_zt zb js_p js_grip gap jb_t screw x0 x1".split())
         self.hang = bool(top)                              # the base: on the floor, or (drop bay) hanging under the sleeves
+        self.pad = g.get("pad", [999, 999])                # |Y| from which each sleeve's outer foot stands on the cavity floor
         self.d = [d0, d1]; self.dir = [np.array(dir0), np.array(dir1)]; self.p0 = [np.array(p00), np.array(p01)]
         self.rods = rods                                   # [(do, di) main, (do, di) rear]
         self.rows = []
@@ -98,15 +99,17 @@ class Joiner:
             return None
         r = (self.d[i] + 4)/2; z = P[2]
         feet = Y <= self.jb_w/2 + 1e-6        # over the base the sleeve reaches down to it
-        shape = unary_union([Point(0, z).buffer(r, 48), box(-r, z, r, self.T)] + ([box(-r, self.zb, r, z)] if feet else []))
-        lo, hi = max(flo + 0.3, self.zb), min(cei - 0.3, self.T)
+        pad = Y >= self.pad[i] - 1e-6; zb = -1e9 if pad else self.zb
+        lo, hi = max(flo + 0.3, zb), min(cei - 0.3, self.T)
+        shape = unary_union([Point(0, z).buffer(r, 48), box(-r, z, r, self.T)] + ([box(-r, self.zb, r, z)] if feet else [])
+                            + ([box(-r, min(lo, z), r, z)] if pad else []))
         band = box(-r - 1, lo, r + 1, hi)
         S = shape.intersection(band).difference(Point(0, z).buffer((self.d[i] + self.clear)/2, 48))
         q = poly_props(S)
         if q is None:
             return None
         q["P"] = np.array(P); q["zc"] = q["v"] - z
-        q["contact"] = int(z - r < flo + 0.3 - 1e-6 and flo + 0.3 >= self.zb - 1e-6) + int(self.T > hi + 1e-6)   # faces glued to the floor / top wall
+        q["contact"] = int(pad or (z - r < flo + 0.3 - 1e-6 and flo + 0.3 >= self.zb - 1e-6)) + int(self.T > hi + 1e-6)   # faces glued to the floor / top wall
         q["w"] = 2*r
         return q
 

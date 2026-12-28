@@ -29,6 +29,9 @@
 //    * with a drop bay (its slot runs under the joiner, the payload hangs below it) the base cannot reach the floor:
 //      it is a flat plate of the same width hanging under the sleeves (joiner_base_t thick), the halves' feet on
 //      it as above. It stays on the bending's tension side (a strap on top would put the butt in tension).
+//      There the cavity is deep and the sleeves would touch it with little more than their ends. So each sleeve has a foot over its
+//      outer joiner_pad mm that reaches down to the cavity's sloping floor beside the slot (0.3 mm glue gap): it brings the
+//      sleeve's end load into the fuselage. The floor falls inboard, so the half still slides outboard into its place.
 //  Assembly: glue the base onto the floor (drop bay: hold it under the halves), lower each half on edge through the hatch,
 //  turn it flat and slide it outboard onto the base until its sleeve end sits against the side wall with
 //  its ridges in the grooves; glue, screw, then push the rods in from the root faces.
@@ -65,6 +68,18 @@ JS_X   = let(xm = joiner_p0(0)[0] + JS_Y*joiner_dir(0)[0] + joiner_r(0), xr = jo
 JS_P   = [for (x = JS_X, sg = [-1, 1]) [x, sg*JS_Y]];
 // the halves' underside (their feet on the base)
 JN_ZB  = JB_ZT + joiner_gap;
+// the outer feet on the cavity's floor (no base on the floor, see above): from |Y| jp_y0 to the sleeve's end; only where the
+// half with its feet still goes on edge through the hatch (a small fuselage with a deep pod: no feet)
+function jp_y0(i) = max(JB_W/2 + 5, joiner_a(i) - joiner_pad);
+function jp_z(i, y) = let(X = joiner_p0(i)[0] + y*joiner_dir(i)[0]) min([for (e = [-1, 1]) cav_floor(X + e*joiner_r(i), y)]) + 0.3;
+JP_LOW = min([for (i = [0, 1], k = [0:4]) jp_z(i, lerp(jp_y0(i), joiner_a(i), k/4))]);      // the feet's lowest point
+JP_ON  = !JB_FLOOR && joiner_pad > 0 && JOINER_T - JP_LOW <= hatch_w - 1;
+JN_ZL  = JP_ON ? min(JN_ZB, JP_LOW) : JN_ZB;                                          // the halves' lowest point
+module jn_pads() if (JP_ON) for (i = [0, 1]) let(dir = joiner_dir(i), p0 = joiner_p0(i), r = joiner_r(i), y0 = jp_y0(i), a = joiner_a(i))
+  intersection() {
+    hull() for (y = [y0 - 2*r, a + 2*r], z = [p0[2], JN_ZL - 5]) let(p = p0 + y*dir) translate([p[0] - r, y, z]) cube([2*r, 0.01, 0.01]);
+    translate([-500, y0, -500]) cube([1000, a - y0, 1000]);
+  }
 // screw length: through the boss into the base
 JS_GRIP = joiner_base_t - 0.8;
 JS_L    = let(need = JOINER_T - JN_ZB + JS_GRIP, st = [6, 8, 10, 12, 16, 20, 25, 30])
@@ -106,9 +121,14 @@ module jn_half_raw() {
 // right half (sg = 1) or left half (sg = -1) in place
 module joiner_half(sg = 1) mirror([0, sg < 0 ? 1 : 0, 0]) difference() {
   intersection() {
-    jn_half_raw();
-    translate([-500, joiner_gap/2, JN_ZB]) cube([1000, 500, JOINER_T - JN_ZB]);
-    cav_loft(JOINER_X0 - 20, JOINER_X1 + 20, -0.3);
+    union() {
+      intersection() {
+        jn_half_raw();
+        translate([-500, joiner_gap/2, JN_ZB]) cube([1000, 500, JOINER_T - JN_ZB]);
+      }
+      jn_pads();
+    }
+    cav_loft(JOINER_X0 - 20, JOINER_X1 + 20 + bw*abs(joiner_dir(1)[0]), -0.3);
   }
   for (i = [0, 1]) let(dir = joiner_dir(i), p0 = joiner_p0(i))
     cyl_between(p0 - 2*dir, p0 + (bw + 10)*dir, joiner_d(i) + 0.2);
@@ -175,7 +195,7 @@ module joiner() { joiner_half(1); joiner_half(-1); joiner_base(); for (sg = [-1,
 // fit through the hatch: the base flat (its width and length against the slot), a half on edge (its height against
 // the slot's width, its length along the slot)
 JB_FIT = [hatch_w - JB_W, (HT_X1 - HATCH_X0) - (JB_X[1] - JB_X[0])];
-JN_FIT = [hatch_w - 1 - (JOINER_T - JN_ZB), (HT_X1 - HATCH_X0) - (JB_X[1] - JOINER_X0 + 2*joiner_a(0)*abs(joiner_dir(1)[0]))];
+JN_FIT = [hatch_w - 1 - (JOINER_T - JN_ZL), (HT_X1 - HATCH_X0) - (JB_X[1] - JOINER_X0 + 2*joiner_a(0)*abs(joiner_dir(1)[0]))];
 
 // mass (PLA, 4 walls / 30 % infill ~ 60 % of solid): sleeves + plate + ribs, the feet, the base or strap
 JOINER_M = let(sl = sumv([for (i = [0, 1]) let(d = joiner_d(i), h = JOINER_T - joiner_p0(i)[2] + (d + 4)/2)
@@ -183,6 +203,8 @@ JOINER_M = let(sl = sumv([for (i = [0, 1]) let(d = joiner_d(i), h = JOINER_T - j
                pl = 2*(joiner_rib_y + joiner_rib)*(joiner_p0(1)[0] - joiner_p0(0)[0])*joiner_plate,
                rb = 4*joiner_rib*joiner_rib_h*(joiner_p0(1)[0] - joiner_p0(0)[0]),
                ft = sumv([for (i = [0, 1]) let(d = joiner_d(i)) JB_W*(d + 4)*max(0, joiner_p0(i)[2] - (d + 4)/2 - JN_ZB)])
-                    + 4*PI*JS_R*JS_R*(JOINER_T - JN_ZB),
+                    + 4*PI*JS_R*JS_R*(JOINER_T - JN_ZB)
+                    + (!JP_ON ? 0 : sumv([for (i = [0, 1], k = [0:4]) let(L = joiner_a(i) - jp_y0(i), y = jp_y0(i) + L*(k + 0.5)/5)
+                         2*2*joiner_r(i)*L/5*max(0, joiner_p0(i)[2] - joiner_r(i) - jp_z(i, y))])),
                bs = JB_W*(JB_X[1] - JB_X[0])*(JB_FLOOR ? JB_ZT - JB_FAVG : joiner_base_t))
   (sl + pl + rb + ft + bs)*1.24*0.6/1000 + JC_M;
