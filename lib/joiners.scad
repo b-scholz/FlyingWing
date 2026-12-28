@@ -68,11 +68,13 @@ JS_X   = let(xm = joiner_p0(0)[0] + JS_Y*joiner_dir(0)[0] + joiner_r(0), xr = jo
 JS_P   = [for (x = JS_X, sg = [-1, 1]) [x, sg*JS_Y]];
 // the halves' underside (their feet on the base)
 JN_ZB  = JB_ZT + joiner_gap;
-// the outer feet on the cavity's floor (no base on the floor, see above): from |Y| jp_y0 to the sleeve's end
-JP_ON  = !JB_FLOOR && joiner_pad > 0;
+// the outer feet on the cavity's floor (no base on the floor, see above): from |Y| jp_y0 to the sleeve's end; only where the
+// half with its feet still goes on edge through the hatch (a small fuselage with a deep pod: no feet)
 function jp_y0(i) = max(JB_W/2 + 5, joiner_a(i) - joiner_pad);
 function jp_z(i, y) = let(X = joiner_p0(i)[0] + y*joiner_dir(i)[0]) min([for (e = [-1, 1]) cav_floor(X + e*joiner_r(i), y)]) + 0.3;
-JN_ZL  = !JP_ON ? JN_ZB : min(concat([JN_ZB], [for (i = [0, 1], k = [0:4]) jp_z(i, lerp(jp_y0(i), joiner_a(i), k/4))]));   // the halves' lowest point
+JP_LOW = min([for (i = [0, 1], k = [0:4]) jp_z(i, lerp(jp_y0(i), joiner_a(i), k/4))]);      // the feet's lowest point
+JP_ON  = !JB_FLOOR && joiner_pad > 0 && JOINER_T - JP_LOW <= hatch_w - 1;
+JN_ZL  = JP_ON ? min(JN_ZB, JP_LOW) : JN_ZB;                                          // the halves' lowest point
 module jn_pads() if (JP_ON) for (i = [0, 1]) let(dir = joiner_dir(i), p0 = joiner_p0(i), r = joiner_r(i), y0 = jp_y0(i), a = joiner_a(i))
   intersection() {
     hull() for (y = [y0 - 2*r, a + 2*r], z = [p0[2], JN_ZL - 5]) let(p = p0 + y*dir) translate([p[0] - r, y, z]) cube([2*r, 0.01, 0.01]);

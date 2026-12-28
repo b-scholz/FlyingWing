@@ -26,3 +26,5 @@ check("the floor covers most of the root behind the joiner", FIN_XTE - FIN_XE > 
 check("it clears the joiner", FIN_XE > JOINER_X1 || min([for (X = [FIN_XE:1:JOINER_X1]) fg_s(X)]) > JOINER_T, [FIN_XE, JOINER_X1]);
 check("it clears the payload", min([for (X = [FIN_XE:1:PL_X[1]]) fg_s(X) - PL_ZC - pl_r(X)]) >= 0.5, FG_A);
 check("it stays above the cavity's floor", min([for (X = fin_xs) fg_s(X) - fin_cav(X)[0]]) >= 0.5, FG_A);
+// (the same deep pod: the joiner's halves would be too tall for the hatch with feet down to its floor)
+check("the joiner still goes in through the hatch", min(JB_FIT) >= 0 && min(JN_FIT) >= 0, [JB_FIT, JN_FIT], ">= 0");
