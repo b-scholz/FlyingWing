@@ -8,8 +8,8 @@
 //  The wing no longer closes at the tip: it ends in a flush sleeve joint at the tip station, and the
 //  winglet continues it in two vase parts per side:
 //    winglet_root  a straight stub (the wing continued, rib grid and both rod tubes) and the first half
-//                  of the bend; printed on its root face. The main and rear spar rods run straight on
-//                  through the tip joint into the stub, so the rods carry the winglet.
+//                  of the bend; printed on its root face. The rear spar rod runs straight on
+//                  through the tip joint into the stub and helps the joint's sleeve to carry the winglet.
 //    winglet       the second half of the bend and the straight winglet; printed on its flat tip, the
 //                  joint end up (sleeve joint with winglet_root). Neither part overhangs by more than half
 //                  the bend (30 deg).
@@ -18,7 +18,7 @@
 //  winglet's inboard face without a kink.
 //  For the rods to reach the tip, the tip had to grow: a less elliptic planform (ell_fill 0.85: 61 mm chord
 //  at the tip joint instead of a closing 19 mm cap), the 12.7 % MH80 (flying-wing section) at the tip and
-//  6 % more thickness there (tip_thickness_scale): the 4 mm main rod needs 7.6 mm of depth 12 mm into the stub.
+//  6 % more thickness there (tip_thickness_scale): a 4 mm rod to the tip needs 7.6 mm of depth 12 mm into the stub.
 //  Size: the winglets are canted 10 deg outward and kept small. Even so they give ~2.4x the old fin's
 //  Cn_beta (the bend itself is side area); larger ones made the spiral mode clearly divergent.
 // =====================================================================
@@ -39,7 +39,7 @@ winglet       = true;
 
 /* [Planform and airfoils] */
 ell_fill      = 0.85;   // 61 mm chord at the tip joint (s 455): the winglet's root and room for the rods
-tip_thickness_scale = 1.06;   // MH80 13.5 % at the tip: the main rod's tube fits 12 mm into the stub
+tip_thickness_scale = 1.06;   // MH80 13.5 % at the tip: a 4 mm rod's tube fits 12 mm into the stub
 // VLM optimum (tools/optimize_vlm.py, 12/2026; 25 airfoils per station, chord / c/4 / twist stations): MH45 / MH62 / MH80
 // with a more tip-loaded twist shape: best trimmed L/D 12.27 (was 12.10 with MH62 / MH60 / MH80), first stall at CL 0.86
 // at eta 0.17 (was 0.84: below the 0.85 limit). Thinner tip sections (HS 526, RS 005a ...) were faster but leave no room
@@ -54,12 +54,12 @@ prandtl_twist_k = [1.0, -0.2, 0.2000];
 hinge_axis_s  = 455;    // the axis' outboard point at the tip joint (the elevon ends there, 1 mm short of winglet_root)
 
 /* [Spars] */
-main_spar_d   = 4;      // 4 mm solid carbon rod (instead of wing1000_fin_motor's 4 x 3 tube): stiffer and stronger where it carries
-main_spar_gpm = 20;     // the winglet, same 4.3 mm bore (the printed parts do not change)
+main_spar_d   = 5;      // 5 x 3 carbon tube, stiff inboard and light: 1st bending 16 -> 20 Hz, body-freedom flutter 29 -> 33 m/s (tools/spar_opt.py; a 4 mm
+main_spar_gpm = 19.5;   // rod through to the tip was heavier and softer)
 rear_spar_d   = 2;      // 2 mm solid carbon rod
 rear_spar_gpm = 5;
-main_spar_end = 467;   // both rods through the tip joint (s 455) 12 mm into the winglet stub (14 mm), 3 mm past
-rear_spar_end = 467;    // the joint's sleeve
+main_spar_end = 375;
+rear_spar_end = 467;    // through the tip joint (s 455) 12 mm into the winglet stub (14 mm), 3 mm past the joint's sleeve
 
 /* [Winglets] */
 winglet_stub  = 14;

@@ -3,7 +3,9 @@
 // =====================================================================
 //  Executes the module tree like OpenSCAD but without CSG: union / children are all drawn,
 //  difference / minkowski draw their FIRST child only (the outer shape: slits, ribs, holes and
-//  channels are not shown), intersection draws each child's surface inside all the others, hull is
+//  channels are not shown) - except for the openings one looks for on a part (CUTS: the fin's groove, the
+//  hatch and drop door slots), which are cut out of it if asked for (cuts: true; the part previews and the exploded
+//  view: it doubles the time of a whole aircraft) -, intersection draws each child's surface inside all the others, hull is
 //  a real convex hull. Primitives: polyhedron, cube,
 //  cylinder, sphere, linear_extrude / rotate_extrude of polygon / square / circle (+ 2D hull, union).
 //  Transforms: translate, rotate, scale, mirror, multmatrix, color. text / projection / offset /
@@ -219,9 +221,12 @@ function clipPoly(poly, q, tol) {
 // the parts of triangle t inside all the solids of rest (each: any of its testers): its corners and centre all inside ->
 // kept, all outside -> dropped, mixed -> split into 4 (while an edge is longer than L, at most depth levels; then by the centre)
 function keepInside(t, rest, L, depth, P, F) {
+  if (!rest.length) { const b = P.length; P.push(t[0], t[1], t[2]); F.push([b, b + 1, b + 2]); return; }
+  keepWhere(t, (p) => rest.every((ts) => ts.some((tt) => tt(p))), L, depth, P, F);
+}
+// ... the parts of t where ins(point) holds
+function keepWhere(t, ins, L, depth, P, F) {
   const put = () => { const b = P.length; P.push(t[0], t[1], t[2]); F.push([b, b + 1, b + 2]); };
-  if (!rest.length) return put();
-  const ins = (p) => rest.every((ts) => ts.some((tt) => tt(p)));
   const c = [(t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3, (t[0][2] + t[1][2] + t[2][2]) / 3];
   const e = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const ic = ins(c), n = (ic ? 1 : 0) + t.reduce((a, p) => a + (ins(p) ? 1 : 0), 0);
@@ -231,8 +236,31 @@ function keepInside(t, rest, L, depth, P, F) {
   if (depth <= 0 || emax <= L) { if (ic) put(); return; }
   const m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
   const ab = m(t[0], t[1]), bc = m(t[1], t[2]), ca = m(t[2], t[0]);
-  for (const s of [[t[0], ab, ca], [ab, t[1], bc], [ca, bc, t[2]], [ab, bc, ca]]) keepInside(s, rest, L, depth - 1, P, F);
+  for (const s of [[t[0], ab, ca], [ab, t[1], bc], [ca, bc, t[2]], [ab, bc, ca]]) keepWhere(s, ins, L, depth - 1, P, F);
 }
+// ... for cuts, narrower than the triangles they cross: split only where a triangle's box meets one of the boxes near (of the
+// surface ins changes at), a piece clear of them all is kept or dropped as a whole
+const triBox = (t) => [0, 1, 2].flatMap((a) => [Math.min(t[0][a], t[1][a], t[2][a]), Math.max(t[0][a], t[1][a], t[2][a])]);
+const meet = (a, b) => a[0] <= b[1] && a[1] >= b[0] && a[2] <= b[3] && a[3] >= b[2] && a[4] <= b[5] && a[5] >= b[4];
+function splitAt(t, ins, near, L, depth, P, F) {
+  const b = triBox(t), nr = near.filter((q) => meet(b, q));
+  const e = (i, j) => Math.hypot(t[i][0] - t[j][0], t[i][1] - t[j][1], t[i][2] - t[j][2]), l = [e(0, 1), e(1, 2), e(2, 0)], k = l.indexOf(Math.max(...l));
+  if (!nr.length || depth <= 0 || l[k] <= L) {
+    if (ins([0, 1, 2].map((a) => (t[0][a] + t[1][a] + t[2][a]) / 3))) { const n = P.length; P.push(...t); F.push([n, n + 1, n + 2]); }
+    return;
+  }
+  const p = t[k], q = t[(k + 1) % 3], r = t[(k + 2) % 3], m = [0, 1, 2].map((a) => (p[a] + q[a]) / 2);      // halved at its longest edge
+  splitAt([p, m, r], ins, nr, L, depth - 1, P, F); splitAt([m, q, r], ins, nr, L, depth - 1, P, F);
+}
+
+const outside = (ts) => (p) => !ts.some((t) => t(p));
+const boxOf = (ms) => {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const m of ms) for (const f of m.F) for (const k of f) for (let a = 0; a < 3; a++) { const v = m.P[k][a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
+  return { lo, hi };
+};
+// modules whose shape the preview does cut out of a difference's first child
+const CUTS = new Set(["fin_slot", "hatch_cut", "drop_cut"]);
 
 export class CaptureBuilder {
   constructor(opts = {}) {
@@ -242,10 +270,17 @@ export class CaptureBuilder {
     this.alpha = 1;
     this.out = [];                       // 3D: {color, alpha, P (transformed points), F (triangles)}
     this.d2 = null;                      // 2D collector while inside an extrusion: list of polygons
+    this.cuts = !!opts.cuts;             // show the openings (CUTS) of the parts
     this.maxPolys = opts.maxPolys ?? 2e6;
     this.nTri = 0;
   }
-  user(name, bg, fn) { if (!bg) fn(); }
+  user(name, bg, fn) {
+    if (bg) return;
+    if (!this.scout) return fn();
+    if (!CUTS.has(name)) return;                 // (looking for the cuts among a difference's children: only they are run)
+    this.scout = false;
+    try { fn(); } finally { this.scout = true; }
+  }
   ifor(fn) { fn(); }      // intersection_for: drawn as the union of its iterations
   iter(fn) { fn(); }
   withM(m, fn) { const old = this.M; this.M = mul(old, m); try { fn(); } finally { this.M = old; } }
@@ -278,13 +313,14 @@ export class CaptureBuilder {
   }
 
   op(name, args, ch, bg, pos) {
-    if (bg) return;
+    if (bg || this.scout) return;
     const S = this.S;
     const run = () => { if (ch.n) ch.run(); };
     switch (name) {
       case "union": case "group": case "render": case "children": case "offset": case "resize":
         return run();
-      case "difference": case "minkowski":
+      case "difference": return this.difference(ch);
+      case "minkowski":
         if (ch.n) ch.run(0);
         return;
       case "intersection": return this.intersection(ch);
@@ -491,6 +527,38 @@ export class CaptureBuilder {
         this.color = m.color; this.alpha = m.alpha;
         this.emit(P, F, result);
       }
+    });
+    this.color = oc; this.alpha = oa;
+  }
+  // difference: the first child, with the CUTS among the others taken out of it: its triangles outside each cut, and the
+  // cut's own surface where it lies inside the first child (the groove's walls and floor)
+  difference(ch) {
+    if (!ch.n) return;
+    const cuts = [];
+    if (this.cuts && !this.d2) for (let i = 1; i < ch.n; i++) {
+      const c = this.sub(() => { this.scout = true; try { ch.run(i); } finally { this.scout = false; } }, false).meshes.filter((m) => m.F.length);
+      cuts.push(...c);
+    }
+    if (!cuts.length) return ch.run(0);
+    const body = this.sub(() => ch.run(0), false).meshes.filter((m) => m.F.length);
+    if (!body.length) return;
+    const tb = [...new Set(body.map(meshTester))], tc = cuts.map(meshTester), out = outside(tc);
+    const solid = (p) => out(p) && tb.some((t) => t(p));
+    const A = boxOf(body), L = 0.8, D = 24, oc = this.color, oa = this.alpha;
+    const faces = (ms) => ms.flatMap((m) => m.F.map((f) => triBox(f.map((k) => m.P[k])))), nc = faces(cuts), nb = faces(body);
+    const planes = [[1, 0, 0, A.hi[0]], [0, 1, 0, A.hi[1]], [0, 0, 1, A.hi[2]], [-1, 0, 0, -A.lo[0]], [0, -1, 0, -A.lo[1]], [0, 0, -1, -A.lo[2]]];
+    const put = (m, fn) => { const P = [], F = []; for (const f of m.F) fn(f.map((k) => m.P[k]), P, F); if (F.length) { this.color = m.color; this.alpha = m.alpha; this.emit(P, F, solid); } };
+    const all = [0, 1, 2].flatMap((a) => [Math.min(...nc.map((q) => q[2 * a])), Math.max(...nc.map((q) => q[2 * a + 1]))]);
+    for (const m of body) put(m, (t, P, F) => {
+      if (meet(triBox(t), all)) splitAt(t, out, nc, L, D, P, F); else { const b = P.length; P.push(...t); F.push([b, b + 1, b + 2]); }
+    });
+    cuts.forEach((m, i) => {
+      const others = tc.filter((t, j) => j !== i), ins = (p) => tb.some((t) => t(p)) && !others.some((o) => o(p)), near = nb.concat(faces(cuts.filter((c, j) => j !== i)));
+      put({ ...m, color: body[0].color, alpha: body[0].alpha }, (t, P, F) => {
+        let poly = t;                           // (the cuts reach far beyond the part: to its bounding box first)
+        for (const q of planes) { poly = clipPoly(poly, q, 1e-3); if (poly.length < 3) return; }
+        for (let j = 1; j + 1 < poly.length; j++) splitAt([poly[0], poly[j], poly[j + 1]], ins, near, L, D, P, F);
+      });
     });
     this.color = oc; this.alpha = oa;
   }

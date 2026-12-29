@@ -49,6 +49,9 @@ servo_chord_pos = 45.0; // bay 1.7 % further forward than wing1000_fin_motor's (
                         // wall left too thin a strip to the hinge face's web there (vase check: 44.8 .. 45.2 % pass)
 
 /* [Spars] */
+main_spar_d   = 3;      // 3 mm solid carbon rod to the tip: this fuselage's servo bay leaves no room for a thicker tube; flutter 31 m/s (tools/aeroelastic.py)
+main_spar_gpm = 11;
+main_spar_end = 467;
 rear_spar_d   = 2;      // 2 mm rod, ending inboard of the servo bay (as wing1000_fin_motor)
 rear_spar_gpm = 5;
 rear_spar_end = 232;    // just inside the outer section (s2 228), inboard of the wing servo's bay (s ~239 .. 273), on winglet3's rear spar line (50 -> 48 %)

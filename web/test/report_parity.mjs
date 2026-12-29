@@ -57,7 +57,7 @@ for (const name of designs) {
   // sections 1-6 and the appendix, without images and the lines that name files of the report folder
   const pick = (s) => ["1 Overview", "2 Configuration", "3 Weights and balance", "4 Performance", "5 Spanwise loading", "6 Stability", "Appendix: all parameters"].flatMap((h) => {
     const t = s.split(`\n## ${h}\n`)[1]; if (t === undefined) return [`${h}: missing`];
-    return [h, ...t.split(/\n## /)[0].split("\n").filter((l) => l.trim() && !/^!\[|^\*\([^)]*: not generated\)\*$|performance\.csv/.test(l)).map((l) => l.replace("; VLM values from `vlm.txt`.", "."))];
+    return [h, ...t.split(/\n## /)[0].split("\n").filter((l) => l.trim() && !/^!\[|^\*\([^)]*: not generated\)\*$|performance\.csv/.test(l)).map((l) => l.replace("; VLM values from `vlm.txt`.", ".").replace(/; the trimmed VLM value includes the elevon[^.]*\.\*$/, ".*"))];
   });
   const a = pick(py), b = pick(md), n = Math.max(a.length, b.length); let d = 0;
   for (let i = 0; i < n; i++) if (a[i] !== b[i] && d++ < 3) console.log(`${name} line ${i}:\n  make: ${(a[i] ?? "-").slice(0, 300)}\n  web:  ${(b[i] ?? "-").slice(0, 300)}`);

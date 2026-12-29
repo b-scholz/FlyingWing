@@ -267,6 +267,9 @@ module report_fuselage() {
              ", |Y| <= ", CAM_Y1, ": ", CAM_FIT[0], " mm inside the hatch's flange, ", CAM_FIT[1], " mm ahead of the split, ", CAM_FIT[2], " mm behind its front",
              min(CAM_FIT) >= 0 ? " -> fits" : " -> DOES NOT FIT on the hatch", "; drill the lead's hole through hatch_nose behind it"));
   if (drop_bay) {
+    // (the wall left behind the magnet pockets: thickened by drop_bosses to DB_W where body_wall is thin; the door's flange below its pockets)
+    echo(str("drop door's magnets: ", max(body_wall - DR_F - HM_D, DB_W), " mm of wall behind the pockets in the seat, ", DR_F - HM_D, " mm of flange under those in the door ",
+             ok(body_wall - DR_F - HM_D >= 0.7 && DR_F - HM_D >= 0.7, "TOO THIN (smaller drop_step depth, thicker body_wall)")));
     echo(str("drop bay: stepped slot ", drop_w, " mm wide through the floor, X ", DR_X0, " .. ", DR_X1, " (45 deg point and narrowed to the cavity at the front, square aft end); seat ",
              DR_E, " mm wide, ", DR_F, " mm deep; drop_door (vase, ribbed, ", body_wall, " mm thick, ", drop_clear, " mm clearance, ", DR_EST[0], " g) X ", DR_XS[0], " .. ", DR_XS[1],
              ", print height ", DR_XS[1] - DR_XS[0], DR_XS[1] - DR_XS[0] <= bed[2] ? " ok" : " TOO TALL", " (flat aft end down); pivot plate X ", DK_X1, " .. ", DK_X0,

@@ -70,10 +70,11 @@ const html = buf("rep_test_report.html").toString("utf8"), pdf = buf("rep_test_r
 fs.writeFileSync(path.join(OUT, "report.html"), html); fs.writeFileSync(path.join(OUT, "report.pdf"), pdf);
 
 // HTML: the sections, tables, charts and pictures of `make report`, the changed parameter, the design checks' text
-for (const s of ["rep_test: design report", "At a glance", "Handling", "All design checks and dimensions", "Print heights", "1 Overview", "2 Configuration", "3 Weights and balance", "4 Performance", "5 Spanwise loading", "6 Stability", "8 Parts and checks", "Flight and load estimates", "Compared with the starting design", "Circling flight", "Wind and speed to fly", "Flight time and distance", "Take-off weight", "Battery position and balance range", "Loads and spar strength", "Servo torque", "Bill of materials",
+for (const s of ["rep_test: design report", "At a glance", "Handling", "All design checks and dimensions", "Print heights", "1 Overview", "2 Configuration", "3 Weights and balance", "4 Performance", "5 Spanwise loading", "6 Stability", "7 Parts and checks", "Flight and load estimates", "Compared with the starting design", "Circling flight", "Wind and speed to fly", "Flight time and distance", "Take-off weight", "Battery position and balance range", "Loads and spar strength", "Servo torque", "Bill of materials",
   "Appendix: all parameters", "Set by <code>rep_test.scad</code>", "<code>span</code>", "<code>1050</code>", "Report test", "Base design <code>designs/wing1000_fin_motor.scad</code>", "--accent: #2a78d6"]) if (!html.includes(s)) fail("html lacks " + s);
 const vis = await js(`[document.querySelectorAll("#dash .tile").length, document.querySelectorAll("#dash svg").length, document.querySelectorAll("#dash .hrow").length, document.querySelector("#checks .verdict")?.textContent].join()`);
 if (!/^6,16,6,(✓ All|✕ \d+) design check/.test(vis)) fail("Summary tab: " + vis);
+if (/Dynamic modes|vortex|VLM value/i.test(html.replace(/<h2[^>]*>Appendix[^]*/, ""))) fail("html: a section of the full report");
 if (/not generated|undefined|NaN/.test(html.replace(/<style[^]*?<\/style>/, "").replace(/data:image[^"]*/g, ""))) fail("html: a missing figure or value");
 const count = (re) => (html.match(re) || []).length;
 if (count(/<svg /g) !== 16 || count(/data:image\/png;base64,/g) !== 3) fail(`html: ${count(/<svg /g)} charts, ${count(/data:image\/png;base64,/g)} pictures (16 and 3 expected)`);

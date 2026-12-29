@@ -32,7 +32,7 @@ yes("battery: other cells, same comment", pack("battery_mass = 100; // 4S 900", 
 yes("battery: another mass, no comment", pack("battery_mass = 100; // 3S 1200", "battery_mass = 200;").cap === 2300);
 
 // ---- the desktop tools' results: [gust g at 25 m/s, front limit (margin %), elevon torque N m, main rod N/mm2 at the ultimate V_A pull, endurance min, range km]
-const REF = { wing1000_fin: [8.5, 19.2, 0.054, 116], wing2200_winglet_motor_sar: [5.0, 13.3, 0.140, 175, 64, 42], wing1000_fin_winglet_motor_fpv: [6.5, 14.3, 0.043, 293, 158, 101], wing2500_winglet_motor_flaperon: [5.9, 13.7, 0.199, 144, 118, 64] };
+const REF = { wing1000_fin: [8.5, 19.2, 0.054, 116], wing2200_winglet_motor_sar: [5.0, 13.3, 0.140, 144, 64, 42], wing1000_fin_winglet_motor_fpv: [6.5, 14.3, 0.043, 293, 158, 101], wing2500_winglet_motor_flaperon: [5.7, 12.9, 0.229, 54, 118, 64] };
 for (const [name, [gust, front, torque, stress, time, km]] of Object.entries(REF)) {
   const p = `designs/${name}.scad`, r = loadDesign({ ...files, [p]: `${files[p]}\n${snippet}\nRD_TXT = str(RD);\n` }, p, { part: '"none"' }).run();
   const D = reportData(r.G.RD_TXT, name), P = performance(D), E = estimates(D, P, { texts: designChain(files, p).map((q) => files[q]) }), t = (s) => `${name}: ${s}`;

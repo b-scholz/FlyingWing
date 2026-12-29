@@ -34,24 +34,24 @@ library without installing anything: open it from disk (double-click), no server
   materials, all parameters), opened by a sheet of the key figures, as a standalone HTML page, a PDF (A4) or formatted
   plain text. Dynamic modes, structure, aeroelastics, propulsion, flight checks and service loads need the desktop tools
   and are named there with their make target.
-* **Lightweight optimisation**: the lifting-line optimiser of `tools/optimize_wing.py` (airfoil per station, sweep, washout,
+* **Optimise**: the lifting-line optimiser of `tools/optimize_wing.py` (airfoil per station, sweep, washout,
   twist shape, plus any numeric parameter you add) on complete candidate designs, in parallel workers. The
   battery must balance each candidate from inside its bay: where it cannot, the nose grows (`nose_ext`). Limits the start
   design itself misses (yaw, stall, hinge depth, ...) are loosened to its values and named in the log, unless you choose
   "strict". Its last step sizes the carbon rods and places the hinges of the result (`src/structure.js`: strength, a flutter estimate
   fitted to the desktop tool, hinge loads from the lifting line); **Rods and hinges only** does just that for the design as it is.
-  "Apply best" writes the result into the design, with its static margin as `target_sm`.
+  "Use the result" writes the result into the design, with its static margin as `target_sm`.
 * **Export**: the design as a `.scad` file in the repository's own form (`include <base.scad>` + the changed
   values, the Makefile flags repeated), and every printable part as STL, rendered by OpenSCAD compiled to
   WebAssembly. Each part has a preview window with its size as it stands on the bed (drag to turn, click to enlarge):
-  its outer shape first, the STL itself once exported. Single STLs, or a ZIP with the STLs, the `.scad` and the report
+  its outer shape with the fin's groove and the hatch openings first, the STL itself once exported. Single STLs, or a ZIP with the STLs, the `.scad` and the report
   (text, HTML and PDF). A change of the design drops the STLs exported before it.
 
-* **Heavyweight optimisation** (with the local server, `tools/server.py`, http://localhost:8765): one button saves the design into `designs/` and runs
+* **Optimise & Analyse** (with the local server, `tools/server.py`, http://localhost:8765): one button saves the design into `designs/` and runs
   `tools/pipeline.py`: analyse the configuration, optimise it into a new design (`<name>_opt`), analyse that, check every part for
   vase mode, write the full report and the build instructions. A progress bar, then the figures before and after, the documents (HTML, PDF, one ZIP)
-  and *Open the new configuration*. Without a server the tab says how to install and start it and offers the scripts of `setup/`.
-  *Repository and single tasks* has the single tools with their logs, opens any design file and reloads `lib/`, `designs/` and
+  and *Open the new design*. Without a server the tab says how to install and start it and offers the scripts of `setup/`.
+  *Advanced* has the single tools with their logs, opens any design file and reloads `lib/`, `designs/` and
   `airfoils/`. Open the page from the server or from disk (it finds the server there); the server refuses the page on github.io.
 * **Panes**: drag the bars beside the 3D view to change the widths of the parameters and the tabs (double click: default; kept in the browser; `src/panes.js`).
 
@@ -66,7 +66,7 @@ make web-test     # engine vs desktop OpenSCAD (needs `make reports` output to c
 make engines      # engine vs a fresh desktop OpenSCAD run of every design (CI)
 make server-e2e   # the designer in headless Chrome driving the local server (a short full run with progress, documents and the new design; a single optimiser task)
 make report-e2e   # the Report tab and its downloads (HTML, PDF, ZIP) in headless Chrome; checks their content and the PDF's structure
-make flight-check # the flight, load, carbon rod and hinge estimates against closed forms and the desktop tools' results (CI)
+make flight-check # the flight, load, carbon rod and hinge estimates against closed forms and the desktop tools' results; the openings (fin groove, hatch) in the part previews (CI)
 make parts-e2e    # the view menu and the part previews of the Export STL tab (turn, enlarge, export, design change) in headless Chrome
 make wizard-e2e   # the wizard's balance (longer nose), the optimiser and Apply on its design, loading the file again, and "Rods and hinges only", in headless Chrome
 make report-parity # the report's text against tools/make_report.py on the same data, every design (CI)
@@ -86,7 +86,7 @@ Node.js 18+ is needed to build, not to use the page. `npm install` fetches esbui
                           (OpenSCAD's exact angles), str() number format, lookup(), the built-ins
    src/scad/engine.js     compile + run a design; the geometry calls go to a builder:
        ├─ NullBuilder     report / figures only
-       ├─ capture.js      preview meshes (no CSG: the first child of a difference = the outer shapes)
+       ├─ capture.js      preview meshes (no CSG: the first child of a difference = the outer shapes, less the fin's groove and the hatch slots)
        └─ csg.js          the evaluated tree as an OpenSCAD CSG file (like `openscad -o part.csg`)
             │
    worker_stl.js          OpenSCAD (WebAssembly, Manifold) renders the CSG file -> binary STL
@@ -133,7 +133,7 @@ WebAssembly OpenSCAD: no desktop OpenSCAD needed. `node web/fix.mjs designs/x.sc
 
 ## Limits
 
-* The preview leaves out what CSG removes or trims (slits, ribs, holes; intersections are shown clipped to
+* The preview leaves out what CSG removes or trims (slits, ribs, holes; not the fin's groove and the hatch slots; intersections are shown clipped to
   the convex hull of the cutting shapes). The exported STLs are exact.
 * `text()` (labels of the exploded views) is not drawn in the preview; the parts have no text.
 * The VLM (`tools/vlm_wing.py`, AeroSandbox), the FEM study, the vase-mode and geometry checks of the STLs

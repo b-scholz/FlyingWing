@@ -27,7 +27,7 @@ Protocol (JSON bodies; errors: {"error": text} with a 4xx / 5xx status)
   GET  /api/outputs/<name>            [{path, size, mtime}] under output/<name>/ (report/, stl/)
   GET  /out/<name>/<path>             a file of output/<name>/ (report.html and its images, build.html, *.md, *.stl ...)
 
-Task run: tools/pipeline.py, the page's Run button (args: --no-optimise, --to NAME, --rounds N, --no-pictures). It needs only
+Task run: tools/pipeline.py, the page's Run button (args: --no-optimise, --keep-shape, --to NAME, --rounds N, --no-pictures). It needs only
 Python and Node.js; its documents are in output/<new>/report/ and in output/<new>/<new>_documents.zip.
 Single tasks: report-txt, stl, check, report, all, build-guide, renders, vlm, fem, propulsion (make targets with
 DESIGN=designs/<name>.scad), optimize, optimize-vlm (the optimisers with the design's optimize_args first; args are

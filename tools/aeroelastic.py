@@ -36,7 +36,7 @@ TPU and LW-PLA as tools/fem_wing.py MAT. The flutter margin required: 1.2 x V_D 
 usage: .venv/bin/python tools/aeroelastic.py designs/wing1000_fin_winglet_rod3.scad [--out output/<name>/report]
        [--vd 25 --nlim 5 --servo-torque 0.2 --servo-deg 3 --margin 1.2] [--apply] [--quick]
 """
-import argparse, functools, json, math, os, re, shutil, subprocess, sys, types
+import argparse, functools, itertools, json, math, os, re, shutil, subprocess, sys, types
 from fwrun import run          # subprocess.run that reports failed commands
 import numpy as np
 from scipy.interpolate import CubicSpline
@@ -476,15 +476,22 @@ def layout_results(D, S, hs, cases):
     return u, rs
 
 
-def seeds(S, n, k):
-    """n hinges shared among the printed parts by length (2 or more each), evenly in each part's free range; k > 0: jittered"""
+def shares(S, n):
+    """how n hinges can be shared among the printed parts (2 or more each): by length first, then the others by their distance from it"""
+    P = len(S.free); L = np.array([b - a for a, b in S.free])
+    even = [2]*P
+    while sum(even) < n:
+        even[int(np.argmax([x/c for x, c in zip(L, even)]))] += 1
+    every = [c for c in itertools.product(range(2, n - 2*(P - 1) + 1), repeat=P) if sum(c) == n]
+    return sorted(every, key=lambda c: sum(abs(x - y) for x, y in zip(c, even)))[:4]
+
+
+def seeds(S, n, k, cnt=None):
+    """n hinges shared among the printed parts (cnt; by length), evenly in each part's free range; k > 0: jittered"""
     rng = np.random.default_rng(k)
     z0, z1 = S.zone(0.0); rg = [(a - z0, b - z1) for a, b in S.free]
-    cnt = [2]*len(rg)
-    while sum(cnt) < n:
-        cnt[int(np.argmax([(b - a)/c for (a, b), c in zip(rg, cnt)]))] += 1
     out = []
-    for (a, b), c in zip(rg, cnt):
+    for (a, b), c in zip(rg, cnt or shares(S, n)[0]):
         t = np.linspace(0, 1, c) if k == 0 else np.sort(rng.uniform(0, 1, c))
         out += [round(a + 0.5 + x*(b - a - 1)) for x in t]
     return sorted(out)
@@ -511,7 +518,8 @@ def hinge_search(D, S, cases, n=None, quick=False):
             t += 10*(max(0.0, lim["dw"] - S.depth(h)[0]) + max(0.0, lim["de"] - S.depth(h)[1]) + max(0.0, lim["gap"] - S.gap(h)))
         return t
     best = (1e9, None)
-    for st0 in ([list(cur)] if n == len(cur) else []) + [seeds(S, n, k) for k in range(3 if quick else 7)]:
+    for st0 in ([list(cur)] if n == len(cur) else []) + [seeds(S, n, k) for k in range(3 if quick else 7)] \
+            + [seeds(S, n, k, c) for c in shares(S, n)[1:] for k in range(2)]:   # (a part with a servo bay may have no room for its share)
         hs = sorted(st0)
         for _ in range(80):                                  # an infeasible start: to the nearest feasible layout
             if cost(hs) < 1e9:

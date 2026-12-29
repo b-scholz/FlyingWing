@@ -2,7 +2,7 @@
 //  Engine worker: compiles and runs a design with the JS OpenSCAD engine
 // =====================================================================
 //  messages in:  {type: "init", files}
-//                {type: "eval", id, path, text, part, side, mode: "report" | "capture" | "csg", values: [names]}
+//                {type: "eval", id, path, text, part, side, mode: "report" | "capture" | "csg", cuts, values: [names]}
 //                {type: "opt",  id, path, text, snippet, values: [names]}   (snippet: OpenSCAD appended to the design)
 //  messages out: {id, ok: true, echo, warnings, values, parts, meshes?, csg?, ms} | {id, ok: false, error}
 // =====================================================================
@@ -34,7 +34,7 @@ self.onmessage = (ev) => {
   try {
     if (m.type === "eval") {
       const prog = compile(m.path, m.text, { part: JSON.stringify(m.part || "none"), side: JSON.stringify(m.side || "left") });
-      const gb = m.mode === "capture" ? new CaptureBuilder() : m.mode === "csg" ? new CsgBuilder() : new NullBuilder();
+      const gb = m.mode === "capture" ? new CaptureBuilder({ cuts: m.cuts }) : m.mode === "csg" ? new CsgBuilder() : new NullBuilder();
       const out = prog.run({}, gb);
       const res = { id: m.id, ok: true, echo: out.echo, warnings: out.warnings, values: pick(out.G, m.values), parts: out.G.ALL_PARTS, ms: 0 };
       const transfer = [];

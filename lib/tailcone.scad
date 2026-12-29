@@ -58,11 +58,26 @@ function cn_base(X) = let(ys = [for (j = [0:CN_M]) BASE_Y*cos(180*j/CN_M)])
   concat([for (y = ys) [y, b_up(X, y)]], [for (j = [CN_M:-1:0]) [ys[j], b_lo(X, ys[j])]]);
 CN_R0 = cn_base(tail_x);
 CN_D0 = (cn_base(tail_x) - cn_base(tail_x - 2))/2;          // fuselage slope at the base (per mm X)
-function cone_ring(X) = let(h = cn_h(cn_t(X))) h[0]*CN_R0 + h[1]*cone_len*CN_D0 + h[2]*cn_circle(cone_d/2);
+// (the blend with the slopes overshoots: beside a deep pod the upper side edge would dip below the lower one. Points i and 2 CN_M + 1 - i lie
+// above each other: they keep the thickness the straight blend of base and circle has there, at most CN_TE = two lines)
+CN_TE = 2*body_lw;
+CN_C1 = cn_circle(cone_d/2);
+CN_TK = [for (i = [0:CN_M]) let(j = 2*CN_M + 1 - i) [CN_R0[i][1] - CN_R0[j][1], CN_C1[i][1] - CN_C1[j][1]]];
+function cone_ring(X) = let(h = cn_h(cn_t(X)), q = h[0]*CN_R0 + h[1]*cone_len*CN_D0 + h[2]*CN_C1, n = 2*CN_M + 1)
+  [for (i = [0:n]) let(k = min(i, n - i), tk = min(CN_TE, h[0]*CN_TK[k][0] + h[2]*CN_TK[k][1]))
+     q[k][1] - q[n - k][1] >= tk ? q[i] : [q[i][0], (q[k][1] + q[n - k][1] + (i <= CN_M ? tk : -tk))/2]];
 // cavity grown by d; inset under the joint face like body_tail's at body_split (the ledge stands on its line)
 function cn_ins(X) = X <= tail_x + 2 ? LG_I : max(0, LG_I - (X - tail_x - 2));
-function cone_cav(X, d = 0) = let(h = cn_h(cn_t(X)), e = d - cn_ins(X), A = cav_ring(tail_x, e), B = cav_ring(tail_x - 2, e))
+function cone_cav_b(X, d = 0) = let(h = cn_h(cn_t(X)), e = d - cn_ins(X), A = cav_ring(tail_x, e), B = cav_ring(tail_x - 2, e))
   h[0]*A + h[1]*cone_len*(A - B)/2 + h[2]*cn_circle(CN_RC + e);
+// ... at least cone_wall inside the skin (the two blends overshoot differently: beside a deep pod the cavity's lower corners came within
+// half a line of it): every point is held to the skin's section eroded by cone_wall
+function cone_cav(X, d = 0) = let(q = cone_cav_b(X, d)) d > 0 || X <= tail_x || X >= CONE_X1 ? q
+  : let(r = cone_ring(X), n = 2*CN_M + 1, up = [for (k = [CN_M:-1:0]) r[k]], lo = [for (k = [CN_M + 1:n]) r[k]], ye = r[0][0],
+        z = [for (i = [0:n]) let(y = q[i][0]) i <= CN_M
+               ? min(q[i][1], min([for (a = E_A) let(yt = y - cone_wall*a[0]) if (abs(yt) <= ye) lookup(yt, up) - cone_wall*a[1]]))
+               : max(q[i][1], max([for (a = E_A) let(yt = y - cone_wall*a[0]) if (abs(yt) <= ye) lookup(yt, lo) + cone_wall*a[1]]))])
+      [for (i = [0:n]) let(k = min(i, n - i), m = (z[k] + z[n - k])/2) [q[i][0], i <= CN_M ? max(z[i], m + 0.02) : min(z[i], m - 0.02)]];
 // mid height of the cone's section at X, y (between its upper and lower surface; clamped to its width)
 function cn_mid(X, y) = let(r = cone_ring(min(max(X, tail_x), CONE_X1)), n = len(r)/2,
     up = [for (k = [n - 1:-1:0]) [r[k][0], r[k][1]]], lo = [for (k = [n:len(r) - 1]) [r[k][0], r[k][1]]])

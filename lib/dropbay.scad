@@ -45,7 +45,7 @@ function dr_floor(X, y) = sec_lo_in(X, y, body_wall, b_ye(X));
 // pivot plate on the door's plug at its front: slid DK_SLIDE aft it passes the slot, slid forward it rests on the floor
 // beside the narrowing slot front (the door's hinge)
 DK_SLIDE = drop_hook[0]/2;
-DK_X1 = DR_X0 + 1.5;
+DK_X1 = DR_X0 + 2.5;                                        // (where the plug under it is wide enough to hold it)
 DK_X0 = DK_X1 + drop_hook[0];
 function dk_w(X) = max(0.3, min(drop_hook[2]/2, dr_wi(X + DK_SLIDE) - drop_clear - 0.3, cav_a(X) - 3));
 DR_BP = DR_ON ? concat([DR_XO, DR_X0, DR_X1, DR_X1 + DR_E, DK_X1, DK_X0, DK_X0 - drop_hook[1]], [for (k = [1:12]) DR_X0 + k],
@@ -66,6 +66,15 @@ module drop_pockets(body) if (DR_ON) for (m = DR_MAGS) intersection() {
     let(ys = [for (j = [0:8]) sg*DM_Y - HM_R - 1 + (2*HM_R + 2)*j/8])
     let(ye = b_ye(X), lo = body ? DR_F - 1 : DR_F - HM_D, hi = body ? DR_F + HM_D : DR_F + 1)   // depths normal to the skin
     concat([for (y = ys) [y, sec_lo_in(X, y, lo, ye)]], [for (j = [8:-1:0]) [ys[j], sec_lo_in(X, ys[j], hi, ye)]]));
+}
+// a thin fuselage wall (body_wall 4): the wall behind the pockets thickened into the cavity to DB_W (the cavity's outline is a polygon: on
+// the steep side of a narrow pod its chords cut into the little that is left there)
+DB_W = 1.5;
+module drop_bosses() if (DR_ON && body_wall - DR_F - HM_D < DB_W) for (m = DR_MAGS) let(r = HM_R + 1.5) intersection() {
+  translate([0, 0, -200]) linear_extrude(height = 400) dm_footprint(m, r);
+  for (sg = [-1, 1]) ring_loft(x_seq(m - r*1.5, m + r*1.5, 0, [m]), function(X)
+    let(ys = [for (j = [0:12]) sg*DM_Y - r - 1 + (2*r + 2)*j/12], ye = b_ye(X))
+    concat([for (y = ys) [y, sec_lo_in(X, y, DR_F, ye)]], [for (j = [12:-1:0]) [ys[j], sec_lo_in(X, ys[j], DR_F + HM_D + DB_W, ye)]]));
 }
 module dm_footprint(m, r) for (sg = [-1, 1])
   polygon([for (k = [0:24]) let(d = r*sqrt(2)*(k/12 - 1)) [m + d, sg*DM_Y + hm_half(d, r)],

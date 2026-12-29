@@ -4,7 +4,7 @@
 //  Run saves the design as designs/<name>.scad in the repository and starts tools/pipeline.py there: analyse the configuration,
 //  optimise it into a new design, analyse that, check the parts, write the documents. The page shows the progress, then the figures
 //  before and after, the reports and the new design. Without a server: how to install and start it (the scripts of setup/).
-//  The single tools stay available under "Repository and single tasks".
+//  The single tools stay available under "Advanced".
 // =====================================================================
 
 const DEFAULT_SERVER = "http://localhost:8765";        // make serve (tools/server.py)
@@ -34,7 +34,7 @@ const TASKS = [
   ["sweep-corr", "Sweep correction", "the lifting line's centre / tip sweep effects from the VLM (apply: writes sweep_corr)"],
 ];
 const FLOW = [["Configuration", "analyse the design as it is"], ["Optimisation", "shape, balance, rods, hinges"], ["Analysis", "the new design, vase-mode check"],
-  ["New configuration", "with all reports"]];
+  ["Documents", "reports, build instructions"]];
 const PYTHON = "https://www.python.org/downloads/";
 const minutes = (s) => (s < 90 ? `${Math.max(5, Math.round(s / 5) * 5)} s` : `${Math.round(s / 60)} min`);
 const OPT = new Set(["optimize", "optimize-vlm", "optimize-structure", "propulsion", "loaded-shape", "sweep-corr"]);
@@ -100,7 +100,7 @@ export function initServer(ctx) {
       Linux: [el("li", {}, "Install Python 3.11 or later with its venv module (Debian, Ubuntu):", el("pre", {}, "sudo apt install python3 python3-venv")), el("li", {}, get("flyingwing_server.sh")),
         el("li", {}, "Run it in a terminal (leave it open while you work):", el("pre", {}, "sh ~/Downloads/flyingwing_server.sh"))] };
     const steps = (n) => el("ol", {}, ...how[n]);
-    box.append(el("p", {}, "The heavyweight optimisation needs the FlyingWing server on this computer. It is free, runs only here, and nothing is uploaded. Set it up once:"),
+    box.append(el("p", {}, "Optimise & Analyse needs the FlyingWing server on this computer. It is free, runs only here, and nothing is uploaded. Set it up once:"),
       el("h4", {}, sys), steps(sys),
       el("p", {}, "The script downloads FlyingWing into the folder ", el("code", {}, "FlyingWing"), " of your home folder, sets everything up in there (the first time this takes a few minutes) and opens ",
         el("a", { href: `${DEFAULT_SERVER}/` }, `${DEFAULT_SERVER}/`), hosted ? ". Continue there: a page from the web cannot use the server." : ". This page connects by itself when the server runs."),
@@ -114,10 +114,11 @@ export function initServer(ctx) {
         el("li", {}, "The newest version: run the script with ", el("code", {}, "--update"), "."))));
     box.hidden = false;
   }
+  const mode = () => $("#srvMode input:checked").value;
   function renderTarget() {
     if (!info) { if (!hosted && !retry) connect(true); return; }
-    const t = target(), only = $("#srvAnalyse").checked;
-    $("#srvTarget").textContent = only ? `${t}: analysis and documents` : `${t} → a new optimised design`;
+    const t = target();
+    $("#srvTarget").textContent = mode() === "analyse" ? `reports of ${t}` : `${t} stays as it is; the result is a new design`;
     $("#srvSave").disabled = t === baseName();
   }
 
@@ -159,7 +160,7 @@ export function initServer(ctx) {
     const j = await api("/api/jobs", { method: "POST", body: { design: t, task, args, apply } });
     watch(j.id); listJobs();
   }
-  const fullRun = () => start("run", [...($("#srvAnalyse").checked ? ["--no-optimise"] : ["--rounds", String(Math.max(1, Math.min(6, +$("#srvRounds").value || 2)))])], false);
+  const fullRun = () => start("run", { analyse: ["--no-optimise"], structure: ["--keep-shape"], all: ["--rounds", String(Math.max(1, Math.min(6, +$("#srvRounds").value || 2)))] }[mode()], false);
   const single = (task) => { $("#srvLogBox").open = true;
     return start(task, OPT.has(task) ? ($("#srvArgs").value.trim().match(/"[^"]*"|\S+/g) || []).map((x) => x.replace(/^"|"$/g, "")) : [], OPT.has(task) && $("#srvApply").checked); };
   const guarded = (f) => (...a) => Promise.resolve(f(...a)).catch((e) => status(e.message, "err"));
@@ -192,10 +193,10 @@ export function initServer(ctx) {
   }
   // the four stages; phases: the run's (pct 0 ... 100 each)
   function flow(phases, state) {
-    const box = $("#srvFlow"); box.textContent = "";
+    const box = $("#srvFlow"); box.textContent = ""; box.hidden = !phases && state !== "done";
     const names = { "Current configuration": 0, Optimisation: 1, Analysis: 2, Documents: 3 }, by = {};
     for (const p of phases || []) by[names[p.name]] = p;
-    FLOW.forEach(([t, d], i) => { const p = by[i], run = state === "running" && p?.steps.some((s) => s.state === "running");
+    FLOW.map((f, i) => [...f, by[i]]).filter((f) => !phases || f[2]).forEach(([t, d, p], i) => { const run = state === "running" && p?.steps.some((s) => s.state === "running");
       box.append(el("li", { class: state === "done" || p?.pct >= 100 ? "done" : run ? "running" : "" }, el("b", {}, `${i + 1} ${t}`), el("small", {}, run ? `${p.pct} %` : d))); });
   }
   function progress(j) {
@@ -219,16 +220,16 @@ export function initServer(ctx) {
     box.hidden = false;
     if (j.state !== "done" || !r) { box.classList.add("err"); box.append(el("b", {}, "The run failed."), " The log below says where; a new run starts from the beginning."); $("#srvLogBox").open = true; return; }
     const word = { better: "▲ better", worse: "▼ worse", same: "=", "": "" };
-    box.append(el("b", {}, r.new === r.design ? `${r.new}: analysed` : `New configuration: ${r.new}`), ` (${minutes(r.seconds)})`,
+    box.append(el("b", {}, r.new === r.design ? `${r.new}: analysed` : `New design: ${r.new}`), ` (${minutes(r.seconds)})`,
       r.vase === null ? el("div", { class: "worse" }, "⚠ the print check did not run") : r.vase && r.geometry ? el("div", { class: "better" }, "✓ every part prints: vase mode and size checked")
         : el("div", { class: "worse" }, "⚠ the print check has findings: see ", el("a", { href: `${base}/out/${r.new}/report/report.html#8-parts-and-checks`, target: "_blank" }, "Parts and checks"), " in the report"));
     if (r.metrics?.length) box.append(el("table", {}, el("tr", {}, el("th", {}, ""), el("th", { class: "n" }, "before"), el("th", { class: "n" }, "after"), el("th", {}, "")),
       ...r.metrics.map((m) => el("tr", {}, el("td", {}, m.name), el("td", { class: "n" }, m.before ?? "–"), el("td", { class: "n" }, m.after ?? "–"), el("td", { class: m.verdict }, word[m.verdict])))));
     if (r.watch?.length) box.append(el("b", {}, "Look at"), el("ul", { id: "srvWatch" }, ...r.watch.map((w) => el("li", {}, w))));
     if (r.missing?.length) box.append(el("p", { class: "hint" }, `Not available: ${r.missing.join(", ")}.`));
-    box.append(el("div", { class: "bar" }, ...(r.new === r.design ? [] : [el("button", { class: "primary", id: "srvLoad", onclick: guarded(() => open(r.new)) }, "Open the new configuration")]),
+    box.append(el("div", { class: "bar" }, ...(r.new === r.design ? [] : [el("button", { class: "primary", id: "srvLoad", onclick: guarded(() => open(r.new)) }, "Open the new design")]),
       doc(r.new, "report/report.html", "Full report"), ...(r.pdf ? [doc(r.new, "report/report.pdf", "PDF")] : []), doc(r.new, "report/build.html", "Build instructions"), zipLink(r.new)),
-      el("p", { class: "hint" }, "The STL files: open the new configuration, then the Export STL tab."));
+      el("p", { class: "hint" }, "The STL files: open the new design, then the Export STL tab."));
   }
   // a single task wrote into the design file
   function offer(n) {
@@ -271,7 +272,7 @@ export function initServer(ctx) {
   $("#srvUrl").onchange = () => connect(false);
   $("#srvConnect").onclick = () => connect(false);
   $("#srvRun").onclick = guarded(fullRun);
-  $("#srvAnalyse").onchange = renderTarget;
+  $("#srvMode").onchange = renderTarget;
   $("#srvSync").onclick = guarded(sync);
   $("#srvOpenBtn").onclick = guarded(() => open($("#srvOpen").value));
   $("#srvSave").onclick = guarded(() => save().then(() => outputs()));

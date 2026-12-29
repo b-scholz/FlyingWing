@@ -57,6 +57,10 @@ await until(`document.querySelector("#status")?.className === "ok" || document.q
 await js(`document.querySelector("#tabs [data-tab=server]").click(); true`);
 const target = await js(`document.querySelector("#srvTarget").textContent`);
 if (!target.includes(NAME)) fail("target " + target);
+for (const [m, w] of [["analyse", "reports of"], ["structure", "new design"], ["all", "new design"]]) {
+  const t = await js(`document.querySelector('#srvMode input[value=${m}]').click(); document.querySelector("#srvTarget").textContent`);
+  if (!t.includes(w)) fail(`mode ${m}: ${t}`);
+}
 console.log("connected; " + target);
 
 // the full run
@@ -64,7 +68,7 @@ await js(`document.querySelector("#srvRun").click(); true`);
 await until(`!document.querySelector("#srvProgress").hidden && document.querySelectorAll("#srvSteps > div").length > 5`, "progress shown", 30);
 await until(`!document.querySelector("#srvResult").hidden`, "result of the run", 400);
 const res = await js(`document.querySelector("#srvResult").textContent`);
-if (!res.includes(`New configuration: ${NAME}_opt`)) fail(res + "\n" + (await js(`document.querySelector("#srvLog").textContent`)).slice(-2000));
+if (!res.includes(`New design: ${NAME}_opt`)) fail(res + "\n" + (await js(`document.querySelector("#srvLog").textContent`)).slice(-2000));
 if (await js(`document.querySelectorAll("#srvFlow li.done").length`) !== 4) fail("stages not done");
 for (const [f, what] of [["report/report.html", "Before and after"], ["report/build.html", "1050 mm"]]) {
   const t = await (await fetch(`${URL0}/out/${NAME}_opt/${f}`)).text();
@@ -74,9 +78,9 @@ const zr = await fetch(`${URL0}/out/${NAME}_opt/${NAME}_opt_documents.zip`), z =
 if (!/attachment/.test(zr.headers.get("content-disposition")) || !z.includes("/report.html") || !z.includes("/build.html") || /\.stl/.test(z)) fail("documents ZIP");
 console.log("full run ok: progress, before and after, reports, ZIP");
 await js(`document.querySelector("#srvLoad").click(); true`);
-await until(`document.querySelector("#dname").value === "${NAME}_opt"`, "new configuration opened", 60);
+await until(`document.querySelector("#dname").value === "${NAME}_opt"`, "new design opened", 60);
 if (JSON.parse(await js(`localStorage.getItem("fw-designer")`)).overrides.span !== "1050") fail("the new design lost the span");
-console.log("new configuration opened");
+console.log("new design opened");
 await js(`(async () => { const s = document.querySelector("#srvOpen"); s.append(new Option("${NAME}")); s.value = "${NAME}"; document.querySelector("#srvOpenBtn").click(); })(); true`);
 await until(`document.querySelector("#dname").value === "${NAME}"`, "first design opened again", 60);
 await until(`["ok", "warn"].includes(document.querySelector("#status").className)`, "evaluation");

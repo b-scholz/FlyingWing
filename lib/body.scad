@@ -362,7 +362,7 @@ module bt_cav_limit() let(x0 = tail_x - ledge_len - 0.5, w = LH_Y + ledge_clear,
 module body_nose() let(xb = BM_X) difference() {
   f_loft(concat([X_NOSE + 0.05], x_seq(X_NOSE + 0.5, xb, 0, concat([for (k = [1:8]) X_NOSE + 0.5 + k*k/4], CAV_BP))));
   if (xb > CAV_X0) {
-    difference() { cav_loft(CAV_X0, xb + 1, 0, false); hatch_socket_bosses(); }
+    difference() { cav_loft(CAV_X0, xb + 1, 0, false); hatch_socket_bosses(); drop_bosses(); }
     keel_dr(CAV_X0, xb + 1, xb);
     ar_voids(X_NOSE, xb + 1);
     hatch_cut();
@@ -379,7 +379,7 @@ module body_nose() let(xb = BM_X) difference() {
 module body_mid() if (BM_ON) let(xa = BM_X, xb = body_split) union() {
   difference() {
     f_loft(x_seq(xa, xb, 3, CAV_BP));
-    difference() { cav_loft(xa - 1, xb + 1, 0, "mid"); hatch_socket_bosses(); }
+    difference() { cav_loft(xa - 1, xb + 1, 0, "mid"); hatch_socket_bosses(); drop_bosses(); }
     keel_dr(xa - 1, xb + 1, xb);
     ar_voids(xa, xb + 1);
     hatch_cut();
@@ -398,7 +398,7 @@ module body_tail() let(xa = body_split) union() {
     union() {
       difference() {
         f_loft(x_seq(xa, tail_x, 3, CAV_BP));
-        difference() { intersection() { cav_loft(xa - 1, tail_x + 1, 0, true); bt_cav_limit(); } hatch_socket_bosses();
+        difference() { intersection() { cav_loft(xa - 1, tail_x + 1, 0, true); bt_cav_limit(); } hatch_socket_bosses(); drop_bosses();
                        ar_bosses(1, tail_x - AR_L[1][0] - 0.01, tail_x + 1, false);
                        fin_shell(xa, tail_x + 1); }        // (the fin's pocket hangs in it)
         keel_dr(xa - 1, tail_x + 1, tail_x);

@@ -201,8 +201,8 @@ export function snapshot(meshes, [rx, rz], width = 1800) {
 // source: { meshes: [{color, alpha, pos, idx}] } (the engine's outer shapes) or { stl: ArrayBuffer }
 let mini = null;
 export class PartPreview {
-  constructor(canvas) {
-    this.canvas = canvas; this.source = null; this.yaw = -0.5; this.pitch = 0.45; this.group = null;
+  constructor(canvas, yaw = -0.5) {   // (yaw: the side seen first)
+    this.canvas = canvas; this.source = null; this.yaw = yaw; this.pitch = 0.45; this.group = null;
     let from = null;
     canvas.addEventListener("pointerdown", (e) => { if (!this.source) return; from = [e.clientX, e.clientY]; this.moved = false; canvas.setPointerCapture(e.pointerId); });
     canvas.addEventListener("pointermove", (e) => {
