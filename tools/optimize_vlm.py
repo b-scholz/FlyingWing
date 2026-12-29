@@ -158,9 +158,12 @@ class Limits:
     * Dutch roll zeta >= dr_zeta and zeta*wn >= dr_zwn on the dr_model's derivatives (py / avl / vlm: the evaluation's
       dr_zeta_py / _avl / plain keys); a start below them is held to no worse unless dr_walk
     * spiral no faster divergent than the start's (or neutral), structure >= 0 or no worse than the start's
+    * the battery within reach of the CG: at most NOSE_MAX ahead of its bay (web/src/wizard.js lengthens the nose, tools/pipeline.py)
+      and not behind it (no nose helps there), or no worse than the start's
     violation() scales how far a candidate misses them, so infeasible candidates rank and an infeasible start walks
     towards feasibility; score() is the objective of a feasible candidate, -1 - violation otherwise."""
     KEYS = {"avl": "_avl", "py": "_py"}
+    NOSE_MAX = 150.0                                     # mm
 
     def __init__(self, base, trim_max=4.0, tip_margin=None, yaw_tol=0.05, dr_zeta=0.08, dr_zwn=0.15, dr_walk=False,
                  dr_model="py"):
@@ -168,6 +171,8 @@ class Limits:
         self.yaw_lim = base["yaw_roll"]*(1 + yaw_tol)
         self.s_lim = min(0.0, base["struct"]) if base.get("struct") is not None else 0.0
         self.spiral_lim = max(0.0, base["spiral"])
+        b0 = base.get("batt_miss", 0.0)
+        self.batt_lim = (min(-0.5, b0 - 0.5), max(self.NOSE_MAX, b0))
         z0, zw0 = self.dr_vals(base)
         self.dz_lim = dr_zeta if dr_walk else min(dr_zeta, z0)
         self.dzw_lim = dr_zwn if dr_walk else min(dr_zwn, zw0)
@@ -188,6 +193,7 @@ class Limits:
                 ("reflex rule", r.get("reflex", 0) <= 1e-9),
                 ("yaw", r["yaw_roll"] >= self.yaw_lim), ("dutch roll", self.dr_ok(r)), ("robustness", r.get("robust_ok", True)),
                 ("spiral", r["spiral"] <= self.spiral_lim + 1e-9),
+                ("battery", self.batt_lim[0] <= r.get("batt_miss", 0.0) <= self.batt_lim[1]),
                 ("structure", r["struct"] is not None and r["struct"] >= self.s_lim - 1e-9)]
 
     def feasible(self, r):
@@ -206,6 +212,7 @@ class Limits:
                 + max(0, r["etast"] - 0.5)/0.1 + max(0, self.yaw_lim - r["yaw_roll"])/0.005
                 + max(0, max(self.dz_lim, 1e-6) - z)/0.02 + max(0, self.dzw_lim - zw)/0.05
                 + (0 if r.get("robust_ok", True) else 5) + max(0, r["spiral"] - self.spiral_lim)/0.02
+                + max(0, self.batt_lim[0] - r.get("batt_miss", 0.0), r.get("batt_miss", 0.0) - self.batt_lim[1])/10
                 + (10 if r["struct"] is None else max(0, self.s_lim - r["struct"])))
 
     def score(self, r):

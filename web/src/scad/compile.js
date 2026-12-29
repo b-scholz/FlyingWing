@@ -19,6 +19,8 @@
 import { parse } from "./parse.js";
 import * as RT from "./runtime.js";
 
+const BUILTIN_MODULES = new Set(("union group render children offset resize difference minkowski intersection intersection_for hull translate rotate scale mirror multmatrix color " +
+  "polyhedron cube cylinder sphere polygon square circle text linear_extrude rotate_extrude projection import surface roof fill").split(" "));
 export class ScadError extends Error {}
 
 // ---------------------------------------------------------------- file expansion
@@ -388,6 +390,7 @@ export function compileProgram(files, mainPath, overrides = {}, opts = {}) {
         return withSpecials(specials, sc, c);
       }
     }
+    if (!BUILTIN_MODULES.has(name)) return `UNKNOWN_MODULE(${JSON.stringify(name)}, ${P(st.pos)});`;
     // built-in module (geometry): lazy arguments, the builder decides what to evaluate
     const pos = st.args.filter((a) => !a.name).map((a) => cg(a.e, sc));
     const named = st.args.filter((a) => a.name).map((a) => `${JSON.stringify(a.name)}: ${cg(a.e, sc)}`);

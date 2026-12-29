@@ -11,7 +11,7 @@ library without installing anything: open it from disk (double-click), no server
   drop bay, its payload and the belly pod scaled with the root chord (the top hatch shortened to end ahead of the
   slot), flaperons on a 1- or 2-section wing by switching it to 3 sections. The design is then balanced: the neutral
   point of the wing with or without winglets (`NP_SHIFT`), a longer nose (`nose_ext`; beyond the printer's height
-  with a third fuselage section, `body_mid_len`) where the battery must sit further forward for the target static margin, a lighter battery where a glider is nose-heavy; what
+  with a third fuselage section, `body_mid_len`) where the battery must sit further forward for the target static margin, a lighter battery where a glider is nose-heavy, up to 15 % static margin where the battery cannot go further aft; what
   still misses is listed on the last step. Every combination of the chosen size is
   checked in the background: each option shows how many combinations pass the design checks, the last step the
   failing checks of the exact choice. In the parameter panel, settings that need each other change together
@@ -40,7 +40,8 @@ library without installing anything: open it from disk (double-click), no server
   design itself misses (yaw, stall, hinge depth, ...) are loosened to its values and named in the log, unless you choose
   "strict". Its last step sizes the carbon rods and places the hinges of the result (`src/structure.js`: strength, a flutter estimate
   fitted to the desktop tool, hinge loads from the lifting line); **Rods and hinges only** does just that for the design as it is.
-  "Use the result" writes the result into the design, with its static margin as `target_sm`.
+  Then the balance is checked again with the new shape and rods (`balance` in `src/wizard.js`, as in a server run): the nose grows until the battery sits
+  inside the fuselage, or gets shorter again. "Use the result" writes the result into the design, with its static margin as `target_sm`.
 * **Export**: the design as a `.scad` file in the repository's own form (`include <base.scad>` + the changed
   values, the Makefile flags repeated), and every printable part as STL, rendered by OpenSCAD compiled to
   WebAssembly. Each part has a preview window with its size as it stands on the bed (drag to turn, click to enlarge):
