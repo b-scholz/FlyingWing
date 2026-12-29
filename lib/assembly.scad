@@ -103,7 +103,12 @@ module exploded() {
   translate([bo[1], 0, 0]) color("Silver") body_tail($caps = false);
   if (BM_ON) translate([bm, 0, 0]) color("Gainsboro") body_mid();
   translate([bo[0], 0, ex*90]) { color("Red") hatch_ac(); if (cam_mount) { color("DimGray") cam_mount_ac(); color("Black") cam_model(); } }
-  if (drop_bay) translate([bo[1], 0, -ex*90]) { color("Orange") drop_door_ac(); label("DROP DOOR (payload bay)", [DR_X0, -150, -20], 11); }
+  if (drop_bay) translate([bo[1], 0, -ex*90]) {
+    color("Orange") drop_door_ac(); label("DROP DOOR (payload bay)", [DR_X0, -150, -20], 11);
+    color("SeaGreen") { drop_latch_ac(); translate([0, 0, ex*60]) release_mount_ac(); }
+    translate([0, 0, ex*60]) release_model();
+    if (RL_ON) label("PAYLOAD RELEASE: servo + mount under the joiner's base, latch on the door", [DR_X0, -190, ex*60 - 40], 11);
+  }
   label("ACCESS HATCH (2 parts)", [bo[0] - 60, -150, ex*90 + 20], 11);
   translate([bo[1] + ex*40, 0, 0]) color("Gainsboro") body_end();
   translate([bo[1] + ex*40, 0, ex*70]) color("SteelBlue") fin_ac();
@@ -133,7 +138,7 @@ module assembly() {
   color("Gainsboro") { body_nose(); body_mid(); }
   color("Silver") body_tail($caps = false);
   color("Red", 0.6) hatch_ac();
-  if (drop_bay) { color("Orange", 0.7) drop_door_ac(); color("SkyBlue", 0.5) payload_model(); }
+  if (drop_bay) { color("Orange", 0.7) drop_door_ac(); color("SkyBlue", 0.5) payload_model(); color("SeaGreen") { release_mount_ac(); drop_latch_ac(); } release_model(); }
   if (cam_mount) { color("DimGray") cam_mount_ac(); color("Black") cam_model(); }
   color("Gainsboro") body_end();
   color("SteelBlue") fin_ac();

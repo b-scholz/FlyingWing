@@ -115,7 +115,7 @@ module br_slits(xa, xb, tail) if (body_ribs) difference() {
   hatch_pocket_zones();
   drop_pocket_zones();
   ar_zone(xa, xb);                                           // the alignment rods' channels and slits
-  st_zones();                                                // the servo trays' sockets
+  st_zones();                                                // the servo cradles' sockets
   if (tail == true && fin) fin_groove_zone(xa, xb);                  // the fin's pocket
   fs_bay(FS_PS + BR_B + 0.3);                                // no ribs in the pod's skin round the servo bay
 }
@@ -413,7 +413,7 @@ module body_tail() let(xa = body_split) union() {
         br_slits(xa - 1, tail_x + 1, true);
         if (fin && FG_X0 < tail_x) fin_slot();                // (a fin root that reaches ahead of the cone)
         jb_groove();
-        st_sockets();                                      // (the servo trays' screws)
+        st_sockets();                                      // (the servo cradles' screws)
       }
       if (root_cap && $caps) rc_outer();
     }

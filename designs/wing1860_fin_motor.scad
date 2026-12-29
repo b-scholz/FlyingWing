@@ -219,7 +219,10 @@ servo_dome    = [11.8, 4];  // (fuselage) the servo's gear dome round the shaft:
 fservo_pod_fair = [2.5, 2]; // (fuselage) servo pod fairings ahead (and inboard) / behind, x the pod's half height (behind >= 1:
                          // 45 deg in the nose-up print)
 fservo_pod_in = 0;       // (fuselage) mm the pod reaches further inboard: a wide fuselage has a waist between cavity and pod (0: by the width)
-servo_tray_screw = [1.6, 2.3, 2.5];   // (fuselage) servo_tray (lib/fservo_mount.scad), screwed to the cavity
+fservo_tabs   = [32.2, 2.5, 4.3, 27.7];  // (fuselage) the servo's mounting tabs (SG90, ASSUMED: measure yours): overall length, thickness, case top to
+                        // the tabs' top face, spacing of their screw holes
+fservo_tab_screw = [1.5, 8];  // (fuselage) the servo's own self-tapping screws into servo_cradle's posts: pilot hole, depth
+servo_cradle_screw = [1.6, 2.3, 2.5];   // (fuselage) servo_cradle (lib/fservo_mount.scad), screwed to the cavity
                           // floor with an M2 self-tapping screw: pilot d of the floor socket, clearance d in the ears, ear thickness
 
 /* [Servo bay (flap section)] */
@@ -313,6 +316,14 @@ drop_hook     = [24, 1.2, 40];  // pivot plate on the door's front (length, thic
 drop_magnet_dx = 30;    // second magnet pair this far ahead of the aft pair (hatch_magnet discs, pockets in seat and flange)
 payload       = [0, 0]; // payload [g, X of its centre] in the drop bay (in the AUW; the report gives the CG after the drop)
 payload_size  = [205, 66];  // its length (along X) and diameter: a 500 ml PET bottle
+drop_release  = true;   // (drop bay with a payload) one servo unlocks the door and lets the payload go (lib/release.scad): release_mount
+                        // under the joiner, a wire through the strap's ring and the door's drop_latch; false: your own release
+release_servo = [22.8, 22.7, 12.2, 5.5, 7, 9];  // SG90 (ASSUMED: measure yours): case length, height to the case top, thickness, shaft off
+                        // the case's centre, the horn's plate above the case top, mass g (its mounting tabs: fservo_tabs)
+release_arm   = [14, 45];  // its horn: radius of the hole used, travel each way (deg)
+release_wire  = 1.5;    // spring-steel wire (piano wire) from the horn through the ring and the latch
+release_torque = 0.15;  // Nm the servo gives (SG90 at 4.8 V, ASSUMED)
+release_load  = 9;      // g the hanging payload is checked for
 cam_mount     = false;  // FPV camera mount on hatch_nose (lib/cammount.scad): two printed halves holding the camera by its side screws
 cam_size      = [19, 20];   // camera case width (= height) and depth: 19 = micro, 14 = nano
 cam_x         = -135;   // X of the case front

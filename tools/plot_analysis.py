@@ -45,13 +45,13 @@ def item_names(n, sc):
     names = (["wing panels"] if ns == 1 else ["root sections", "outer sections"] if ns == 2 else
              ["root sections", *(["mid sections"] if ns == 4 else [f"mid sections {k + 1}" for k in range(ns - 3)]),
               "flap sections", "tip sections"]) + ITEM_REST
-    names += (["drop door", "payload"] if sc["drop_bay"] else []) + (["camera + mount"] if sc["cam_mount"] else [])
+    names += (["drop door", "payload", "payload release"] if sc["drop_bay"] else []) + (["camera + mount"] if sc["cam_mount"] else [])
     names += [f"further equipment {k + 1}" for k in range(n - len(names))]
-    # servo_place = "fuselage": the servo-side item is the servo trays;
+    # servo_place = "fuselage": the servo-side item is the servo cradles;
     # glider (motor = false): no motor mount, and esc_mass is the BEC that feeds the receiver and the servos
-    ren = {"servo boxes": "servo trays"} if fs else {}
+    ren = {"servo boxes": "servo cradles"} if fs else {}
     if flaperon:                       # both: fuselage servos for the flaperons, wing servos for the elevons
-        ren = {"servo boxes": "servo trays, servo boxes", "elevons": "elevons + flaperons"}
+        ren = {"servo boxes": "servo cradles, servo boxes", "elevons": "elevons + flaperons"}
     if not motor:
         ren |= {"tail cone, mount, fin": "tail cone, fin", "ESC": "BEC"}
     return [ren.get(m, m) for m in names]

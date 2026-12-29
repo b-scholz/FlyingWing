@@ -183,7 +183,7 @@ ITEMS = concat(
    spar_est(1, rear_spar_gpm),
    [JOINER_M + joiner_extra_mass, (JOINER_X0 + JOINER_X1)/2],   // joiner (PLA), glue, 4 M2 screws
    [MOUNT_MASS + FIN_M + FG_M + CONE_EST[0], (MOUNT_MASS*CONE_X1 + FIN_M*FIN_XAC + FG_M*(FIN_XE + FIN_XTE)/2 + CONE_EST[0]*CONE_EST[1])/(MOUNT_MASS + FIN_M + FG_M + CONE_EST[0])],   // tail cone, motor mount, fin
-   mpt_sum(concat(FS ? [[2*fs_mount_m(), FS_X]] : [],     // (fuselage) servo trays
+   mpt_sum(concat(FS ? [[2*fs_mount_m(), FS_X]] : [],     // (fuselage) servo cradles
                   WS ? [[2*servo_box_mass, servo_cell()[0]]] : [])),   // (wing) servo boxes, covers, horns, pushrods
    [2*hs_mass(), hinge_x_mm(HINGE_MID_S)],               // printed TPU hinges
    [motor_mass, CONE_X1 + mount_t + 18],
@@ -191,9 +191,9 @@ ITEMS = concat(
    mpt_sum(concat(FS ? [[2*FSV_MASS, FS_X]] : [], WS ? [[2*servo_mass, servo_cell()[0]]] : [])),   // servos
    [tail_ballast[0], tail_ballast[1]],                  // ballast (e.g. lead in the tail cone of a glider)
    [2*WL_M, WL_CG[0]]],                                  // winglets (winglet_root + winglet, both sides)
-  drop_bay ? [DR_EST, [payload[0], payload[1]]] : [],   // drop door; payload (dropped in flight)
+  drop_bay ? [DR_EST, [payload[0], payload[1]], RL_EST] : [],   // drop door; payload (dropped in flight); its release (0 g: none)
   cam_mount ? [[CAM_M + cam_mass, CAM_X + cam_size[1]/2]] : [],   // camera mount + camera
-  extra_items);                                          // further equipment [g, X] (video, GPS, release servo ...)
+  extra_items);                                          // further equipment [g, X] (video, GPS ...)
 // ITEMS indices for the VLM mass points (tools/vlm_wing.py): servo-side items, hinges, motor + mount, winglets
 IT_SERVO = [NWS + 6, NWS + 13]; IT_HINGE = NWS + 7; IT_MOTOR = [NWS + 5, NWS + 8]; IT_WL = NWS + 15;
 M_EMPTY = sumv([for (i = ITEMS) i[0]]);

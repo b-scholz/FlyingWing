@@ -23,9 +23,9 @@ function part_ring(kind, s) = kind == "c" ? elevon_ring(s) : kind == "w" ? wing_
 // every printable part of the design: [name, sided]
 ALL_PARTS = concat([for (w = WING_PARTS) [w[0], true]],
                    winglet ? [["winglet_root", true], ["winglet", true]] : [],
-                   FS ? [["servo_tray", true]] : [], WS ? [["servo_box", true], ["servo_cover", true], ["servo_horn", true]] : [],
+                   FS ? [["servo_cradle", true]] : [], WS ? [["servo_box", true], ["servo_cover", true], ["servo_horn", true]] : [],
                    [["hinges", false], ["body_nose", false], each BM_ON ? [["body_mid", false]] : [], ["body_tail", false], ["body_end", false], ["hatch_nose", false], ["hatch_tail", false]],
-                   drop_bay ? [["drop_door", false]] : [], cam_mount ? [["cam_mount", true]] : [],
+                   drop_bay ? [["drop_door", false]] : [], RL_ON ? [["release_mount", false], ["drop_latch", false]] : [], cam_mount ? [["cam_mount", true]] : [],
                    motor ? [["motor_mount", false]] : [], fin ? [["fin", false]] : [], [["joiner", true], ["joiner_base", false]], len(JC_K) ? [["joiner_collar", true]] : []);
 
 // the wing part p in the panel frame (left wing)
@@ -68,13 +68,15 @@ module print_part(p) {
   else if (p == "hatch_tail")  body_print_up(hatch_split + 0.1) hatch_tail_ac();   // split face (front end) down
   else if (p == "cam_mount" && cam_mount) chiral() translate([0, 0, CAM_Y1]) rotate([90, 0, 0]) cam_half();   // on its cheek
   else if (p == "drop_door" && drop_bay) body_print(DR_XS[1]) drop_door_ac();      // flat aft end down, front point up
+  else if (p == "release_mount" && RL_ON) release_mount_print();                   // plate down (support under the servo's ledges)
+  else if (p == "drop_latch" && RL_ON) drop_latch_print();                         // flat outboard face down
   else if (p == "body_end")    body_print(CONE_X2) body_end();                    // round end (glider: the blunt tip's flat end) down, ledge up
   else if (p == "fin")         rotate([0, atan(FG_B), 0]) translate([-FIN_XF, 0, -fg_p(FIN_XF)]) fin_ac();   // on its flat bottom plane
   else if (p == "motor_mount" && motor) translate([0, 0, mount_sleeve + mount_t]) rotate([180, 0, 0]) motor_mount_local();
   else if (p == "joiner")      translate([0, 0, JOINER_T]) rotate([180, 0, 0]) joiner_half(side == "left" ? -1 : 1);   // flat top down
   else if (p == "joiner_collar") joiner_collars_print(side == "left" ? -1 : 1);                                  // standing on the mouth faces
   else if (p == "joiner_base") translate([0, 0, JB_ZT]) rotate([180, 0, 0]) joiner_base();                      // flat top down
-  else if (p == "servo_tray" && ST_ON) st_tray_print(side == "left" ? -1 : 1);   // direct / coaxial: inboard face down; horn: the plug's aft face down
+  else if (p == "servo_cradle" && ST_ON) st_cradle_print(side == "left" ? -1 : 1);   // flat on the side away from the ear (support under the ear)
   else if (p == "servo_box")   chiral() servo_box_local();
   else if (p == "servo_cover") chiral() translate([0, 0, servo_diag && servo_bulge > 0 ? SV_PZ1 : 0]) rotate([180, 0, 0]) servo_cover_local();   // pod: rim down
   else if (p == "servo_horn")  chiral() translate([0, 0, -(SV_YA - 0.8)]) rotate([90, 0, 0]) servo_horn_local();

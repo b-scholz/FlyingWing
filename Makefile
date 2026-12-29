@@ -104,7 +104,7 @@ SRC := $(sort $(DESIGN) designs/wing1860_fin_motor.scad) $(wildcard lib/*.scad) 
 # overrides the base design, which sets the default
 SECTIONS := $(shell sed -n 's/^wing_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # elevon_root (elevon from the root face: two elevon parts with 2 sections, one per wing section with 4) and servo_place
-# (fuselage: a servo_tray per side instead of the wing's servo box, cover and horn), read the same way
+# (fuselage: a servo_cradle per side instead of the wing's servo box, cover and horn), read the same way
 ELROOT := $(shell sed -n 's/^elevon_root[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 SPLACE := $(shell sed -n 's/^servo_place[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # mid_count (4 sections: mid mid2 mid3 ...) and flaperon (one flaperon part per root / mid section)
@@ -130,7 +130,7 @@ WING_PARTS := root $(MIDS) flap $(ELEVONS) tip $(FLAPERONS)
 endif
 # (a flaperon wing has both: fuselage servos for the flaperons, wing servos for the elevons)
 ifeq ($(SPLACE),fuselage)
-SERVO_PARTS := servo_tray $(if $(filter true,$(FLAPERON)),servo_box servo_cover servo_horn)
+SERVO_PARTS := servo_cradle $(if $(filter true,$(FLAPERON)),servo_box servo_cover servo_horn)
 else
 SERVO_PARTS := servo_box servo_cover servo_horn
 endif
@@ -142,10 +142,11 @@ CAMMOUNT := $(shell sed -n 's/^cam_mount[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1
 SIDED  := $(WING_PARTS) $(SERVO_PARTS) $(if $(filter true,$(WINGLET)),winglet_root winglet) $(if $(filter true,$(CAMMOUNT)),cam_mount) joiner $(if $(filter-out 0 0.0,$(RFLANGE)),joiner_collar)
 # motor = false (glider): no motor mount; fin = false: no fin
 DROPBAY := $(shell sed -n 's/^drop_bay[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
+DROPREL := $(shell sed -n 's/^drop_release[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 MOTOR  := $(shell sed -n 's/^motor[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 FIN    := $(shell sed -n 's/^fin[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 BODYMID := $(shell sed -n 's/^body_mid_len[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
-SINGLE := hinges body_nose $(if $(filter-out 0 0.0,$(BODYMID)),body_mid) body_tail body_end hatch_nose hatch_tail $(if $(filter true,$(DROPBAY)),drop_door) $(if $(filter false,$(MOTOR)),,motor_mount) \
+SINGLE := hinges body_nose $(if $(filter-out 0 0.0,$(BODYMID)),body_mid) body_tail body_end hatch_nose hatch_tail $(if $(filter true,$(DROPBAY)),drop_door $(if $(filter true,$(DROPREL)),release_mount drop_latch)) $(if $(filter false,$(MOTOR)),,motor_mount) \
           $(if $(filter false,$(FIN)),,fin) joiner_base
 SIDED_STL  := $(foreach p,$(SIDED),$(STL_DIR)/$(p)_left.stl $(STL_DIR)/$(p)_right.stl)
 SINGLE_STL := $(SINGLE:%=$(STL_DIR)/%.stl)

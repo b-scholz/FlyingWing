@@ -11,7 +11,7 @@
 //  rod, crank or pushrod.
 //
 //  This file holds what needs no fuselage: the servo frame, the pod's and the bay's shape, the horn's slot. What
-//  needs the cavity - fits, the trays, reports - is in fservo_mount.scad (after body.scad); the exploded drive view in
+//  needs the cavity - fits, the cradles, reports - is in fservo_mount.scad (after body.scad); the exploded drive view in
 //  exploded_drive.scad.
 //
 //  Servo frame (right side, aircraft): origin on the axis in the plane of the case's top (its
@@ -38,7 +38,11 @@ FS_O  = fs_ax(FS_YO);
 M_FS  = [[FS_EX[0], FS_EY[0], FS_EZ[0], FS_O[0]], [FS_EX[1], FS_EY[1], FS_EZ[1], FS_O[1]],
          [FS_EX[2], FS_EY[2], FS_EZ[2], FS_O[2]], [0, 0, 0, 1]];
 function fs2a(q) = FS_O + q[0]*FS_EX + q[1]*FS_EY + q[2]*FS_EZ;            // local -> aircraft
-FS_L  = FSV_SIZE[0] + servo_clear;
+assert(len(fservo_tabs) == 4 || !FS, "fservo_tabs = [overall length, thickness, case top to the tabs' top face, spacing of the screw holes]");
+FS_TB = FS ? fservo_tabs : [0, 0, 0, 0];
+FS_LC = FSV_SIZE[0] + servo_clear;                                         // the case, with the clearance
+FS_L  = max(FS_TB[0] + servo_clear, FS_LC);                                // the bay: as long as the mounting tabs (the servo keeps them: it is
+                                                                           // screwed into its cradle, lib/fservo_mount.scad)
 FS_W  = FSV_SIZE[1];
 FS_T  = FSV_SIZE[2];
 FS_CX = (fservo_case_aft ? 1 : -1)*FSV_SHAFT[0];                           // case centre x (the shaft is off centre)
@@ -46,11 +50,15 @@ FS_X  = fs2a([FS_CX, -FS_W/2, 0])[0];                                      // se
 FS_DR = servo_dome[0]/2 + 0.3;                                             // the gear dome's bore, radius
 // the servos' mass points [X, |Y|] (VLM mass points)
 function servo_mpt() = FS ? [FS_X, fs2a([FS_CX, -FS_W/2, 0])[1]] : [servo_cell()[0], bw + servo_cell()[1]];
-// servo case ends along x (local), with the clearance
+// the bay's ends along x (local): the tabs' ends, with the clearance
 FS_X0 = FS_CX - FS_L/2;  FS_X1 = FS_CX + FS_L/2;
 // servo (case, gear dome, hub, cut horn at neutral), local frame
 module fs_servo_local() {
-  color("DimGray") translate([FS_X0 + servo_clear/2, -FS_W, -FS_T/2]) cube([FSV_SIZE[0], FS_W, FS_T]);
+  color("DimGray") translate([FS_CX - FSV_SIZE[0]/2, -FS_W, -FS_T/2]) cube([FSV_SIZE[0], FS_W, FS_T]);
+  color("DimGray") difference() {
+    translate([FS_CX - FS_TB[0]/2, -FS_TB[2] - FS_TB[1], -FS_T/2]) cube([FS_TB[0], FS_TB[1], FS_T]);
+    for (sg = [-1, 1]) translate([FS_CX + sg*FS_TB[3]/2, 0, 0]) rotate([90, 0, 0]) cylinder(d = 2, h = 50, $fn = 16);
+  }
   color("DimGray") rotate([-90, 0, 0]) cylinder(h = servo_dome[1], d = servo_dome[0], $fn = 40);
   color("White") translate([0, servo_dome[1] + 0.3, 0]) rotate([-90, 0, 0]) cylinder(h = FSV_SHAFT[1] - servo_dome[1] - 0.3, d = FSV_HUB, $fn = 24);
   color("White") translate([0, FSV_SHAFT[1], 0]) rotate([-90, 0, 0]) linear_extrude(height = FSV_ARM[1])
@@ -78,12 +86,13 @@ FS_PH = FS_BH + FS_PS;                                                      // p
 FS_PX = [FS_X0 - FS_BH - FS_PS - 1, FS_X1 + FS_PS + 1];                     // full-height pod (local x)
 FS_PI = fservo_pod_in > 0 ? fservo_pod_in : bw > 55 ? 15 : 0;               // reach across the waist (0: chosen by the width)
 FS_PY = -FS_W - 3 - FS_PI;                                                  // ... from this local y outboard
+FS_PE = !FS ? 2 : max(1, min(2, tail_x - fs2a([FS_X1, 0, 0])[0] - FS_PH));   // 2 mm, down to 1 where the bay ends close to the base (its skin)
 function fs_pod_lag(yy) = let(d = min(max(0, -yy), -FS_PY)) [1.1*d, 1.1*d];                                 // (longer ahead / behind)
 function fs_pod_h(X, y) = !FS ? 0 : let(q = [X - FS_O[0], y - FS_O[1], 0], x0 = q*FS_EX, yy = q*FS_EY, f = fservo_pod_fair*FS_PH,
     lag = FS_PI > 0 ? fs_pod_lag(yy) : [0, 0], x = x0 < FS_PX[0] ? min(x0 + lag[0], FS_PX[0]) : x0 > FS_PX[1] ? max(x0 - lag[1], FS_PX[1]) : x0,
     fx = x < FS_PX[0] ? 1 - (FS_PX[0] - x)/f[0] : x > FS_PX[1] ? 1 - (x - FS_PX[1])/f[1] : 1,
     fy = yy < FS_PY ? 1 - (FS_PY - yy)/f[0] : 1)
-  max(0, min(FS_PH*min(fx, fy), tail_x - 2 - X));   // (and down at 45 deg to 2 mm ahead of the base: the thin root TE there stays clear)
+  max(0, min(FS_PH*min(fx, fy), tail_x - FS_PE - X));   // (and down at 45 deg to FS_PE ahead of the base: the thin root TE there stays clear)
 function fs_pod_zc(X, y) = FS_O[2] + ((X - FS_O[0])*FS_EY[0] + (y - FS_O[1])*FS_EY[1])*FS_EY[2];      // axis height there
 function fs_pod_up(X, y) = let(h = fs_pod_h(X, y)) h > 0 ? fs_pod_zc(X, y) + h : -1e9;
 function fs_pod_lo(X, y) = let(h = fs_pod_h(X, y)) h > 0 ? fs_pod_zc(X, y) - h : 1e9;

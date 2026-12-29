@@ -21,8 +21,8 @@ import design_io as D
 
 VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "battery_cells", "battery_size", "CG_TGT",
                        "CG_BUILT", "X_NOSE", "X_BATT_BUILT", "target_sm", "elevon_throw", "line_width", "body_lw",
-                       "layer_height", "slit_w", "one_sec", "two_sec", "MIDN", "BM_ON", "FS", "ST_SCR",
-                       "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "drop_bay", "JB_FLOOR", "JP_ON", "cam_mount", "AR_ON",
+                       "layer_height", "slit_w", "one_sec", "two_sec", "MIDN", "BM_ON", "FS", "ST_UP",
+                       "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "drop_bay", "RL_ON", "JB_FLOOR", "JP_ON", "cam_mount", "AR_ON",
                        "ALL_PARTS", "HS_N", "cg_mark", "tail_ballast", "DE_BUILT", "servo_place", "build_notes",
                        "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed")}
 VALS.update(xle0="xle(0)", ar_on=f"[for (j = [0, 1]) AR_ON && ar_on(j)]", dr_name="FS ? DR_NAME : \"\"",
@@ -43,7 +43,7 @@ PART_INFO = {
     "servo_box": ("PLA", "normal", "flat", "-", "wing servo tray"),
     "servo_cover": ("PLA", "normal", "flat (a pod cover: rim down, supports)", "-", "flush servo cover with arm fairing"),
     "servo_horn": ("PLA", "normal", "flat", "-", "elevon horn"),
-    "servo_tray": ("PLA", "normal, 20 % infill", "as placed by the STL", "-", "holds the fuselage servo"),
+    "servo_cradle": ("PLA", "normal, 20 % infill", "as placed by the STL", "-", "the fuselage servo is screwed into it, it is screwed into `body_tail`"),
     "body_nose": ("LW-PLA", "vase", "joint face down, nose up", "3", "front fuselage"),
     "body_mid": ("LW-PLA", "vase", "aft joint face down, ledge up", "3", "fuselage section between nose and tail"),
     "body_tail": ("LW-PLA", "vase", "base down", "3", "centre fuselage with the wing root faces"),
@@ -51,6 +51,8 @@ PART_INFO = {
     "hatch_nose": ("LW-PLA", "vase", "split face down", "2", "front hatch (magnets, hook)"),
     "hatch_tail": ("LW-PLA", "vase", "split face down", "2", "aft hatch (screwed)"),
     "drop_door": ("LW-PLA", "vase", "flat aft end down", "2", "payload bay door"),
+    "release_mount": ("PLA", "normal, 4 walls", "flat plate down, supports under the servo's ledges", "-", "payload release: holds the servo, the strap and the bottle's top under `joiner_base`"),
+    "drop_latch": ("PLA", "normal, 100 % infill", "flat outboard face down", "-", "post on `drop_door` the release wire locks"),
     "cam_mount": ("PLA or PETG", "normal", "on its flat outer face", "-", "FPV camera mount half"),
     "motor_mount": ("PETG", "normal", "firewall disc down", "-", "firewall (heat-set inserts)"),
     "fin": ("LW-PLA", "vase", "flat root down", "2", "fin"),
@@ -216,10 +218,11 @@ def main():
                "control surface (keep glue off the flex zone); check free travel."))
     if T("FS"):
         srf = v["dr_name"] or "elevon"
-        st.append(("Fuselage servos", "Cut the mounting tabs off the two servos and slide each into its pod bay in "
-                   "`body_tail`, case top against the end wall, shaft on the hinge axis; push the `servo_tray` plug in behind "
-                   + ("it (right tray first, the ears stack) and screw both through the stacked ears into the floor socket. " if T("ST_SCR")
-                      else "it and hold it with a few drops of hot glue. ")
+        st.append(("Fuselage servos", "Lay each servo into its `servo_cradle` (the lead into the channel) and screw it on by its mounting tabs "
+                   "with its own two screws. Slide servo and cradle together into the pod bay in `body_tail`, shaft on the hinge axis, "
+                   "until the servo's case top meets the end wall, and drive the cradle's M2 screw (length in the bill of materials) "
+                   + ("up into the socket in the cavity's ceiling, from below through the drop slot. " if T("ST_UP")
+                      else "down into the socket in the cavity floor, through the hatch slot. Do this before the joiner goes in. ")
                    + f"Centre the servos, cut each stock horn to the {srf} root's profile (sizes in the bill of materials), "
                    f"screw it on the spline; the horn is glued into the slot in the {srf}'s inboard end when the wings go on."))
     if T("WS"):
@@ -249,8 +252,18 @@ def main():
     st.append(("Hatch", "Glue the magnets into `hatch_nose` and its seat (mind the polarity); screw `hatch_tail` into the seat's "
                "sockets with the countersunk screws (drill its printed markers first). The two hatch parts are not glued together."))
     if T("drop_bay"):
-        st.append(("Drop bay", "Glue the door magnets (polarity!), mount the release under the joiner plate, fit `drop_door` "
-                   "(pivot plate forward, magnets aft) and test the release on the ground."))
+        st.append(("Drop bay", "Glue the door magnets (polarity!). " + (
+                   "Screw the servo to the two ledges of `release_mount` from below by its tabs, shaft up. Bend the end of the release wire up by "
+                   "90°, hook it from below into the horn's hole (radius in the report; drill it to 1.6 mm) and push the wire through the right-hand lugs; screw the horn on so "
+                   "that it swings equally far to both sides of its middle. Hang one ring of the strap between the left lugs on the M2 x 16 "
+                   "screw. Screw the mount under `joiner_base` with four M2 x 5 screws, through the open bay. Fit `drop_door` (pivot plate "
+                   "forward, magnets aft), hold `drop_latch` beside the bottle's place so that the wire runs freely into its hole with the door shut, mark its "
+                   "foot on the door's plug and glue it there. Put the three servo positions (LOCKED, LOADING, RELEASED: arm angles in the report) "
+                   "on a three-position switch, with LOCKED as the failsafe. To load: RELEASED, strap round the bottle, its ring between the right-hand lugs; "
+                   "LOADING, pull the strap tight so that the bottle sits firmly against both saddles; shut the door; LOCKED. "
+                   "Test it on the ground at least ten times with a full bottle over something soft, also with the fuselage shaken, before you fly it. "
+                   if T("RL_ON") else "Mount your own release under the joiner plate, fit `drop_door` "
+                   "(pivot plate forward, magnets aft) and test the release on the ground. ") + "Drop only where nobody can be hit and where it is allowed."))
     if T("cam_mount"):
         st.append(("FPV camera", "Screw the camera between the two `cam_mount` halves, glue them onto `hatch_nose` at the "
                    "report's X, drill a hole for the lead just behind and fit a connector so the hatch stays removable."))

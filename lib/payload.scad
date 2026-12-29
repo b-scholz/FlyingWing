@@ -30,7 +30,7 @@ PL_FIT = DR_ON && payload[0] > 0 ? let(xs = [for (k = [0:40]) lerp(PL_X[0], PL_X
   [top, side, min(PL_X[0] - DR_X0, DR_X1 - PL_X[1]), min([for (X = xs) dr_wi(X) - drop_clear - pl_r(X)])] : [0, 0, 0, 0];
 module payload_model() if (DR_ON && payload[0] > 0)
   rotate_extrude_x() polygon(concat([[PL_X[0], 0]], [for (k = [0:40]) let(X = lerp(PL_X[0], PL_X[1], k/40)) [X, max(0.5, pl_r(X))]], [[PL_X[1], 0]]));
-module rotate_extrude_x() translate([0, 0, PL_ZC]) rotate([0, 90, 0]) rotate([0, 0, 90]) rotate_extrude($fn = 48) rotate([0, 0, -90]) children();
+module rotate_extrude_x() translate([0, 0, PL_ZC]) rotate([0, 90, 0]) rotate_extrude($fn = 48) mirror([1, -1]) children();   // (polygon [X, r] -> [r, X], X along the axis)
 // mass of the door (vase: shell + rib webs, as the hatches) + the pivot plate
 DR_EST = !DR_ON ? [0, 0] : let(n = 30, dx = (DR_XS[1] - DR_XS[0])/n,
     m = [for (j = [0:n - 1]) let(X = DR_XS[0] + (j + 0.5)*dx, r = dr_ring(X))

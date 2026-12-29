@@ -240,19 +240,19 @@ def perf_plot(p, sc, out, name):
 
 # ---------------------------------------------------------------- documents
 COUNTS = {"wing panels": 2, "root sections": 2, "mid sections": 2, "flap sections": 2, "tip sections": 2, "outer sections": 2, "elevons": 2,
-          "main spar": 2, "rear spar": 2, "servo boxes": 2, "servo trays": 2, "TPU hinges": 8, "servos": 2,
+          "main spar": 2, "rear spar": 2, "servo boxes": 2, "servo cradles": 2, "TPU hinges": 8, "servos": 2,
           "winglets": 2}
 PRINTED = {"wing panels": "wing_left/right", "root sections": "root_left/right", "mid sections": "mid_left/right", "flap sections": "flap_left/right",
            "tip sections": "tip_left/right", "outer sections": "outer_left/right",
            "elevons": "elevon + elevon_tip, left/right",
            "fuselage + hatches": "body_nose, body_tail, hatch_nose, hatch_tail", "joiner": "joiner left/right, joiner_base",
            "tail cone, mount, fin": "body_end, motor_mount, fin", "tail cone, fin": "body_end, fin", "ballast": "lead / steel (tail_ballast)", "servo boxes": "servo_box, servo_cover, servo_horn",
-           "servo trays": "servo_tray left/right",
+           "servo cradles": "servo_cradle left/right",
            "TPU hinges": "hinges", "winglets": "winglet_root + winglet, left/right",
            "elevons + flaperons": "elevon + elevon_tip, flaperon + flaperon2 ..., left/right",
-           "servo trays, servo boxes": "servo_tray (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right"}
-COUNTS |= {"elevons + flaperons": 2, "servo trays, servo boxes": 2}
-PRINTED |= {"drop door": "drop_door", "camera + mount": "cam_mount"}
+           "servo cradles, servo boxes": "servo_cradle (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right"}
+COUNTS |= {"elevons + flaperons": 2, "servo cradles, servo boxes": 2}
+PRINTED |= {"drop door": "drop_door", "payload release": "release_mount, drop_latch", "camera + mount": "cam_mount"}
 for _k in range(1, 9):                 # mid_count > 1: one item per mid section
     COUNTS[f"mid sections {_k}"] = 2; PRINTED[f"mid sections {_k}"] = f"{'mid' if _k == 1 else f'mid{_k}'}_left/right"
 

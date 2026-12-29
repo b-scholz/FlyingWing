@@ -133,6 +133,7 @@ module report_spars() {
 // servos (fuselage and / or wing)
 module report_servos() {
   if (FS) fs_report();
+  rl_report();
   if (WS) {
   echo(str("servo bay: ", servo_bay, servo_bay == "cutout" ? " (cut the lower skin along the groove)" : " (pocket modelled, open at the bottom)",
            " - opening half-diagonal ", bay_hd(), " mm"));

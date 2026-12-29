@@ -343,6 +343,12 @@ async function repair(r, evaluate, front) {
   const ov = { ...r.overrides }, notes = [], fail = (e, re) => e.fails.some((l) => re.test(l));
   const count = (x) => x.fails.filter((l) => !/^stability/.test(l)).length;               // (the balance follows)
   let e = await evaluate(r.base, ov, front);
+  // (a scaled payload: the release's SG90 needs the room ahead of a 500 ml bottle's shoulder)
+  if (fail(e, /payload release[,( ]/)) {
+    ov.drop_release = "false";
+    e = await evaluate(r.base, ov, true);
+    notes.push("drop_release: false, the release servo does not fit beside a payload this small: fit your own release over the bay");
+  }
   const loop = async (re, name, steps, note) => {
     if (!fail(e, re)) return;
     const old = ov[name], n0 = count(e);

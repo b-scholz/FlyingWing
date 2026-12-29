@@ -28,9 +28,10 @@ for _f in ("body.scad", "tailcone.scad"):
 ALLOWED.update({
     ("body.scad", "jb_groove"): "the joiner base's floor groove (joiners.scad needs the fuselage cavity); used inside "
                                 "the body part modules only (resolved at call time)",
-    ("body.scad", "st_sockets"): "the PLA servo trays' screw sockets (fservo_mount.scad needs the fuselage); used inside "
+    ("body.scad", "st_sockets"): "the PLA servo cradles' screw sockets (fservo_mount.scad needs the fuselage); used inside "
                                  "the body part modules only",
-    ("body.scad", "st_zones"): "the servo trays' slit-free zones; used inside the body part modules only",
+    ("joiners.scad", "rl_pilots"): "release_mount's screws in the joiner base (release.scad needs the base); used inside the part module only",
+    ("body.scad", "st_zones"): "the servo cradles' slit-free zones; used inside the body part modules only",
     ("body.scad", "fs_bay"): "the fuselage servos' bay (fservo_mount.scad: its aft end needs the cavity and the skin over it); "
                               "used inside the body part modules only",
     ("fuselage.scad", "FIN_XE"): "the keel stops beside the fin (tailcone.scad); keel_a() is called only from the keel "

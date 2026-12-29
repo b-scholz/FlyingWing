@@ -239,6 +239,30 @@ openscad -D 'part="exploded_flap"' -D fv_legend=false --camera=500,-275,115,50,0
 sips -s format jpeg /tmp/efd.png --out exploded_flap_detail.jpg
 ```
 
+## Fuselage servos: cradle
+
+`servo_cradle` (`lib/fservo_mount.scad`, one per side, PLA) carries an SG90 by its mounting tabs. Two posts beside the case end under the tabs and take the servo's own two self-tapping screws, a block behind the case joins them, and a foot on the cavity's floor ends in an ear with one M2 self-tapping screw into a ring-reinforced socket in `body_tail`. The cradle fills the bay with 0.15 mm clearance, so the bay's walls take the servo's torque; the screw only keeps it from sliding back inboard.
+
+* The servo's tabs are no longer cut off: the bay, and the pod over it, are 9.4 mm longer (32.5 mm). The tail alignment rods end 6.5 mm behind it (none on the 58 cm wing: the cone's ledge aligns that joint).
+* On a 90 mm wide fuselage the second servo in its cradle must pass the first one. The block behind the case is therefore only 4 mm thick there and the ears sit at |Y| 8.2, just inside the driver's reach through the hatch slot; with a longer block or the ears nearer the centre line it jams (`tests/python/test_cradle_path.py` searches for the way in). Wide fuselages have a longer block, so that the foot starts inside the cavity.
+* Beside a drop bay the ear is screwed to the cavity's ceiling, from below through the open door.
+* The servo's dimensions (`fservo_size`, `fservo_shaft`, `fservo_tabs`) are assumed SG90 values: measure yours, the tabs vary by batch.
+
+## Payload release
+
+`lib/release.scad` (`drop_release`, on by default with a drop bay): one SG90 on `release_mount` under `joiner_base` pulls one 1.5 mm spring-steel wire. The wire runs along the bottle's right side through two lugs, between them through the ring on the free end of the strap round the bottle, and on into the hole in `drop_latch`, a post glued onto the door.
+
+| position | wire's tip | door | bottle |
+|---|---|---|---|
+| LOCKED | behind the latch | locked | held |
+| LOADING | in the aft lug | held by its magnets only | held |
+| RELEASED | in the forward lug | held by its magnets only | falls and pushes the door open |
+
+* On `wing2200_winglet_motor_sar` the stroke is 19.8 mm (14 mm arm, ±45°): the door is free after 6.5 mm, the strap after 15.5 mm. The door always unlocks first.
+* The strap pulls the bottle up against two saddles 60 mm apart, so it cannot swing. Each strap end carries half the weight (2.6 N per g). At 9 g the lugs see 2 MPa, the wire 106 MPa. With friction 0.2 (ring) and 0.3 (lugs) and an assumed 0.15 Nm the servo can still pull the wire at about 8 g.
+* The door is opened by the falling bottle, not driven by the servo: a driven door would have to push against the airflow and would need a second servo.
+* These are calculations with assumed friction and servo torque. Test the release with a full bottle on the ground before flying it.
+
 ## Build sequence in detail
 1. Per side: run the servo extension cable through `flap` → `mid` → `root`. Coat the inset bottom end of `mid` and the inside of `root`'s sleeve with 30-min epoxy and push `mid` in until it sits on the ribs of `root` (twist slightly while pushing; the straight carbon spars inside keep everything aligned). Repeat for `flap` into `mid` and `tip` into `flap`. Wipe the seam flush. Keep glue off the elevon area behind the hinge.
 2. Let the wing cure straight on a flat surface with the spars in place.

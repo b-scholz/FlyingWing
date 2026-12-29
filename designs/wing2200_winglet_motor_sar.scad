@@ -129,8 +129,7 @@ rx_mass       = 5;    rx_x  = 120;   // ELRS receiver, on the joiner plate
 fc_mass       = 25;   fc_x  = 110;   // ArduPilot FC + power board (Matek H743-WING class), on the joiner plate
 extra_items   = [[15, -190],         // FPV camera in the nose
                  [25, 240],          // VTX + antenna in the aft compartment by the ESC (away from the GPS; balances the battery bay)
-                 [20, -70],          // GPS / compass on hatch_tail
-                 [14, 130]];         // payload release servo + pin, under the joiner plate
+                 [20, -70]];         // GPS / compass on hatch_tail (the release servo and its mount: lib/release.scad)
 battery_pos   = "target";
 wiring_mass   = 50;
 servo_mass    = 12;
