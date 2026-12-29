@@ -2,7 +2,7 @@
 //  The designer's page in headless Chrome: dist/flyingwing.html (file://, no server)
 //  Checks: the wizard's two pages (a choice keeps the typed name and the focus) and that a new design counts as unchanged; the settings
 //  in plain words (units, one choice for several parameters, back to the start, Undo all); the expert settings; the
-//  menus; the steps and their ticks; Fix it: a failed check is repaired, Undo brings the design back.
+//  menus; the steps and their ticks; the repair wizard: a failed check is found and repaired, nothing changes before the result is accepted, Undo brings the design back.
 //  usage: node test/ui_e2e.mjs   (after node build.mjs; CHROME=/path/to/chrome)
 // =====================================================================
 import { spawn } from "child_process";
@@ -106,13 +106,25 @@ if (await js(`!document.querySelector("#t-opt").hidden || document.querySelector
 await js(`document.querySelector("#optHow input[value=opt]").click(); document.querySelector("#nextPrint").click(); true`);
 if (await steps() !== "1Design+ 2Optimise 3Print* Help") fail("Next: Print: " + await steps());
 
-// Fix it: a rod that is too long for the thin tip
+// the repair wizard: a rod that is too long for the thin tip
 await js(`localStorage.setItem("fw-designer", JSON.stringify({ base: "designs/wing1000_fin_motor.scad", name: "fix_e2e", title: "", overrides: { rear_spar_end: "440" }, blocks: "" })); true`);
 await cdp("Page.reload"); await sleep(1000); await settled("a design with a failed check");
 if (!/check.* failed/.test(await text("#status")) || /\+/.test((await steps()).split(" ")[0])) fail("no failed check to repair: " + await text("#status"));
-await js(`document.querySelector("#fixBtn").click(); true`);
-await until(`!!document.querySelector("#fixed")`, "Fix it", 180); await settled("the repaired design");
-if (!/^Repaired/.test(await text("#fixed")) || !/All design checks pass/.test(await text("#checks"))) fail("Fix it: " + await text("#checks"));
+const openIt = async () => { await js(`document.querySelector("#fixBtn").click(); true`); await until(`!!document.querySelector("#repairDlg .rpf, #repairDlg .okl, #repairDlg .fail")`, "the wizard's findings", 180); };
+await openIt();
+if (!(await js(`!!document.querySelector('#repairDlg .rpf[data-f="fits"]')`))) fail("the wizard's findings: " + await text("#repairDlg"));
+// left as it is: nothing to do, and Cancel changes nothing
+await js(`for (const q of document.querySelectorAll("#repairDlg select")) { q.value = "skip"; q.dispatchEvent(new Event("change")); } true`);
+if (!(await js(`document.querySelector("#rpRun").disabled`))) fail("everything left as it is, but Repair is offered");
+await js(`document.querySelector("#repairDlg .wzfoot button").click(); true`); await sleep(300);
+if (await js(`!!document.querySelector("#repairDlg")`) || JSON.stringify((await saved()).overrides) !== '{"rear_spar_end":"440"}') fail("Cancel changed the design");
+await openIt();
+await js(`document.querySelector("#rpRun").click(); true`);
+await until(`!!document.querySelector("#rpApply")`, "the repair", 240);
+if (JSON.stringify((await saved()).overrides) !== '{"rear_spar_end":"440"}') fail("the design changed before the result was accepted");
+if (!/Faileddesignchecks30/.test((await text("#repairDlg .rpt")).replace(/\s/g, ""))) fail("the result: " + await text("#repairDlg .rpt"));
+await js(`document.querySelector("#rpApply").click(); true`); await sleep(500); await settled("the repaired design");
+if (!/^Repaired/.test(await text("#fixed")) || !/All design checks pass/.test(await text("#checks"))) fail("the repair: " + await text("#checks"));
 const fixed = (await saved()).overrides, note = await text("#fixed li");
 await js(`document.querySelector("#fixUndo").click(); true`); await settled("undo");
 if (JSON.stringify((await saved()).overrides) !== '{"rear_spar_end":"440"}' || !/failed/.test(await text("#status"))) fail("Undo of the repair");
