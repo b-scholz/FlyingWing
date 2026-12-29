@@ -28,7 +28,8 @@ span          = 2200;
 body_width    = 200;    // bw 100: S = 1000
 root_chord    = 250;
 root_fillet   = 120;
-sweep         = 15;     // a little less than wing2500_winglet_motor_flaperon (16): the shorter wing's CG stays where the battery bay reaches it
+sweep         = 13;     // less than wing2500_winglet_motor_flaperon (16): the neutral point moves forward to where the battery bay (ended by the drop slot) reaches a
+                        // static margin inside the front limit; trimmed L/D 17.7 -> 18.8 against 15 deg (tools/vlm_eval.py)
 ell_fill      = 0.90;
 washout       = 10;
 airfoils = [
@@ -47,6 +48,7 @@ flap_len      = 200;    // s2 = 600, s3 = 800, tip 200 (+ the winglet sleeve)
 flaperon      = false;
 elevon_root   = false;
 servo_place   = "wing";
+hinge_gap     = 1.05;   // (default 1) with flaps the elevon's hinge face needs the 0.05 mm at 30 deg throw
 hinge_pos     = 74;
 hinge_axis_s  = 975;
 hinge_stations = [0.0754, 0.3052, 0.3955, 0.6343, 0.882];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
@@ -63,11 +65,11 @@ flaperon_sections = 2;  // (flaperon = true) root + mid, as wing2500_winglet_mot
 flaperon_hinge_stations = [0.1244, 0.3122, 0.3985, 0.4695, 0.5838, 0.6574, 0.7589, 0.9340];   // tools/aeroelastic.py: over the whole flap, 4 per part (s = 50 .. 369 mm)
 
 /* [Spars] */
-main_spar_d   = 12;     // 12 x 10 carbon tube (the stiffest that fits the airfoil; tools/spar_opt.py: flutter 29 m/s, enough for a dive speed of 24 m/s)
-main_spar_gpm = 54;
+main_spar_d   = 13;     // 13 x 11 carbon tube (tools/aeroelastic.py: flutter 33 m/s; 12 x 10: 30 m/s, no margin for a dive speed of 25 m/s)
+main_spar_gpm = 58.4;
 rear_spar_d   = 3;
 rear_spar_gpm = 11;
-main_spar_end = 800;    // as far as the 12 mm tube fits the airfoil (to s3, the tip section)
+main_spar_end = 765;    // as far as it fits the airfoil: outboard of it the shell alone carries the loads (tools/fem_wing.py: limits +9.3 / -3.4 g; to s 740: -2.7 g)
 rear_spar_end = 590;    // ends in mid2, short of the flap section's servo bay
 rear_spar_root_pos = 58;
 rear_spar_end_pos  = 52;
@@ -132,7 +134,7 @@ extra_items   = [[15, -190],         // FPV camera in the nose
 battery_pos   = "target";
 wiring_mass   = 50;
 servo_mass    = 12;
-target_sm     = 16.5;   // static margin the battery bay allows: the VLM neutral point (winglets as lifting surfaces) lies further aft than the bay (ended by the drop slot) can follow; the drop moves the CG aft a little (the report gives the margin after it)
-np_shift      = 25.0;   // VLM neutral point X 175.4 (winglets as lifting surfaces), lifting line 150.4
+target_sm     = 11.7;   // the battery near the aft end of its bay; the front limit for roll control near the stall is about 12.3 % (the report's balance section)
+np_shift      = 21.6;   // VLM neutral point X 157.9 (winglets as lifting surfaces), lifting line 136.4
 motor_shaft_d = 10;   // tools/propulsion.py: 2814-900, 10x4 folding, 4S
 motor_bolt_d = 4.0;   // tools/propulsion.py: 2814-900, 10x4 folding, 4S

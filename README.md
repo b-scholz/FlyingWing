@@ -137,13 +137,13 @@ Sources for the aerodynamic design:
 
 | | needs | gives |
 |---|---|---|
-| **Browser** | nothing | design, 3D view, key figures and checks, lightweight optimiser, design report, STL files |
-| **Local server** | Python | all of that, plus the heavyweight optimisation behind one **Run** button: analyse, optimise, analyse again, check that it prints, full report and build instructions (HTML, PDF) |
+| **Browser** | nothing | design, 3D view, key figures and checks, quick optimiser, design report, STL files |
+| **Local server** | Python | all of that, plus *Optimise & Analyse* behind one **Run** button: analyse, optimise, analyse again, check that it prints, full report and build instructions (HTML, PDF) |
 | **Command line** | OpenSCAD, Python; Node.js for the optimisers' speed | everything, scriptable with `make` |
 
 ### Browser
 
-Open **[b-scholz.github.io/FlyingWing](https://b-scholz.github.io/FlyingWing/)**. The whole OpenSCAD model runs in the page: OpenSCAD itself, compiled to WebAssembly, renders the STL files. Nothing is uploaded, and your work is kept in the browser's storage. The **Report** tab shows the design report as `make report` writes it, with its tables, charts and pictures, to download as HTML or PDF; the sections that need the vortex lattice and the FEM come from the local server.
+Open **[b-scholz.github.io/FlyingWing](https://b-scholz.github.io/FlyingWing/)**. The whole OpenSCAD model runs in the page: OpenSCAD itself, compiled to WebAssembly, renders the STL files. Nothing is uploaded, and your work is kept in the browser's storage. The **Report** tab shows the design report with its tables, charts and pictures, to download as HTML or PDF. The full report, with stability modes, structure and flutter, comes from the local server.
 
 The page is a single HTML file, so it also works offline. `make web` builds it as `web/dist/flyingwing.html`. Details: [web/README.md](web/README.md).
 
@@ -158,18 +158,18 @@ The local server runs on your own computer and does the heavy work: vortex latti
 | Windows | download [`flyingwing_server.bat`](https://raw.githubusercontent.com/b-scholz/FlyingWing/main/setup/flyingwing_server.bat) and double-click it (if Windows warns: *More info*, *Run anyway*) |
 | macOS, Linux | download [`flyingwing_server.sh`](https://raw.githubusercontent.com/b-scholz/FlyingWing/main/setup/flyingwing_server.sh), then in a terminal: `sh ~/Downloads/flyingwing_server.sh` |
 
-The designer offers the same scripts in its **Heavyweight optimisation** tab when no server answers. Do you have the repository already? Start `start_server.bat` (Windows), `start_server.command` (macOS) or `./start_server.sh` (Linux) in its folder instead. `--update` after the script's name fetches the newest version, your own designs stay. Ctrl-C in the window stops the server.
+The designer offers the same scripts in its **Optimise & Analyse** tab when no server answers. Do you have the repository already? Start `start_server.bat` (Windows), `start_server.command` (macOS) or `./start_server.sh` (Linux) in its folder instead. `--update` after the script's name fetches the newest version, your own designs stay. Ctrl-C in the window stops the server.
 
-**Use it.** Open **<http://localhost:8765/>** (not the page on github.io: the server accepts only pages from your own computer), make or open a design, go to the **Heavyweight optimisation** tab and press **Run**:
+**Use it.** Open **<http://localhost:8765/>** (not the page on github.io: the server accepts only pages from your own computer), make or open a design and go to the **Optimise & Analyse** tab. Choose what to do (*optimise everything*, *rods and hinges* only, or *analyse only*; each ends with the analysis and the reports) and press **Run**:
 
 1. **Configuration:** your design is saved and analysed as it is.
 2. **Optimisation:** the wing's shape (airfoils, twist, sweep, fins), the balance, the carbon rods and the hinges. The result is a *new* design, `<name>_opt`; yours is not changed.
 3. **Analysis:** the full set for the new design, and every printed part is built and checked for vase mode.
-4. **New configuration:** key figures before and after, the full report and the build instructions (HTML and PDF), and one ZIP with all documents. *Open the new configuration* brings the design into the page, where the *Export STL* tab makes the printable parts.
+4. **Documents:** key figures before and after, the full report and the build instructions (HTML and PDF), and one ZIP with all documents. *Open the new design* brings the design into the page, where the *Export STL* tab makes the printable parts.
 
-A progress bar shows the step, the share done and the time left. On a 14-core computer a run takes about 10 minutes for a 1 m wing and 30 minutes for a 2.2 m wing with flaps, longer with fewer cores; you can close the page meanwhile, the server goes on. *Only analyse* (Options) leaves out the optimisation. The PDF needs Chrome, Chromium or Edge. The pictures of the assembly need desktop [OpenSCAD](https://openscad.org/downloads.html) (a development snapshot); without it the report leaves them out.
+A progress bar shows the step, the share done and the time left. On a 14-core computer a run takes about 10 minutes for a 1 m wing and 30 minutes for a 2.2 m wing with flaps, longer with fewer cores; you can close the page meanwhile, the server goes on. The PDF needs Chrome, Chromium or Edge. The pictures of the assembly need desktop [OpenSCAD](https://openscad.org/downloads.html) (a development snapshot); without it the report leaves them out.
 
-The same run from a terminal: `python tools/pipeline.py designs/<name>.scad`. The single tools are under *Repository and single tasks* in the tab; some of them need GNU make and desktop OpenSCAD.
+The same run from a terminal: `python tools/pipeline.py designs/<name>.scad`. The single tools are under *Advanced* in the tab; some of them need GNU make and desktop OpenSCAD.
 
 AVL, XFOIL and XFLR5 are never needed and never called by a run. `make avl` and `make xfoil` compare with the first two, if you build them (`bash tools/build_avl.sh`, `bash tools/build_xfoil.sh`).
 
@@ -198,7 +198,7 @@ flowchart LR
 ```
 
 1. **Design.** *New design…* asks for the wingspan (50 cm to 3 m; the wing is cut into as few printed sections as the printer's height allows: one per wing up to about 58 cm, two up to 1 m, three up to 1.5 m, then four or more), mission (sport, FPV, payload drop), motor or glider, fin or winglets, control surfaces and printer. It lengthens the nose where the battery needs a longer arm to balance the design; if the nose then becomes taller than the printer, the fuselage gets a third section (`body_mid`). Then adjust any parameter; the figures and checks follow.
-2. **Optimise.** Improve airfoils, sweep, twist and span loading: roughly in the *Lightweight optimisation* tab, more accurately with **Run** in the *Heavyweight optimisation* tab (local server).
+2. **Optimise.** Improve airfoils, sweep, twist and span loading: roughly in the *Optimise* tab, more accurately with **Run** in the *Optimise & Analyse* tab (local server).
 3. **Analyse.** The same run analyses the result: read the report, first *Before and after*. Change the design until strength, flutter speed and stability are satisfactory.
 4. **Print test.** Print the [test pieces](#print-test-temperature-flow-line-width-layer-height) once per filament and printer. They give the temperature, flow and line width, and the stiffness and strength for the FEM. Enter the values and repeat step 3.
 5. **Print.** Export the STL files, the run has checked them for vase mode, and use the [slicer settings](#slicer-settings-vase--spiral-mode). **Check the slicer's preview**: the ribs must be visible. If they are missing, the slicer has closed the slits.
@@ -213,7 +213,7 @@ Start from one of these or make [your own variant](#making-a-variant). The name 
 
 * `fin` a centre fin, `winglet` winglets
 * `motor` a pusher motor (without it: a glider)
-* what is special about the design: `fpv` camera, `sar` payload drop for search and rescue, `flaperon` flaperons besides the elevons, `bodyservo` servos in the fuselage, `rod3` 3 mm rods for both spars, `opt` optimised wing
+* what is special about the design: `fpv` camera, `sar` payload drop for search and rescue, `flaperon` flaperons besides the elevons, `bodyservo` servos in the fuselage, `rod3` 3 mm rear rod (main: 5 mm tube), `opt` optimised wing
 
 Mass is ready to fly; glide ratio is the lifting-line estimate of the design report, trimmed as built.
 
@@ -223,14 +223,14 @@ Mass is ready to fly; glide ratio is the lifting-line estimate of the design rep
 | [`wing1000_fin_motor`](designs/wing1000_fin_motor.scad) | 1.00 m | 277 g | 13 | motor, servos in the wing |
 | [`wing1000_fin_motor_bodyservo`](designs/wing1000_fin_motor_bodyservo.scad) | 1.00 m | 283 g | 15 | motor, servos in the fuselage, elevons over the whole span |
 | [`wing1000_fin`](designs/wing1000_fin.scad) | 1.00 m | 253 g | 15 | glider, servos in the fuselage, elevons over the whole span |
-| [`wing1000_fin_winglet`](designs/wing1000_fin_winglet.scad) | 1.00 m | 288 g | 13 | glider with winglets and a centre fin |
-| [`wing1000_fin_winglet_rod3`](designs/wing1000_fin_winglet_rod3.scad) | 1.00 m | 285 g | 13 | the same with 3 mm solid rods for both spars |
+| [`wing1000_fin_winglet`](designs/wing1000_fin_winglet.scad) | 1.00 m | 285 g | 13 | glider with winglets and a centre fin |
+| [`wing1000_fin_winglet_rod3`](designs/wing1000_fin_winglet_rod3.scad) | 1.00 m | 292 g | 13 | the same with a 3 mm rear rod and airfoils designed per station |
 | [`wing1000_fin_winglet_motor_fpv`](designs/wing1000_fin_winglet_motor_fpv.scad) | 1.00 m | 436 g | 13 | motor, FPV camera, long-endurance Li-ion battery, winglets and a centre fin |
 | [`wing1500_fin_motor`](designs/wing1500_fin_motor.scad) | 1.50 m | 942 g | 18 | motor, servos in the wing; each wing is printed in three parts |
 | [`wing1860_fin_motor`](designs/wing1860_fin_motor.scad) | 1.86 m | 1031 g | 19 | motor, lifting fuselage; the default design and the parameter base of all others |
 | [`wing1860_fin_motor_opt`](designs/wing1860_fin_motor_opt.scad) | 1.86 m | 1038 g | 19 | the same with a wing optimised in the vortex lattice (designed airfoils) |
-| [`wing2200_winglet_motor_sar`](designs/wing2200_winglet_motor_sar.scad) | 2.20 m | 2143 g | 20 | motor, winglets; search and rescue: drops a 500 ml water bottle |
-| [`wing2500_winglet_motor_flaperon`](designs/wing2500_winglet_motor_flaperon.scad) | 2.50 m | 1564 g | 22 | motor, winglets, flaperons and elevons |
+| [`wing2200_winglet_motor_sar`](designs/wing2200_winglet_motor_sar.scad) | 2.20 m | 2150 g | 20 | motor, winglets; search and rescue: drops a 500 ml water bottle |
+| [`wing2500_winglet_motor_flaperon`](designs/wing2500_winglet_motor_flaperon.scad) | 2.50 m | 1745 g | 22 | motor, winglets, flaperons and elevons |
 
 ---
 
@@ -251,7 +251,7 @@ Everything a design produces goes to `output/<design>/`: `stl/` (all printable p
 
 | target | output |
 |---|---|
-| `make run` | the heavyweight optimisation, as the *Run* button does it (`tools/pipeline.py`): analyse, optimise, analyse the new design `<name>_opt`, check every part, write its report and build instructions; `RUN_ARGS=--no-optimise` only analyses |
+| `make run` | *Optimise & Analyse*, as the *Run* button does it (`tools/pipeline.py`): analyse, optimise, analyse the new design `<name>_opt`, check every part, write its report and build instructions; `RUN_ARGS=--keep-shape` leaves the wing's shape alone (rods and hinges only), `RUN_ARGS=--no-optimise` only analyses |
 | `make report` / `make reports` | the report of `DESIGN` / of every design |
 | `make stl` | all printable parts and `report.txt` |
 | `make build-guide` | the build instructions (`tools/build_guide.py`) → `build.md` (+ `build.html` with `make report`): every printed part with its STL, material, slicer mode, orientation, bottom layers and size; the bought parts with cut lengths; tools; slicer settings (line widths, layer height, slits); the assembly steps this design needs (wing sections, control surfaces, the servo drive it has, joiner, fuselage, hatch, tail, winglets, drop bay, camera), balance (battery position, CG behind the nose tip, the CG groove), control throws and the pre-flight checks; the design's own `build_notes` |

@@ -85,6 +85,7 @@ hatch_split   = -4;
 hatch_w       = 21;     // the battery (17 mm) goes in flat
 hatch_r       = 6;
 hatch_step    = [2, 2.0];   // flange still holds the rib slits' bridge band (1.3 mm)
+drop_step     = [2, 2.0];   // (drop_bay = true) likewise: the wall behind the drop door's magnet pockets
 hatch_magnet  = [4, 1];
 hatch_hook    = [16, 1.2, 14];   // 2 lines (body_lw 0.6): a thinner plate breaks up in vase mode
 ledge_len     = 6;

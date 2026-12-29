@@ -49,8 +49,8 @@
   <div class="split" data-pane="pr" role="separator" aria-orientation="vertical" aria-label="width of the tabs" tabindex="0" title="drag to change the width (double click: default)"></div>
   <aside id="right">
     <nav id="tabs">
-      <button data-tab="summary">Summary</button><button data-tab="report">Report</button><button data-tab="opt" title="in this browser, a few minutes: airfoils, sweep, twist, rods and hinges from simple estimates">Lightweight optimisation</button>
-      <button data-tab="server" title="with the local server, 10 minutes or more: vortex lattice, FEM and flutter, print check of every part, full report and build instructions">Heavyweight optimisation</button><button data-tab="export">Export STL</button><button data-tab="scad">.scad</button><button data-tab="help">Help</button>
+      <button data-tab="summary">Summary</button><button data-tab="report">Report</button><button data-tab="opt" title="in this browser, a few minutes: wing shape, carbon rods and hinges from simple estimates">Optimise</button>
+      <button data-tab="server" title="with the local server, 10 minutes or more: optimises with vortex lattice, FEM and flutter, checks every part, writes the full report and the build instructions">Optimise &amp; Analyse</button><button data-tab="export">Export STL</button><button data-tab="scad">.scad</button><button data-tab="help">Help</button>
     </nav>
     <div class="tab" id="t-summary">
       <div class="wait float" id="sumWait" role="status"><i class="spin"></i><span>computing the key figures…</span></div>
@@ -64,39 +64,44 @@
       <pre id="reportText" hidden></pre>
     </div>
     <div class="tab" id="t-opt" hidden>
-      <p class="hint">Coordinate descent on the trimmed glide ratio of the lifting-line estimate (<code>lib/estimate.scad</code>, as
-        <code>tools/optimize_wing.py</code>): each candidate is a complete design evaluated by the engine; infeasible ones (trim,
-        battery, stability, stall, spar / servo / hinge fit) are discarded. Then the carbon rods and the hinge stations are set for
-        the resulting wing, from beam estimates; the <i>Heavyweight optimisation</i> tab does it with FEM and flutter analysis.</p>
-      <h4>Airfoil candidates (each station of <code>airfoils</code>)</h4>
-      <div id="optAf" class="afgrid"></div>
-      <div class="form">
-        <label>Sweep candidates (°) <input id="optSweeps"></label>
-        <label>Twist law <select id="optTwist"><option value="load">spanwise load free (load_shape; the twist follows)</option><option value="prandtl">Prandtl washout polynomial</option></select></label>
-        <label>Washout candidates (°, Prandtl law) <input id="optWash"></label>
-        <label><input type="checkbox" id="optShape"> vary the twist shape (prandtl_twist_k, Prandtl law)</label>
-        <label>Static margins tried (%) <input id="optSms"></label>
-        <label>Battery position <select id="optBay"><option value="design">in the design's bay</option><option value="hatch">X −125 … 0 (1.86 m hatch)</option><option value="any">anywhere (ballast)</option></select></label>
-        <label><input type="checkbox" id="optNose"> lengthen the nose (<code>nose_ext</code>) where the battery must sit ahead of its bay, with a third fuselage section where the printer is too low for it</label>
-        <label>Limits the start design misses <select id="optLimits"><option value="start">no worse than the start</option><option value="strict">keep them (strict)</option></select></label>
-        <label>Yaw in a steady roll ≥ <input id="optYaw" type="number" step="0.005"></label>
-        <label>Hinge slot depth ≥ (mm) <input id="optHinge" type="number" step="0.5"></label>
-        <label><input type="checkbox" id="optRods"> then size the carbon rods (strength, tip deflection, flutter estimate)</label>
-        <label><input type="checkbox" id="optHinges"> then place the hinges of the elevons and flaperons</label>
-        <label>Rounds <input id="optRounds" type="number" min="1" max="10"></label>
-        <label>Workers <input id="optWorkers" type="number" min="1" max="32"></label>
+      <div class="modes" id="optWhat" role="radiogroup" aria-label="what to optimise">
+        <label><input type="radio" name="optWhat" value="all" checked><span><b>Everything</b><small>wing shape for the best glide ratio, then carbon rods and hinges</small></span></label>
+        <label><input type="radio" name="optWhat" value="structure"><span><b>Rods and hinges only</b><small>the wing's shape stays as it is</small></span></label>
       </div>
-      <h4>More variables</h4>
-      <div id="optExtra"></div>
-      <select id="optAddParam"></select>
-      <small class="hint">candidates: a list "1, 2, 3" or a range "lo : step : hi"</small>
       <div class="bar">
-        <button id="optRun" class="primary">Run</button><button id="optStruct" title="leave the wing's shape alone: only the carbon rods and the hinge stations (as ticked above)">Rods and hinges only</button><button id="optStop" disabled>Stop</button>
-        <button id="optApply" disabled title="write the best design's values into the parameters">Apply best</button>
+        <button id="optRun" class="primary big">Optimise</button><button id="optStop" hidden>Stop</button>
+        <button id="optApply" class="primary" hidden title="write the result into the parameters">Use the result</button>
         <span id="optProg"></span>
       </div>
       <div id="optMove" class="hint"></div>
-      <pre id="optLog"></pre>
+      <pre id="optLog" hidden></pre>
+      <p class="hint">Quick estimates in this browser. For strength, flutter and print checks and the full report use <b>Optimise &amp; Analyse</b>.</p>
+      <details id="optSettings"><summary>Settings</summary>
+        <p class="hint">Each candidate is a complete design, judged by its trimmed glide ratio (lifting line); those that miss trim, balance, stability, stall
+          or the fit of rods, servos and hinges are discarded.</p>
+        <h4>Airfoil candidates (each station of <code>airfoils</code>)</h4>
+        <div id="optAf" class="afgrid"></div>
+        <div class="form">
+          <label>Sweep candidates (°) <input id="optSweeps"></label>
+          <label>Twist law <select id="optTwist"><option value="load">spanwise load free (load_shape; the twist follows)</option><option value="prandtl">Prandtl washout polynomial</option></select></label>
+          <label>Washout candidates (°, Prandtl law) <input id="optWash"></label>
+          <label><input type="checkbox" id="optShape"> vary the twist shape (prandtl_twist_k, Prandtl law)</label>
+          <label>Static margins tried (%) <input id="optSms"></label>
+          <label>Battery position <select id="optBay"><option value="design">in the design's bay</option><option value="hatch">X −125 … 0 (1.86 m hatch)</option><option value="any">anywhere (ballast)</option></select></label>
+          <label><input type="checkbox" id="optNose"> lengthen the nose (<code>nose_ext</code>) where the battery must sit ahead of its bay, with a third fuselage section where the printer is too low for it</label>
+          <label>Limits the start design misses <select id="optLimits"><option value="start">no worse than the start</option><option value="strict">keep them (strict)</option></select></label>
+          <label>Yaw in a steady roll ≥ <input id="optYaw" type="number" step="0.005"></label>
+          <label>Hinge slot depth ≥ (mm) <input id="optHinge" type="number" step="0.5"></label>
+          <label><input type="checkbox" id="optRods"> size the carbon rods (strength, tip deflection, flutter estimate)</label>
+          <label><input type="checkbox" id="optHinges"> place the hinges of the elevons and flaperons</label>
+          <label>Rounds <input id="optRounds" type="number" min="1" max="10"></label>
+          <label>Workers <input id="optWorkers" type="number" min="1" max="32"></label>
+        </div>
+        <h4>More variables</h4>
+        <div id="optExtra"></div>
+        <select id="optAddParam"></select>
+        <small class="hint">candidates: a list "1, 2, 3" or a range "lo : step : hi"</small>
+      </details>
     </div>
     <div class="tab" id="t-export" hidden>
       <div class="exphead">
@@ -123,24 +128,23 @@
       <div class="srvline"><span id="srvStatus" role="status"></span><button id="srvConnect">Connect</button></div>
       <div id="srvSetup" hidden></div>
       <div id="srvBody" hidden>
-        <p class="hint">One run analyses your configuration, optimises it (wing shape, balance, carbon rods, hinges) into a <b>new</b> design,
-          analyses that too, checks that every part prints, and writes the reports. Your design is not changed.</p>
-        <ol id="srvFlow" class="flow"></ol>
+        <div class="modes" id="srvMode" role="radiogroup" aria-label="what to do">
+          <label><input type="radio" name="srvMode" value="all" checked><span><b>Optimise everything, then analyse</b><small>wing shape, balance, carbon rods and hinges, into a new design</small></span></label>
+          <label><input type="radio" name="srvMode" value="structure"><span><b>Optimise rods and hinges, then analyse</b><small>the wing's shape stays; into a new design</small></span></label>
+          <label><input type="radio" name="srvMode" value="analyse"><span><b>Analyse only</b><small>checks and reports of the design as it is</small></span></label>
+        </div>
         <div class="bar"><button id="srvRun" class="primary big">Run</button><button id="srvCancel" hidden>Stop</button><span id="srvTarget" class="hint"></span></div>
-        <details class="hint" id="srvOpts"><summary>Options</summary>
-          <label><input type="checkbox" id="srvAnalyse"> only analyse and document, do not optimise</label>
-          <label>Rounds of the shape search <input id="srvRounds" type="number" min="1" max="6" value="2" style="width:3.5em"></label>
-        </details>
+        <ol id="srvFlow" class="flow" hidden></ol>
         <div id="srvProgress" hidden>
           <div class="pbar" id="srvBar" role="progressbar" aria-label="progress of the run" aria-valuemin="0" aria-valuemax="100"><i></i></div>
           <div class="pline"><b id="srvPct"></b><span id="srvNow"></span><span id="srvLeft"></span></div>
           <div id="srvSteps"></div>
         </div>
         <div id="srvResult" class="srvcard" hidden></div>
-        <h4>Results in the repository</h4>
-        <div id="srvOut"></div>
+        <details id="srvResults"><summary>Earlier results</summary><div id="srvOut"></div></details>
         <details id="srvLogBox"><summary>Log</summary><pre id="srvLog"></pre></details>
-        <details id="srvExpert"><summary>Repository and single tasks</summary>
+        <details id="srvExpert"><summary>Advanced: single tools and repository files</summary>
+          <label>Rounds of the shape search <input id="srvRounds" type="number" min="1" max="6" value="2" style="width:3.5em"></label>
           <div class="bar"><select id="srvOpen" title="a design file of the repository"></select><button id="srvOpenBtn">Open</button>
             <button id="srvSave" title="write the generated design file into designs/">Save this design</button>
             <button id="srvSync" title="load lib/, designs/ and airfoils/ from the repository (after edits)">Reload the files</button><span id="srvSaved" class="hint"></span></div>
@@ -181,7 +185,7 @@
           <code>make report</code> writes it, to download as HTML, PDF or text.</li>
         <li>Your work is kept in this browser (local storage) between sessions.</li>
         <li>The VLM analysis, FEM study, print checks, optimisers with designed airfoils and the build instructions need Python:
-          start the local server in the repository (<code>start_server</code>), open <a href="http://localhost:8765/">http://localhost:8765/</a> and run them from its <b>Heavyweight optimisation</b> tab - or run
+          start the local server in the repository (<code>start_server</code>), open <a href="http://localhost:8765/">http://localhost:8765/</a> and run them from its <b>Optimise &amp; Analyse</b> tab - or run
           <code>make report</code> on the downloaded design.</li>
       </ul>
       <p class="hint" id="buildInfo"></p>

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bernhard Scholz
 // =====================================================================
-//  Design "wing1000_fin_winglet_rod3": wing1000_fin_winglet with 3 mm solid carbon rods for both spars
+//  Design "wing1000_fin_winglet_rod3": wing1000_fin_winglet with a 3 mm solid carbon rod as the rear spar and airfoils designed per station
 // =====================================================================
-//  One rod size for both spars: a 3 mm rod instead of the 4 mm main and the 2 mm rear rod. The bores,
-//  tubes, joiner and fuselage passages follow the rod diameters (spar_clearance as before).
+//  Rear spar: a 3 mm rod instead of the 2 mm one, through the tip joint into the winglet. The main spar was a 3 mm rod, too, until
+//  tools/aeroelastic.py found flutter at the dive speed: now the 5 x 3 mm tube of wing1000_fin_winglet. The bores, tubes, joiner and
+//  fuselage passages follow the rod diameters (spar_clearance as before).
 //  Airfoils designed per station and the spanwise load optimised (below).
 // =====================================================================
 include <wing1000_fin_winglet.scad>
@@ -33,8 +34,9 @@ load_shape = [-0.2989, 0.0583, 0.0201];
 optimize_args = "--moves afgen,load --sms 10 --bay design --hinge-min 1 --yaw-min start --af-name WL3";   // (make optimize)   // spanwise load at cl_design (A3/A1, A5/A1, A7/A1; the twist follows)
 
 /* [Spars] */
-main_spar_d   = 3;      // 3 mm solid carbon rod
-main_spar_gpm = 11;     // 3 mm solid carbon: pi/4 * 0.3^2 cm2 * 1.55 g/cm3 = 11 g/m
+main_spar_d   = 5;      // 5 x 3 carbon tube: with 3 mm rods for both spars the wing met body-freedom flutter at 25 m/s = V_D, whatever their
+main_spar_gpm = 19.5;   // length (tools/spar_opt.py); with the tube 34 m/s
+main_spar_end = 375;    // the rear rod alone runs on through the tip joint
 rear_spar_d   = 3;      // 3 mm solid carbon rod
 rear_spar_gpm = 11;
 rear_spar_end_pos = 42; // (was 48) the rear spar line runs forward toward the tip: the 3 mm rod's 5.2 mm tube needs

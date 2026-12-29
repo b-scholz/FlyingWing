@@ -149,7 +149,7 @@ if (o.elevon_root !== "true") fail("servo_place: " + JSON.stringify(o));
 await js(`localStorage.setItem("fw-designer", JSON.stringify({ base: "designs/wing2200_winglet_motor_sar.scad", name: "sar_e2e", title: "",
   overrides: { flaperon: "true", servo_place: '"fuselage"', flaperon_hinge_stations: "[0.4008, 0.4711, 0.6957, 0.8594]" } })); true`);
 await cdp("Page.reload"); await sleep(1500); await until(idle, "the 2.2 m design with flaps", 180);
-await js(`document.querySelector('[data-tab="opt"]').click(); document.querySelector("#optStruct").click(); true`);
+await js(`document.querySelector('[data-tab="opt"]').click(); document.querySelector('#optWhat input[value=structure]').click(); document.querySelector("#optRun").click(); true`);
 await until(`/^done/m.test(document.querySelector("#optLog").textContent)`, "rods and hinges", 180);
 const slog = await js(`document.querySelector("#optLog").textContent`);
 if (!/flaperon hinges: s .* instead of/.test(slog) || !/carbon rods:/.test(slog)) fail("rods and hinges: " + slog);

@@ -56,6 +56,9 @@ jobs:
       - name: The browser's carbon rod and hinge estimates (web/test/structure_check.mjs)
         run: node test/structure_check.mjs
         working-directory: web
+      - name: The openings in the part previews (web/test/preview_check.mjs)
+        run: node test/preview_check.mjs
+        working-directory: web
 
   # the launchers of the local server on each system: a fresh .venv, the page, the server's smoke test
   # (no macOS: its runners are not available to this repository, the job waits until it is cancelled and fails the run)

@@ -165,7 +165,9 @@ button.big { font-size: 15px; font-weight: 600; padding: 7px 26px; }
 .flow li b { display: block; } .flow li small { color: var(--mute); }
 .flow li.running { border-top-color: var(--accent); background: #eef4fd; } .flow li.done { border-top-color: var(--ok); }
 .flow li.done b::after { content: " ✓"; color: var(--ok); }
-#srvOpts label { display: block; margin: 4px 0; }
+.modes { display: grid; gap: 6px; margin: 4px 0 10px; } .modes label { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+.modes label:has(input:checked) { border-color: var(--accent); background: #eef4fd; } .modes b, .modes small { display: block; } .modes small { color: var(--mute); }
+#optSettings, #srvResults { margin-top: 10px; } #optSettings > summary, #srvResults > summary { cursor: pointer; }
 .pbar { height: 12px; border-radius: 6px; background: #e6ebf1; overflow: hidden; margin-top: 8px; }
 .pbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .6s; }
 .pline { display: flex; gap: 10px; margin: 5px 0; } .pline #srvNow { flex: 1; min-width: 0; color: var(--mute); }
@@ -179,4 +181,4 @@ button.big { font-size: 15px; font-weight: 600; padding: 7px 26px; }
 .srvcard .better { color: var(--ok); } .srvcard .worse { color: var(--warn); }
 a.btn { display: inline-block; border: 1px solid var(--line); border-radius: 4px; padding: 3px 9px; color: var(--ink); text-decoration: none; background: #fff; } a.btn:hover { border-color: var(--accent); }
 #srvSetup li { margin: 6px 0; } #srvSetup pre { background: #f7f9fb; border: 1px solid var(--line); padding: 6px; white-space: pre-wrap; user-select: all; margin: 4px 0; }
-#srvLogBox, #srvExpert { margin-top: 10px; } #srvLogBox summary, #srvExpert summary, #srvOpts summary { cursor: pointer; }
+#srvLogBox, #srvExpert { margin-top: 10px; } #srvLogBox summary, #srvExpert summary { cursor: pointer; }

@@ -27,7 +27,7 @@ include <../airfoils/eh2010_polar.scad>
 /* [Planform] */
 span          = 2500;
 body_width    = 200;    // bw 100: S = 1150
-root_chord    = 250;
+root_chord    = 262;    // (the depth the 14 mm main tube needs at its end)
 root_fillet   = 120;
 sweep         = 16.0;
 ell_fill      = 0.90;
@@ -51,7 +51,7 @@ servo_place   = "fuselage";   // fuselage servos drive the flaperons, wing servo
 hinge_pos     = 74;
 hinge_axis_s  = 1120;
 flaperon_sections = 2;  // root + mid: 466 mm
-flaperon_hinge_stations = [0.1283, 0.287, 0.35, 0.413, 0.5652, 0.6283, 0.6957, 0.7674, 0.8978];   // tools/aeroelastic.py: over the whole flap (s = 60 .. 414 mm),
+flaperon_hinge_stations = [0.1, 0.25, 0.3413, 0.4043, 0.4696, 0.5674, 0.6435, 0.787, 0.9304];   // tools/aeroelastic.py: over the whole flap (s = 47 .. 429 mm),
                         // clear of the servo's horn and of the sleeve beyond the part joint at s 233
 hinge_stations = [0.0754, 0.3232, 0.4315, 0.6837, 0.9];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
 horn_pad      = true;
@@ -68,11 +68,11 @@ fservo_case_aft = false;
 fservo_pod_in = 8;      // the pod reaches the cavity's height across the waist beside it
 
 /* [Spars] */
-main_spar_d   = 10;     // 10 x 8 carbon tube
-main_spar_gpm = 44;
+main_spar_d   = 14;     // 14 x 10 carbon tube: body-freedom flutter at 31 m/s (10 x 8 to s 1030: 19.5 m/s)
+main_spar_gpm = 120;
 rear_spar_d   = 3;      // 3 mm carbon rod
 rear_spar_gpm = 11;
-main_spar_end = 1030;   // into the tip section (s3 = 932)
+main_spar_end = 860;    // in the flap section (s2 = 699): the bare shell outboard of it carries -2.5 g; longer lowers the flutter speed
 rear_spar_end = 680;    // ends in mid2, short of the flap section's servo bay
 rear_spar_root_pos = 58;
 rear_spar_end_pos  = 52;
@@ -84,7 +84,7 @@ body_sections = [
   [0,  naca5("24112"), 624, -225],
   [31, naca5("24112"), 560, -178],
   [62, naca5("24111"), 390,  -92]];
-body_split    = 15;
+body_split    = 24;     // (body_tail as tall as the bed allows)
 hatch_x       = [-200, 225];
 hatch_split   = 0;
 hatch_w       = 48;
@@ -122,7 +122,7 @@ esc_mass      = 20;     // 20 A ESC (tools/propulsion.py), Rx and flight compute
 battery_pos   = "target";   // the battery sits where the CG is at target_sm
 wiring_mass   = 40;
 servo_mass    = 12;
-np_shift      = 26.2;   // VLM neutral point X 205.0 (winglets as lifting surfaces), lifting line 178.8
+np_shift      = 26.8;   // VLM neutral point X 208.7 (winglets as lifting surfaces), lifting line 181.9
 motor_shaft_d = 10;   // tools/propulsion.py: 2216-880, 9x4 folding, 4S
 motor_bolt_d = 4.0;   // tools/propulsion.py: 2216-880, 9x4 folding, 4S
 main_spar_root_pos= 42;   // main rod from 42 % at the root (to 25 % at its end): joiner and battery bay end 42 mm further aft, so the battery reaches the 10 % CG on the VLM neutral point (winglets as surfaces)

@@ -306,7 +306,7 @@ async function runEval() {
   waiting(true, "#viewWait", ...($("#dash").dataset.key === text ? [] : ["#sumWait"]), ...($("#reportFrame").dataset.key === text ? [] : ["#repWait"]));
   const t0 = performance.now();
   try {
-    const r = await preview.run({ type: "eval", path: WORK_PATH, text, part: state.view, side: "left", mode: "capture", values: [...SUMMARY_NAMES, "ALL_PARTS", "bed"] });
+    const r = await preview.run({ type: "eval", path: WORK_PATH, text, part: state.view, side: "left", mode: "capture", cuts: state.view === "exploded", values: [...SUMMARY_NAMES, "ALL_PARTS", "bed"] });
     if (seq !== evalSeq) return;
     state.last = r;
     state.parts = r.parts || [];
@@ -550,8 +550,9 @@ const optStructure = (ov, o, ctl) => optimizeStructure({ ov, want: { rods: o.rod
   evalText: (text, name = "STR_TXT") => optPool.run({ type: "opt", path: WORK_PATH, text, snippet: "", values: [name] }).then((r) => r.values[name]),
   numbers: (v) => optPool.run({ type: "opt", path: WORK_PATH, text: designText(v), snippet: `${REPORT_SCAD}\nRD_TXT = str(RD);`, values: ["RD_TXT"] }).then((r) => reportData(r.values.RD_TXT, state.name)),
   failures: (v) => optPool.run({ type: "eval", path: WORK_PATH, text: designText(v), part: "none", mode: "report" }).then((r) => cleanLines(r.echo).filter(isFail)) });
-async function startOpt(structOnly = false) {
+async function startOpt() {
   if (optRun) return;
+  const structOnly = $("#optWhat input:checked").value === "structure";
   const o = { ...state.opt };
   const num = (n) => parseFloat(state.overrides[n] ?? state.params.find((p) => p.name === n)?.expr);
   o.twist = o.twist || "load";
@@ -569,7 +570,7 @@ async function startOpt(structOnly = false) {
   const t0 = performance.now();
   const ctl = { stop: false };
   optRun = ctl;
-  $("#optRun").disabled = $("#optStruct").disabled = true; $("#optStop").disabled = false; $("#optApply").disabled = true;
+  $("#optRun").disabled = true; $("#optStop").hidden = false; $("#optApply").hidden = true; $("#optLog").hidden = false; $("#optProg").textContent = "";
   const evalState = async (s) => {
     const text = designText(stateOverrides(s));
     const r = await optPool.run({ type: "opt", path: WORK_PATH, text, snippet: snip, values: ["__opt"] });
@@ -581,8 +582,8 @@ async function startOpt(structOnly = false) {
     if (structOnly) {
       $("#optMove").textContent = "carbon rods and hinges";
       const struct = await optStructure({}, { rods: o.rods, hinges: o.hinges }, ctl), any = Object.keys(struct.ov).length > 0;
-      state.optBest = { struct }; $("#optApply").disabled = !any;
-      optLog(any ? 'done: "Apply" writes them into the design' : "done: nothing to change");
+      state.optBest = { struct }; $("#optApply").hidden = !any;
+      optLog(any ? 'done: "Use the result" writes them into the design' : "done: nothing to change");
       return;
     }
     const res = await optimize({ start, cand, o, evalState, log: optLog, stopped: () => ctl.stop,
@@ -592,13 +593,13 @@ async function startOpt(structOnly = false) {
       res.struct = await optStructure(shapeOverrides(res), o, ctl).catch((e) => { optLog(`carbon rods and hinges: not done (${e.message})`); return null; });
     }
     state.optBest = res;
-    $("#optApply").disabled = !(res.res.s > 0);
-    optLog(res.res.s > 0 ? `done: L/D ${res.res.r.ld.toFixed(2)} - "Apply" writes the result into the design` : `done: no feasible design found - the closest one still misses: ${res.res.why}`);
+    $("#optApply").hidden = !(res.res.s > 0);
+    optLog(res.res.s > 0 ? `done: L/D ${res.res.r.ld.toFixed(2)} - "Use the result" writes it into the design` : `done: no feasible design found - the closest one still misses: ${res.res.why}`);
   } catch (e) {
     optLog("error: " + e.message);
   } finally {
     optRun = null;
-    $("#optRun").disabled = $("#optStruct").disabled = false; $("#optStop").disabled = true; $("#optMove").textContent = "";
+    $("#optRun").disabled = false; $("#optStop").hidden = true; $("#optMove").textContent = "";
   }
 }
 // the parameters of the search's result
@@ -656,7 +657,7 @@ function renderExportList() {
     if (!js.length) continue;
     box.append(el("h4", {}, title), el("div", { class: "pgrid" }, js.map((j) => {
       const canvas = el("canvas", { title: "drag to turn, click to enlarge", role: "img", "aria-label": `preview of ${j.name}` });
-      const pv = new PartPreview(canvas); previews.view.set(j.name, pv);
+      const pv = new PartPreview(canvas, /^(body|hatch)_/.test(j.name) ? Math.PI - 0.5 : -0.5); previews.view.set(j.name, pv);   // (the fuselage from above: the fin's groove, the hatch)
       canvas.addEventListener("click", () => { if (!pv.moved) enlarge(j.name); });
       const cb = el("input", { type: "checkbox", value: j.name }); cb.checked = !off.has(j.name);
       return el("div", { class: "pcard", id: `x-${j.name}` }, el("label", {}, cb, el("b", {}, j.name.replace(/_/g, " "))), canvas,
@@ -697,7 +698,7 @@ function showExport() {
     const card = $(`#x-${CSS.escape(j.name)}`), done = () => { if (previews.key === key) card.classList.remove("drawing"); };
     cell(j.name, "st").textContent = "preview…"; card.classList.add("drawing");
     try {
-      const r = await partPool.run({ type: "eval", path: WORK_PATH, text, part: j.part, side: j.side || "left", mode: "capture", values: [] });
+      const r = await partPool.run({ type: "eval", path: WORK_PATH, text, part: j.part, side: j.side || "left", mode: "capture", cuts: true, values: [] });
       if (previews.key !== key) return;
       previews.src.set(j.name, { meshes: r.meshes });
       if (cell(j.name, "st")?.textContent === "preview…") cell(j.name, "st").textContent = "";
@@ -857,7 +858,6 @@ function init() {
   $("#dlReportHtml").onclick = () => downloadReport("html");
   $("#dlReportPdf").onclick = () => downloadReport("pdf");
   $("#optRun").onclick = () => startOpt();
-  $("#optStruct").onclick = () => startOpt(true);
   $("#optStop").onclick = () => { if (optRun) optRun.stop = true; };
   $("#optApply").onclick = applyOpt;
   $("#expRun").onclick = exportStl;

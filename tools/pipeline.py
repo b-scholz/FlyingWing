@@ -12,7 +12,7 @@
 The design itself is not changed. Needs Python (requirements.txt) and Node.js only; desktop OpenSCAD, when it is there, adds the
 pictures of the assembly and the exploded views. AVL and XFOIL are never called (FW_EXTERNAL=0).
 
-usage: tools/pipeline.py designs/x.scad [--to NAME] [--no-optimise] [--jobs N] [--rounds 2] [--no-pictures]
+usage: tools/pipeline.py designs/x.scad [--to NAME] [--no-optimise | --keep-shape] [--jobs N] [--rounds 2] [--no-pictures]
 
 Prints the tools' output and, for the server's progress bar, lines "@progress {json}": {pct, phase, phases, running, done, total, left}
 (left: seconds, estimated from the times of earlier runs, output/.times.json). The result: output/<new>/report/run.json, <new>_documents.zip.
@@ -152,6 +152,7 @@ class Runner:
                 left[s.name] = s.rest(now) + max([chain(t) for t in S if s.name in t.needs], default=0)
             return left[s.name]
         rest = max(max((chain(s) for s in S), default=0), sum(s.rest(now)*s.cores for s in S)/self.cores)
+        self.phases = by
         p = dict(pct=round(min(99.0, pct), 1), phase=PHASES[min((s.phase for s in run), default=3)], running=[s.title for s in run],
                  done=sum(s.took is not None for s in S), total=len(S), left=round(rest), phases=by)
         with self.lock:
@@ -295,9 +296,11 @@ def plan(design, new, a):
         S += [Step("copy", "New design file", 1, lambda say: copy_design(ab(design), ab(d1), say), secs=1, must=True),
               Step("shape", "Wing shape: airfoils, twist, sweep, fins", 1, tool("optimize_vlm.py", "--design", d1, "--apply", "--min-gain", "1", "--no-structure", "--rounds", str(a.rounds), "--jobs", str(par),
                    *[x for x in D.tool_args(design, "optimize_vlm_args")]), ["copy"], secs=300, cores=par),
-              Step("balance", "Balance and fits", 1, lambda say: (a.quick or set_np_shift(d1, say), fix(d1, say))[1], ["shape"], secs=60, cores=2),
+              Step("balance", "Balance and fits", 1, lambda say: (a.quick or set_np_shift(d1, say), fix(d1, say))[1], ["copy" if a.keep_shape else "shape"], secs=60, cores=2),
               Step("structure", "Carbon rods and hinges", 1, tool("optimize_structure.py", d1, "--apply", "--jobs", str(par)), ["balance"], secs=240, cores=par),
               Step("refit", "Balance and fits with the new rods", 1, lambda say: fix(d1, say), ["structure"], secs=10, must=False)]
+        if a.keep_shape:
+            S = [s for s in S if s.name != "shape"]
         ready = ["refit", "copy"]
     else:
         ready = []
@@ -358,6 +361,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("design"); ap.add_argument("--to", default=None, help="name of the new design (default: <name>_opt)")
     ap.add_argument("--no-optimise", dest="optimise", action="store_false", help="analyse and document the design as it is")
+    ap.add_argument("--keep-shape", action="store_true", help="optimise the carbon rods and the hinges only (and the balance): the wing's shape stays")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4); ap.add_argument("--rounds", type=int, default=2, help="rounds of the shape search")
     ap.add_argument("--no-pictures", dest="pictures", action="store_false", help="no OpenSCAD pictures")
     ap.add_argument("--plan", action="store_true", help="list the steps, run nothing")
@@ -391,7 +395,7 @@ def main():
     res = dict(design=info["design"], new=new, seconds=round(time.time() - t0), missing=bad, vase="vase: OK" in txt("vase_check.txt") if txt("vase_check.txt") else None, geometry="geometry: OK" in txt("geometry_check.txt") if txt("geometry_check.txt") else None,
                metrics=cmp_.get("metrics", []), watch=watch(steps, out), documents=f"{new}_documents.zip", html=os.path.exists(os.path.join(out, "report.html")), pdf=os.path.exists(os.path.join(out, "report.pdf")))
     json.dump(res, open(os.path.join(out, "run.json"), "w"), indent=1)
-    print("@progress " + json.dumps(dict(pct=100, phase="Done", running=[], done=len(steps), total=len(steps), left=0)), flush=True)
+    print("@progress " + json.dumps(dict(pct=100, phase="Done", running=[], done=len(steps), total=len(steps), left=0, phases=R.phases)), flush=True)
     print(f"finished after {res['seconds']/60:.0f} min: output/{new}/report/report.html, output/{new}/{res['documents']}"
           + (f"\nnot available: {', '.join(bad)}" if bad else ""), flush=True)
     sys.exit(0 if res["html"] else 1)

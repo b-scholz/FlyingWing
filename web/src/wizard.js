@@ -92,7 +92,9 @@ const ADAPT = {
   // to end ahead of the slot (a vase part cannot have both cut over the same X)
   drop(base, d, ov) {
     const B = base.values, V = d.values;
-    const k = nums(B.root_chord)[0]/nums(V.root_chord)[0];
+    const L = nums(V.drop_x)[1] - nums(V.drop_x)[0];
+    // (not longer than the printer can stand its door up: the door is some 6 mm longer than the slot, more where the slot is pointed)
+    const k = Math.min(nums(B.root_chord)[0]/nums(V.root_chord)[0], ((nums(ov.bed ?? B.bed)[2] || 250) - 6)/L);
     const dx = nums(V.drop_x).map((x) => x*k), pl = nums(V.payload), ps = nums(V.payload_size);
     ov.drop_x = vecs(dx);
     ov.drop_w = r1(nums(V.drop_w)[0]*k);
@@ -133,7 +135,7 @@ const ADAPT = {
 const NP_SHIFT = {
   wing1000_fin_motor: [7.8, 13.2], wing1000_fin_motor_bodyservo: [7.7, 11.4], wing1000_fin: [7.7, 11.4],
   wing1000_fin_winglet: [7.7, 11.2], wing1000_fin_winglet_rod3: [7.7, 11.4], wing1000_fin_winglet_motor_fpv: [5.1, 7.9],
-  wing1860_fin_motor: [10.4, 15.0], wing2200_winglet_motor_sar: [10.8, 25.0], wing2500_winglet_motor_flaperon: [11.7, 26.2],
+  wing1860_fin_motor: [10.4, 15.0], wing2200_winglet_motor_sar: [10.8, 25.0], wing2500_winglet_motor_flaperon: [11.7, 26.8],
 };
 const short = (p) => p.replace(/^designs\/|\.scad$/g, "");
 

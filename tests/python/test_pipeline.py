@@ -64,13 +64,20 @@ def test_names_and_foreign_files(tmp_path, monkeypatch):
 
 
 def test_plan_has_no_external_programs():
-    a = P.argparse.Namespace(optimise=True, jobs=8, rounds=1, pictures=False, quick=False)
+    a = P.argparse.Namespace(optimise=True, jobs=8, rounds=1, pictures=False, quick=False, keep_shape=False)
     S, info = P.plan("designs/wing1000_fin_motor.scad", "w_opt", a)
     names = [s.name for s in S]
     assert len(set(names)) == len(names) and all(n in names[:i] for i, s in enumerate(S) for n in s.needs)
     cmds = " ".join(" ".join(s.cmd) for s in S if isinstance(s.cmd, list))
     assert "avl" not in cmds and "xfoil" not in cmds and "--no-structure" in cmds and "optimize_structure.py" in cmds
     assert P.Runner(S, 4).env["FW_EXTERNAL"] == "0"
+
+
+def test_plan_keeps_the_shape():
+    a = P.argparse.Namespace(optimise=True, jobs=8, rounds=1, pictures=False, quick=False, keep_shape=True)
+    S, _ = P.plan("designs/wing1000_fin_motor.scad", "w_opt", a)
+    names = [s.name for s in S]
+    assert "shape" not in names and "structure" in names and all(n in names[:i] for i, s in enumerate(S) for n in s.needs)
 
 
 def test_external_programs_off(monkeypatch):

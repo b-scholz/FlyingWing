@@ -21,7 +21,7 @@ flap_len      = 217;  // outboard flap section (print height = flap_len + sleeve
 
 /* [Elevon (separate part, slotted flat hinges)] */
 hinge_axis_s  = 620;  // outboard axis station in the tip (keeps the axis inside the thin, twisted tip)
-hinge_stations = [0.1701, 0.3775, 0.7561, 0.9317];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
+hinge_stations = [0.0531, 0.3808, 0.6599, 0.8223];   // tools/aeroelastic.py: hinge layout from the FEM beam on the VLM elevon loads
 flaperon_hinge_stations= [];  // flat hinges of the flaperon, fractions of its span, off the part joints and outboard of the
 
 /* [Spars] */
@@ -29,7 +29,7 @@ main_spar_end = 564;  // span from root face where the main tube ends (40 mm int
 rear_spar_end = 371;  // must end inside the flap section, its tube wall >= 1 mm from the concave hinge face (which
 
 /* [Servo bay (flap section)] */
-servo_span_pos= 0.2903;  // fraction of flap section length (inboard where airfoil is thickest)
+servo_span_pos= 0.36;  // fraction of flap section length: far enough outboard for a hinge inboard of the horn (the elevon's free end there sagged most)
 
 /* [Mass & CG estimate] */
 battery_pos   = "target";  // or an X (mm): battery centre as built ("auto": as near the zero-trim

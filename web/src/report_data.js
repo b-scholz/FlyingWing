@@ -5,7 +5,7 @@
 //                           `make report`) -> {sc, polar, items, ...}
 //  performance(D)           speeds, sink, thrust and climb along the polar
 //  reportMarkdown(D, info)  the report as Markdown: sections, tables and explanations as `make report` writes them.
-//                           What needs the VLM / FEM (sections 7 and 9-14) is named, not computed.
+//                           What needs the VLM / FEM (its sections 7 and 9-14) is left out: the full report has it.
 //  web/test/report_parity.mjs compares the text with make_report.py's on the same data.
 // =====================================================================
 import { parseChecks, bomRows, CHECK_GROUPS } from "./checks.js";
@@ -159,7 +159,7 @@ export function reportMarkdown(D, info) {
 
   // ---- notes
   const warn = [];
-  if (info.fails.length) warn.push(`${info.fails.length} design check${info.fails.length > 1 ? "s" : ""} failed: see [Parts and checks](#8-parts-and-checks)`);
+  if (info.fails.length) warn.push(`${info.fails.length} design check${info.fails.length > 1 ? "s" : ""} failed: see [Parts and checks](#7-parts-and-checks)`);
   if (bayShort) warn.push(`the battery would have to sit at X ${fx(sc.X_BATT_TGT)} mm for the target static margin of ${g(sc.target_sm)} %, outside its bay; as built the margin is ` +
     `${fx(smB, 1)} % (${smSrc})` + (noseW >= 1 ? `: about ${fx(noseW)} g of nose weight would restore the target` : "") + " (see [Weights and balance](#3-weights-and-balance))");
   else if (smB < 5) warn.push(`static margin as built only ${fx(smB, 1)} % (${smSrc})`);
@@ -167,7 +167,7 @@ export function reportMarkdown(D, info) {
 
   const md = [`# ${name}: design report`, "", info.stamp, "",
     "**Contents:** [At a glance](#at-a-glance) · [1 Overview](#1-overview) · [2 Configuration](#2-configuration) · [3 Weights and balance](#3-weights-and-balance) · [4 Performance](#4-performance) · " +
-    "[5 Spanwise loading](#5-spanwise-loading) · [6 Stability](#6-stability) · [7 Dynamic modes](#7-dynamic-modes) · [8 Parts and checks](#8-parts-and-checks) · " +
+    "[5 Spanwise loading](#5-spanwise-loading) · [6 Stability](#6-stability) · [7 Parts and checks](#7-parts-and-checks) · " +
     (info.est ? "[Flight and load estimates](#flight-and-load-estimates) · " : "") +
     "[9–14 Structure to flight controller](#9-14-structure-to-flight-controller) · [Appendix: all parameters](#appendix-all-parameters)", ""];
   if (warn.length) md.push("> **Notes**", ">", ...warn.map((w) => `> * ${w}`), "");
@@ -247,8 +247,7 @@ export function reportMarkdown(D, info) {
     "### Speeds", "", table(["", "V (m/s)", ""], spd, ["l", "r", "l"]), "",
     "*In a steady glide the sink rate is V/(L/D), and V ∝ 1/√CL. **Best glide** (the flattest path, for distance) is where L/D peaks; **minimum sink** (the longest time aloft, for thermals) lies at a " +
     `higher CL and a lower speed, where CL^1.5/CD peaks: ${fx(p.v_minsink, 1)} m/s against ${fx(p.v_bestld, 1)} m/s. Stall comes ${fx(p.v_minsink - p.v_stall, 1)} m/s below the minimum-sink speed, a comfortable ` +
-    `but not large margin for circling (the inner wing flies slower). The stall speed follows from the CL at which the first wing strip reaches its cl_max (CL ${fx(sc.CL_STALL, 2)}); the trimmed VLM value ` +
-    "includes the elevon deflection that trim needs at that CL.*", "",
+    `but not large margin for circling (the inner wing flies slower). The stall speed follows from the CL at which the first wing strip reaches its cl_max (CL ${fx(sc.CL_STALL, 2)}).*`, "",
     "### Polars", "", "![polars](polar.png)", "",
     `*Drag breakdown at the design point (CL ${g(cld)}): induced ${fx(cdi, 4)} (${fx(cdi / cdt * 100)} %), profile ${fx(cdp, 4)} (${fx(cdp / cdt * 100)} %), fin, tail cone and base ${fx(cdb, 4)} ` +
     `(${fx(cdb / cdt * 100)} %). Induced drag grows with CL², profile drag only slowly: the L/D maximum lies where they are of similar size (at best glide, CL ${fx(clb, 2)}: induced ${fx(cdiB, 4)}, profile ` +
@@ -282,12 +281,8 @@ export function reportMarkdown(D, info) {
     `(${sc.CN_ROLL > 0 ? "proverse" : "adverse: the nose swings out of the turn first"}). The **spiral** criterion Cl_β·Cn_r − Cn_β·Cl_r (${sg(sc.SPIRAL * 1e6)}·10⁻⁶) is ` +
     `${sc.SPIRAL > 0 ? "positive: the wing levels itself" : "negative or zero: the bank slowly tightens unless corrected, normal and harmless if slow"}.*`, "");
 
-  // ================================================================ 7 modes
-  md.push("## 7 Dynamic modes", "",
-    "(needs the vortex-lattice analysis, which does not run in the browser: `make vlm`, or the full report from the **Heavyweight optimisation** tab)", "");
-
-  // ================================================================ 8 parts and checks
-  md.push("## 8 Parts and checks", "",
+  // ================================================================ 7 parts and checks
+  md.push("## 7 Parts and checks", "",
     `Design checks (\`lib/report.scad\`): **${info.fails.length ? `${info.fails.length} FAILED` : "OK"}**.` + (info.warns.length ? ` ${info.warns.length} warning${info.warns.length > 1 ? "s" : ""}.` : ""), "");
   const checks = [...info.fails.map((l) => ["failed", l]), ...info.warns.map((l) => ["warning", l])];
   if (checks.length) md.push(table(["check", "message"], checks.map(([a, l]) => [`**${a}**`, l.replace(/\|/g, "\\|")]), ["l", "l"]), "");
@@ -308,13 +303,6 @@ export function reportMarkdown(D, info) {
 
   // ================================================================ estimates
   if (info.est) md.push(flightMarkdown(D, p, info.est));
-
-  // ================================================================ 9-14
-  md.push("## 9–14 Structure to flight controller", "",
-    "These sections need the vortex-lattice and finite-element analyses of the desktop tools. `make report` with the downloaded design (or the **Heavyweight optimisation** tab) writes the full report with them:", "",
-    table(["section", "analysis", "command"], [["9 Structure", "FEM of the wing: load limits, impacts, joints", "`make fem`"], ["10 Aeroelastics and hinges", "flutter, divergence, elevon effectiveness, hinge stations, carbon rods", "`make aeroelastic`, `make spars`"],
-      ["11 Propulsion", p.motor ? "motor, propeller and battery combinations" : "(glider: no motor)", "`make propulsion`"], ["12 Flight checks", "flexible trim, servo torque, CG envelope, stall, gusts, tumbling", "`make flight`"],
-      ["13 Service loads", "vibration, landing, hand launch, heat", "`make service`"], ["14 Flight controller", "parameters for INAV, ArduPilot and PX4", "`make fc`"]], ["l", "l", "l"]), "");
 
   // ================================================================ appendix
   md.push("## Appendix: all parameters", "");

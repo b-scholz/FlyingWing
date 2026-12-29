@@ -28,3 +28,9 @@ check("it clears the payload", min([for (X = [FIN_XE:1:PL_X[1]]) fg_s(X) - PL_ZC
 check("it stays above the cavity's floor", min([for (X = fin_xs) fg_s(X) - fin_cav(X)[0]]) >= 0.5, FG_A);
 // (the same deep pod: the joiner's halves would be too tall for the hatch with feet down to its floor)
 check("the joiner still goes in through the hatch", min(JB_FIT) >= 0 && min(JN_FIT) >= 0, [JB_FIT, JN_FIT], ">= 0");
+// the tail cone beside a deep pod: its two skins do not cross at the side edges, the cavity stays inside the wall
+cn_xs = [for (k = [1:19]) lerp(tail_x, CONE_X1, k/20)];
+check("cone: the upper skin stays above the lower one", min([for (X = cn_xs) let(r = cone_ring(X)) min([for (k = [0:CN_M]) r[k][1] - r[2*CN_M + 1 - k][1]])]) >= 0.7);
+check("cone: a wall of cone_wall below the cavity", min([for (X = cn_xs) let(r = cone_ring(X), q = cone_cav(X), lo = [for (k = [CN_M + 1:2*CN_M + 1]) r[k]])
+      min([for (k = [CN_M + 1:2*CN_M + 1]) q[k][1] - lookup(q[k][0], lo)])]) >= 0.95*cone_wall);
+check("two lines of wall behind the drop door's magnets", body_wall - DR_F - HM_D >= 0.7, [body_wall, DR_F, HM_D]);
