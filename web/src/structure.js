@@ -10,6 +10,7 @@
 //  mu = m / (rho S MAC) and the pitch radius of gyration ry = sqrt(Iyy / m) / MAC, fitted to 401 layouts of the eight supplied wings
 //  from tools/spar_opt.py (within -11 .. +19 %), less 10 %. An estimate - `make spars` computes it.
 //  gather(evalText, text, ov)   the numbers from the engine (two runs: the design, and slot depths over the span)
+//  gatherOwn(text, D)           the same from one run, without the slot depths elsewhere
 //  placeHinges(X, su)           {cur, uCur, best, u, isNew, faults}
 //  sizeRods(X)                  {cur, list: layouts that pass, lightest first, why}
 // =====================================================================
@@ -47,15 +48,20 @@ STR_TXT = str([[["s2", s2], ["s3", s3], ["S", S], ["S_END", STR_END], ["bw", bw]
 `;
 const GRID = "[for (k = [0:80]) k/80]";
 // evalText(text, names) -> the values; designOf(overrides) -> the design text; D: the report's numbers of the same design
+const parse = (t) => JSON.parse(t.replace(/undef/g, "null").replace(/\b(nan|-?inf)\b/g, "null"));
 export async function gather(evalText, designOf, ov, D) {
-  const parse = (t) => JSON.parse(t.replace(/undef/g, "null").replace(/\b(nan|-?inf)\b/g, "null"));
   const [a, b] = await Promise.all([evalText(designOf(ov) + SNIPPET), evalText(designOf({ ...ov, hinge_stations: GRID, flaperon_hinge_stations: GRID }) + SNIPPET)]);
-  const [scal, surf, pins, joints, hinges, st, wm, wsec, ld] = parse(a), depth = parse(b)[4], sc = Object.fromEntries(scal);
+  return assemble(parse(a), parse(b)[4], D);
+}
+// from one run (its STR_TXT): the slot depths at the design's own hinges only - enough to judge them, not to move them
+export const gatherOwn = (text, D) => assemble(parse(text), null, D);
+function assemble([scal, surf, pins, joints, hinges, st, wm, wsec, ld], depth, D) {
+  const sc = Object.fromEntries(scal);
   const X = { sc, D, pins, joints, wm, wsec, ld: ld.sort((p, q) => p[0] - q[0]), st: st.map(([s, c, tm, tr, ring]) => ({ s, c, tm, tr, ...section(ring, sc.lw) })), surf: [] };
-  let at = depth.length;
+  let at = depth?.length;
   for (const [name, s0, s1, fs, free, sts] of surf) {                 // (depth: the flaperon's stations first, then the elevon's)
     at -= 81;
-    const S = { name, s0, s1, fs: !!fs, dep: depth.slice(at, at + 81), st: sts.map(([s, c, cf, ring]) => ({ s, c, cf, ...section(ring, sc.lw) })) };
+    const S = { name, s0, s1, fs: !!fs, dep: depth ? depth.slice(at, at + 81) : hinges.filter((h) => h[0] >= s0 && h[0] <= s1).sort((p, q) => p[0] - q[0]), st: sts.map(([s, c, cf, ring]) => ({ s, c, cf, ...section(ring, sc.lw) })) };
     S.hs = hinges.filter((h) => h[0] >= s0 && h[0] <= s1).map((h) => h[0]);
     S.free = free.map(([p, q], j) => { const z = S.hs.map((h) => zone(sc, h)).filter((u) => u[1] > p && u[0] < q); const lo = S.fs && j === 0 ? p : Math.min(p, ...z.map((u) => u[0])), wj = joints.find((q) => q > s0 + 5 && q < s1 - 5 && q <= lo && lo < q + sc.slh + 1);
       return [wj === undefined ? lo : wj + sc.slh + 1, Math.max(q, ...z.map((u) => u[1]))]; });
@@ -250,12 +256,12 @@ export function rodModel(X) {
   return M;
 }
 export const VREQ = MARGIN * ASSUME.vd;
-export function sizeRods(X) {
+export function sizeRods(X, strict = false) {
   const { sc } = X, M = rodModel(X), cur = M.check(M.cur), lo = sc.two ? Math.max(sc.s2 + 15, 0.25 * sc.S_END) : 0.25 * sc.S_END;
   const hiM = sc.winglet ? sc.S_END - 6 : sc.S - sc.tip_cap - 5, hiR = sc.winglet ? sc.S_END - 6 : (sc.s3 > sc.s2 ? sc.s3 : sc.S) - 5, hiRb = Math.min(hiR, sc.rear_hi);
   const ends = (hi, own) => [...new Set([...[0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((f) => Math.round(Math.min(hi, Math.max(lo, f * sc.S_END)))), own])];
   // the limits; one that the design's own rods miss is asked for no better than they have it
-  const lim = { defl: Math.max(DEFL, cur.defl * 1.01), vtip: Math.min(VTIP, cur.vtip * 0.99) };
+  const lim = strict ? { defl: DEFL, vtip: VTIP } : { defl: Math.max(DEFL, cur.defl * 1.01), vtip: Math.min(VTIP, cur.vtip * 0.99) };
   const why = (l) => [...(l.rods > 1 ? ["rods too weak"] : []), ...(l.shell > 1 ? ["shell too weak beyond the rods"] : []), ...(l.defl > lim.defl ? [`tip deflection ${l.defl.toFixed(0)} %`] : []),
     ...(l.vtip < lim.vtip ? ["landing on a tip"] : []), ...(l.v < VREQ ? [`flutter near ${l.v.toFixed(0)} m/s`] : [])];
   const pass = [];
@@ -271,7 +277,7 @@ export const rodOverrides = (l) => ({ main_spar_d: String(l.md[0]), main_spar_gp
 
 // ---------------------------------------------------------------- the optimiser's last step
 // ov: the overrides of the design so far; designOf(ov) -> its text; evalText(text, name) -> a value of the engine; numbers(ov) -> its
-// report's numbers D; failures(ov) -> the failing lines of its design report. want: { rods, hinges }.
+// report's numbers D; failures(ov) -> the failing lines of its design report. want: { rods, hinges, strict: the full limits first }.
 // -> { ov: the overrides to add, rods, hinges, notes }. Nothing is returned that adds a failure to the design report.
 const subject = (l) => l.split(/[:(\d]/)[0].trim();
 export async function optimizeStructure({ ov = {}, designOf, evalText, numbers, failures, want, log = () => {}, batch = 6, stopped = () => false }) {
@@ -279,7 +285,8 @@ export async function optimizeStructure({ ov = {}, designOf, evalText, numbers, 
   const X = await gather(evalText, designOf, ov, await numbers(ov)), out = { ov: {}, notes: [] }, note = (t) => { out.notes.push(t); log(t); };
   const mm = (v) => v.map((s) => s.toFixed(0)).join(", "), name = (l) => `main ${rodText(l.md)} to s ${l.me.toFixed(0)}, rear ${rodText(l.rd)} to s ${l.re.toFixed(0)} (${l.mass.toFixed(0)} g)`;
   if (want.rods) {
-    const r = sizeRods(X), ok = !r.why.length, list = r.pass.filter((l) => !ok || l.mass < 0.95 * r.cur.mass);
+    let r = sizeRods(X, want.strict); if (want.strict && r.why.length && !r.pass.length) r = sizeRods(X);
+    const ok = !r.why.length, list = r.pass.filter((l) => !ok || l.mass < 0.95 * r.cur.mass);
     let best = null;
     for (let k = 0; k < Math.min(list.length, 10 * batch) && !best && !stopped(); k += batch) {
       const ls = list.slice(k, k + batch), good = await Promise.all(ls.map((l) => fine(rodOverrides(l)).catch(() => false)));

@@ -150,6 +150,9 @@ dialog.wizard::backdrop { background: rgba(20,28,38,.55); }
 .wzb.ok { color: var(--ok); background: #e7f6ed; } .wzb[hidden] { display: none; }
 .wzb.bad { color: var(--err); background: #fdecea; } .wzb.busy { color: var(--mute); background: #eef1f4; font-weight: 400; }
 .wzres .fail { color: var(--err); padding: 3px 6px; border-left: 3px solid var(--err); background: #fdf0ee; margin: 3px 0; font-size: 12px; }
+.rpf p, #repairDlg .chk p { margin: 3px 0; } .rpf select { max-width: 100%; } .rpf label { font-size: 12.5px; } .wzsteps li.past { color: var(--ink); }
+.rpspin { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: rpturn 1s linear infinite; } @keyframes rpturn { to { transform: rotate(360deg); } }
+.rpt { width: 100%; margin-bottom: 8px; } .rpt th { text-align: right; } .rpt tr.changed td { font-weight: 600; }
 /* local server tab */
 #srvStatus.ok { color: var(--ok); } #srvStatus.err { color: var(--err); }
 .srvtasks { flex-wrap: wrap; gap: 6px; }

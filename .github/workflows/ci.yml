@@ -66,6 +66,12 @@ jobs:
       - name: The Wingspan and Printer settings on every design (web/test/span_check.mjs)
         run: node test/span_check.mjs
         working-directory: web
+      - name: The repair wizard's lattice against AVL and its repairs (web/test/repair_check.mjs)
+        run: node test/repair_check.mjs
+        working-directory: web
+        env:
+          FW_CASES: 2
+          FW_JOBS: 2
 
   # the launchers of the local server on each system: a fresh .venv, the page, the server's smoke test
   # (no macOS: its runners are not available to this repository, the job waits until it is cancelled and fails the run)

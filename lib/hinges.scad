@@ -76,8 +76,10 @@ function hs_depth(side, i) =
              // (beside the wing servo's bay, a diamond: the zone's webs would cut the bay's roof and floor into islands)
              [max(1, hs_bay(i))]));
 // room for slot i's depth between the wing servo's bay (a diamond, bay_hd()) and the hinge face, with the zone's webs (99: not beside it)
-function hs_bay(i) = !WS ? 99 : let(c = servo_cell(), hd = bay_hd(), sc = hs_s(i))
-  min([99, for (k = [0:6]) let(s = lerp(sc - HS_W/2 - 8, sc + HS_W/2 + 2, k/6)) if (abs(s - c[1]) < hd) face_x(s) - (c[0] + hd - abs(s - c[1])) - 2*HS_P - slit_w]);
+// (over the zone's whole span, hs_span: the webs start growing in below the slot, by the hinge's sweep and their taper - looked at
+// from a fixed 8 mm below it, webs of a long wing's hinge cut the bay's roof from its rear wall; and at the bay's widest station)
+function hs_bay(i) = !WS ? 99 : let(c = servo_cell(), hd = bay_hd(), z = hs_span(i))
+  min([99, for (s = concat([for (k = [0:6]) lerp(z[0], z[3], k/6)], [min(max(c[1], z[0]), z[3])])) if (abs(s - c[1]) < hd) face_x(s) - (c[0] + hd - abs(s - c[1])) - 2*HS_P - slit_w]);
 // webs: from the opening to one beyond the slot end
 function hs_nweb(side, i) = ceil((hs_depth(side, i) + (side == "wing" ? 0 : hinge_x_mm(hs_s(i)) - el_nose_x(hs_s(i))))/HS_P) + 1;
 HS_TAPER = (4 + 0.5)/tan(rib_taper_angle);                               // webs grow in over this span

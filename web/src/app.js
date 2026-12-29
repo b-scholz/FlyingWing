@@ -15,6 +15,8 @@ import { optimizeStructure } from "./structure.js";
 import { DEFAULTS as OPT_DEFAULTS, snippet, interpret, feasible, optimize, stateOverrides, startState } from "./optimizer.js";
 import { zip } from "./zip.js";
 import REPORT_SCAD from "../../tools/report_data.scad";
+import { REPAIR_SNIPPET, REPAIR_VALUES, measure, findings, repairDesign as repairFindings } from "./repair.js";
+import { openRepair } from "./repair_ui.js";
 import { reportData, performance as flightPerformance, reportMarkdown } from "./report_data.js";
 import { reportCharts, figSvg } from "./report_charts.js";
 import { ASSUME, estimates } from "./flight.js";
@@ -79,7 +81,7 @@ const state = {
   opt: { ...OPT_DEFAULTS, ...(saved?.opt || {}) },
   optExtra: saved?.optExtra || {},
   optDone: saved?.optDone || "",        // the design (designKey) an optimiser result was written into
-  fix: null,             // what Fix it did: { key, before, notes, left }
+  fix: null,             // what the repair wizard did: { key, before, notes }
   params: [], chain: [],
   last: null,            // last engine result
   parts: [],
@@ -104,7 +106,7 @@ function replaceFiles(nf) {
   Object.assign(catalog, cat);
   designs.splice(0, designs.length, ...Object.keys(FILES).filter((p) => p.startsWith("designs/") && !p.startsWith("designs/_")).sort());
   preview.terminate(); preview = new Pool(ENGINE_SRC, 1, initFiles);
-  repPool?.terminate(); repPool = null; repDoc = null; repNum = null;
+  repPool?.terminate(); repPool = null; repDoc = null; repNum = null; diagnosis = null;
   partPool?.terminate(); partPool = null; filesRev++;
   optPool?.terminate(); optPool = null;
   if (!FILES[state.base]) state.base = designs[0];
@@ -346,9 +348,10 @@ function renderSummary(r) {
   ch.textContent = "";
   ch.append(el("div", { class: `verdict ${bad.length ? "bad" : "good"}` }, el("b", {}, bad.length ? `✕ ${bad.length} design check${bad.length > 1 ? "s" : ""} failed` : "✓ All design checks pass"),
     el("span", {}, `${good.length} passed${warn.length ? `, ${warn.length} warning${warn.length > 1 ? "s" : ""}` : ""}`),
-    bad.length || warn.length ? (state.fix?.key === designKey() ? null : el("button", { id: "fixBtn", class: "primary", title: "moves the battery, lengthens the nose, adjusts rods and servos where that repairs the design", onclick: fixDesign }, "Fix it"))
-      : el("button", { id: "nextOpt", class: "primary", onclick: () => showTab("optimise") }, "Next: Optimise →")));
-  ch.append(fixCard());
+    el("button", { id: "fixBtn", class: bad.length || warn.length ? "primary" : null, title: "finds what is wrong with stability, balance, strength and fits, and repairs it", onclick: startRepair }, "Repair wizard…"),
+    bad.length || warn.length ? null : el("button", { id: "nextOpt", class: "primary", onclick: () => showTab("optimise") }, "Next: Optimise →")));
+  ch.append(fixCard(), el("div", { id: "found" }));
+  showFindings();
   for (const c of bad) ch.append(card(c, "fail", "✕"));
   for (const c of warn) ch.append(card(c, "warnl", "!"));
   const V = r.values, box = $("#figures"), open = new Set([...box.querySelectorAll("details[open]")].map((d) => d.dataset.k));
@@ -374,30 +377,59 @@ function renderSummary(r) {
   if (w.length) box.append(el("details", { "data-k": "warnings", open: open.has("warnings") }, el("summary", {}, `${w.length} OpenSCAD warnings`), el("pre", {}, w.join("\n"))));
   showFigures();
 }
-// Fix it: the wizard's automatic repairs (balance in wizard.js) on the design as it is
+// the repair wizard's result (repair.js), with the way back
 const plainNote = (n) => cap(n.replace(/^\w+: (?:"target"|-?[\d.]+|\[[^\]]*\]), /, "").replace(/^(?:nose_ext|body_mid_len|target_sm|balance|battery): /, ""));
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 function fixCard() {
   const f = state.fix;
   if (f?.key !== designKey()) return "";
-  return el("div", { class: `chk ${f.before ? "okl" : "warnl"}`, id: "fixed", role: "status" }, el("b", {}, f.before ? "Repaired" : "No automatic repair found"),
-    f.before ? el("button", { id: "fixUndo", onclick: () => { state.overrides = f.before; state.fix = null; persist(); renderParams(); scheduleEval(0); } }, "Undo") : null,
-    el("ul", {}, f.notes.map((n) => el("li", { title: n }, plainNote(n)))),
-    f.left ? el("p", { class: "hint" }, f.before ? "What is still listed below needs a change of the settings." : "Change the settings on the left, or start again with New design.") : null);
+  return el("div", { class: "chk okl", id: "fixed", role: "status" }, el("b", {}, "Repaired"),
+    el("button", { id: "fixUndo", onclick: () => { state.overrides = f.before; state.fix = null; persist(); renderParams(); scheduleEval(0); } }, "Undo"),
+    el("ul", {}, f.notes.map((n) => el("li", { title: n }, plainNote(n)))));
 }
-async function fixDesign() {
+// what the analysis finds (one run of the engine per design text, kept), below the verdict
+const REPAIR_SCAD = REPAIR_SNIPPET(REPORT_SCAD), REPAIR_RUN = { type: "eval", path: WORK_PATH, part: "none", mode: "report", values: [...REPAIR_VALUES, "RD_TXT", "STR_TXT"], lat: true };
+const measured = (r) => measure({ lines: r.echo, values: r.values, RD_TXT: r.values.RD_TXT, STR_TXT: r.values.STR_TXT, lat: r.lat });
+let diagnosis = null;                                       // { text, promise }
+function diagnose(text = designText()) {
+  if (diagnosis?.text === text) return diagnosis.promise;
+  repPool ??= new Pool(ENGINE_SRC, Math.min(3, CORES - 1), initFiles);
+  const d = { text, promise: repPool.run({ ...REPAIR_RUN, text: `${text}\n${REPAIR_SCAD}` }).then(measured) };
+  diagnosis = d; d.promise.catch(() => { if (diagnosis === d) diagnosis = null; });
+  return d.promise;
+}
+async function showFindings() {
+  const text = designText();
+  try {
+    await reportNumbers(text);                              // (first the figures: a new text drops the old jobs)
+    if (designText() !== text) return;
+    const list = findings(await diagnose(text)).filter((f) => f.id !== "fits"), box = $("#found");
+    if (designText() !== text || !box) return;
+    box.textContent = "";
+    if (list.length) box.append(el("div", { class: `chk ${list.some((f) => f.level === "fail") ? "fail" : "warnl"}` }, el("b", {}, `The analysis found ${list.length} weak point${list.length > 1 ? "s" : ""}`),
+      el("ul", {}, list.map((f) => el("li", { title: f.why }, `${f.title}: ${f.value}`)))));
+  } catch { /* (the design changed meanwhile, or cannot be analysed: the wizard says why) */ }
+}
+function startRepair() {
   const b = $("#fixBtn"), key = designKey();
   if (optRun) { b.textContent = "The optimiser is running"; b.disabled = true; return; }
-  b.disabled = true; b.textContent = "Repairing…"; setStatus("repairing…", "busy");
-  let r, err = "";
-  try { enginePool(); r = await repairDesign({}); } catch (e) { err = e.message; }
-  if (designKey() !== key) return;                                              // (changed meanwhile)
-  const before = state.last ? cleanLines(state.last.echo) : [], n0 = before.filter(isFail).length, w0 = before.filter(isWarn).length;
-  const better = r && Object.keys(r.overrides).length > 0 && (r.fails.length < n0 || (r.fails.length === n0 && w0 > 0));
-  const old = { ...state.overrides };
-  if (better) { for (const [n, x] of Object.entries(r.overrides)) write(n, x); persist(); }
-  state.fix = { key: designKey(), before: better ? old : null, notes: r ? r.notes.filter((n) => better || /^balance:/.test(n)) : [err], left: better ? r.fails.length > 0 : true };
-  renderParams(); scheduleEval(0);
+  let running = false;
+  const run = (o, snippet, more = {}) => optPool.run({ ...REPAIR_RUN, lat: false, values: REPAIR_VALUES, text: `${designText(o)}\n${snippet}`, ...more });
+  openRepair({ el, analysis: diagnose(),
+    repair: (choice, m, log, stopped) => {
+      enginePool(); running = true;
+      return repairFindings({ motor: m.v.motor === true, fuselageServos: m.v.servo_place === "fuselage",
+        analyse: (o) => run(o, REPAIR_SCAD, { values: REPAIR_RUN.values, lat: true }).then(measured),
+        evaluate: (o) => run(o, "").then((r) => ({ values: r.values, fails: cleanLines(r.echo).filter(isFail) })), structure: structureHost() }, { choice, start: m, log, stopped }).finally(() => { running = false; });
+    },
+    onClose: () => { if (running) optPool?.cancel(); },     // (closed in the middle: its waiting jobs are not needed)
+    onApply: (r) => {
+      if (designKey() !== key) return;
+      const before = { ...state.overrides };
+      for (const [n, x] of Object.entries(r.ov)) write(n, x);
+      state.fix = { key: designKey(), before, notes: r.steps.filter((q) => q.procedure).map((q) => `${q.title}: ${q.procedure.toLowerCase()}, ${q.from} → ${q.to}`) };
+      persist(); renderParams(); scheduleEval(0);
+    } });
 }
 // the steps' ticks: 1 the checks pass, 2 an optimiser's result is in the design, 3 its parts are exported
 function renderSteps() {
@@ -586,10 +618,11 @@ function parseCands(txt) {
 }
 function optLog(s) { const pre = $("#optLog"); pre.textContent += s + "\n"; pre.scrollTop = pre.scrollHeight; }
 // the last step: carbon rods and hinge stations of the design with the overrides ov
-const optStructure = (ov, o, ctl) => optimizeStructure({ ov, want: { rods: o.rods !== false, hinges: o.hinges !== false }, log: optLog, stopped: () => ctl.stop, designOf: designText, batch: optPool.n,
+const structureHost = () => ({ designOf: designText, batch: optPool.n,
   evalText: (text, name = "STR_TXT") => optPool.run({ type: "opt", path: WORK_PATH, text, snippet: "", values: [name] }).then((r) => r.values[name]),
   numbers: (v) => optPool.run({ type: "opt", path: WORK_PATH, text: designText(v), snippet: `${REPORT_SCAD}\nRD_TXT = str(RD);`, values: ["RD_TXT"] }).then((r) => reportData(r.values.RD_TXT, state.name)),
   failures: (v) => optPool.run({ type: "eval", path: WORK_PATH, text: designText(v), part: "none", mode: "report" }).then((r) => cleanLines(r.echo).filter(isFail)) });
+const optStructure = (ov, o, ctl) => optimizeStructure({ ov, want: { rods: o.rods !== false, hinges: o.hinges !== false }, log: optLog, stopped: () => ctl.stop, ...structureHost() });
 // ... and the battery into the fuselage: with the result's shape and rods, the nose as long as the balance needs it (src/wizard.js: balance)
 async function optBalance(ov) {
   $("#optMove").textContent = "balance: battery and nose";

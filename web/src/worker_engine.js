@@ -2,13 +2,14 @@
 //  Engine worker: compiles and runs a design with the JS OpenSCAD engine
 // =====================================================================
 //  messages in:  {type: "init", files}
-//                {type: "eval", id, path, text, part, side, mode: "report" | "capture" | "csg", cuts, values: [names]}
+//                {type: "eval", id, path, text, part, side, mode: "report" | "capture" | "csg", cuts, values: [names], lat}   (lat: + lateral(LAT_TXT))
 //                {type: "opt",  id, path, text, snippet, values: [names]}   (snippet: OpenSCAD appended to the design)
 //  messages out: {id, ok: true, echo, warnings, values, parts, meshes?, csg?, ms} | {id, ok: false, error}
 // =====================================================================
 import { loadDesign, NullBuilder } from "./scad/engine.js";
 import { CaptureBuilder } from "./scad/capture.js";
 import { CsgBuilder } from "./scad/csg.js";
+import { lateral } from "./lateral.js";
 
 let files = {};
 const astCache = new Map();          // parsed repository files (the design under edit is parsed fresh)
@@ -37,6 +38,7 @@ self.onmessage = (ev) => {
       const gb = m.mode === "capture" ? new CaptureBuilder({ cuts: m.cuts }) : m.mode === "csg" ? new CsgBuilder() : new NullBuilder();
       const out = prog.run({}, gb);
       const res = { id: m.id, ok: true, echo: out.echo, warnings: out.warnings, values: pick(out.G, m.values), parts: out.G.ALL_PARTS, ms: 0 };
+      if (m.lat) res.lat = lateral(out.G.LAT_TXT);
       const transfer = [];
       if (m.mode === "capture") {
         res.meshes = gb.result();

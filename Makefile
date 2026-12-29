@@ -443,9 +443,9 @@ printtest-e2e: web/dist/printtest.html
 # the browser's design report against make_report.py on the same data: the same text and tables (~30 s)
 report-parity: web/node_modules | $(PY)
 	cd web && PYTHON="$(abspath $(PY))" node test/report_parity.mjs
-# the browser's flight and load estimates against closed forms and the desktop tools' results (~50 s)
+# the browser's flight and load estimates against closed forms and the desktop tools' results, the repair wizard (~4 min)
 flight-check: web/node_modules
-	cd web && node test/flight_check.mjs && node test/structure_check.mjs && node test/preview_check.mjs && node test/balance_check.mjs && node test/span_check.mjs
+	cd web && node test/flight_check.mjs && node test/structure_check.mjs && node test/preview_check.mjs && node test/balance_check.mjs && node test/span_check.mjs && node test/repair_check.mjs
 report-e2e: web/dist/flyingwing.html
 	cd web && node test/report_e2e.mjs
 # the wizard's balance and the optimiser on its design, in headless Chrome

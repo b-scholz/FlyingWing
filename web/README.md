@@ -22,8 +22,12 @@ optimiser's result is in the design, all its parts are exported.
   **Expert settings** has every parameter in its Customizer group (as in `designs/wing1860_fin_motor.scad`, with their documentation), with a search. Values there are OpenSCAD
   expressions; an airfoil-station editor for `airfoils`; settings that need each other change together (`flaperon`, `elevon_root`, `servo_place`: `controlPartners`), with a note above the list.
   The work is kept in the browser's local storage; **File** saves it as a `.scad` file and opens one.
-* **Fix it** appears beside the verdict when a design check fails or the battery sits outside its bay. It makes the repairs the wizard makes (`balance` in `src/wizard.js`: battery and
-  nose, rod ends, servo pocket, hinges), says what it changed and offers *Undo*. If it finds none, the design stays as it is.
+* **Repair wizard…** (`src/repair.js`, `src/repair_ui.js`) lists what the analysis finds wrong with the design: tip stall, adverse yaw, too little roll, yaw or pitch stability, a wing that does
+  not trim, a poorly damped Dutch roll, a quick spiral, weak or soft carbon rods and flutter, overloaded hinges, parts that do not fit or print, servos and climb. Each finding has one or more
+  procedures (larger or additional fin, winglets, sweep, twist, battery and nose, rods, hinges ...); take the best one, choose one, or leave the finding as it is. Every candidate is a full analysis of the
+  design; a repair that causes another weak point or a failed check is not used. The result shows the figures before and after, what was tried, and what is left to do by hand. The design
+  changes only with *Use these changes*, and *Undo* takes it back. The findings also appear below the verdict on their own.
+  Dutch roll and spiral come from a vortex lattice (`src/lateral.js`, a port of `tools/vlm_lat.py`), the rest from the estimates of the report: *Thorough* checks them with VLM and FEM.
 * **See**: the aircraft, the exploded view or the exploded flap section in 3D (3D, top and side; more views,
   orthographic, wireframe and PNG in the … menu). The figures on the right update about 2–4 s after each change: the verdict of the
   design checks (TOO TALL, DOES NOT FIT, UNSTABLE, ...) with the failed ones spelled out, and the key figures as pictures
@@ -69,7 +73,7 @@ make server-e2e   # the designer in headless Chrome driving the local server (a 
 make report-e2e   # the design report and its downloads (HTML, PDF, ZIP) in headless Chrome; checks their content and the PDF's structure
 make flight-check # the flight, load, carbon rod and hinge estimates against closed forms and the desktop tools' results; the openings (fin groove, hatch) in the part previews (CI)
 make parts-e2e    # the view menu and the part previews of the Print step (turn, enlarge, export as a ZIP, design change) in headless Chrome
-make ui-e2e       # the wizard's pages, the settings, menus and steps, Fix it and its Undo, in headless Chrome
+make ui-e2e       # the wizard's pages, the settings, menus and steps, the repair wizard and its Undo, in headless Chrome
 make wizard-e2e   # the wizard's balance (longer nose), the optimiser and Apply on its design, loading the file again, and "Rods and hinges only", in headless Chrome
 make report-parity # the report's text against tools/make_report.py on the same data, every design (CI)
 ```
@@ -119,6 +123,7 @@ evaluate its candidates ~20x faster than desktop OpenSCAD.
 
 `node web/stl.mjs designs/x.scad outdir [--parts a,b] [--one-side] [--jobs N]` writes the STLs of a design with the page's own engine and
 WebAssembly OpenSCAD: no desktop OpenSCAD needed. `node web/fix.mjs designs/x.scad` prints the wizard's balance and fits for a design file,
+`node web/repair.mjs designs/x.scad` lists what the analysis finds wrong with it (`--fix` repairs it, `--out designs/y.scad` writes the result as a new design),
 `node web/md2html.mjs` converts the reports to HTML.
 
 ## Verification (`make web-test`)
