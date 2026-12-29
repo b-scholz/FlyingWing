@@ -9,61 +9,74 @@
 <body>
 <header>
   <div class="brand">FlyingWing <span>designer</span></div>
-  <button id="wizardBtn" class="primary" title="choose the main configuration (size, motor, fin / winglets, control surfaces, printer): starts a new design">New design…</button>
-  <span id="baseInfo" title="the repository design this one starts from (include &lt;base.scad&gt;)"></span>
-  <label>Name <input id="dname" size="14" title="file name of the generated design (designs/&lt;name&gt;.scad)"></label>
-  <label class="grow">Title <input id="dtitle" placeholder="one line describing the design"></label>
-  <button id="loadBtn" title="open a design file that includes one of the repository designs">Open .scad…</button>
+  <button id="wizardBtn" class="primary" title="a new aircraft: size, printer, motor, tail, control surfaces">New design…</button>
+  <details class="menu" id="fileMenu"><summary>File</summary><div class="pop">
+    <button id="loadBtn" title="a .scad file saved from here, or another one that includes a repository design">Open a design…</button>
+    <button id="saveBtn" title="the design as a .scad file: open it here again, or build it in the repository">Save the design (.scad)</button>
+    <label>Description <input id="dtitle" placeholder="one line, for the report"></label>
+    <small id="baseInfo" title="the repository design this one starts from (include &lt;base.scad&gt;)"></small>
+  </div></details>
   <input type="file" id="loadFile" accept=".scad" hidden>
-  <button id="saveBtn" class="primary" title="download the generated design file">Download .scad</button>
-  <span id="status"></span>
+  <label>Name <input id="dname" size="16" title="name of the design and its files"></label>
+  <nav id="tabs" aria-label="steps">
+    <button data-tab="summary"><i>1</i>Design</button><span aria-hidden="true">›</span><button data-tab="optimise"><i>2</i>Optimise</button><span aria-hidden="true">›</span><button data-tab="export"><i>3</i>Print</button><button data-tab="help" class="plain">Help</button>
+  </nav>
+  <span id="status" role="status"></span>
 </header>
 <main>
   <aside id="params">
-    <div class="ptools">
-      <input id="pfilter" type="search" placeholder="search all parameters (name, text, group)">
-      <label title="show only the values you changed"><input type="checkbox" id="pchanged"> changed</label>
-      <span id="pcount"></span>
-      <button id="resetBtn" title="discard all changed values">reset all</button>
+    <div id="plist">
+      <div id="settings"></div>
+      <div class="pfoot2"><span id="pcount"></span><button id="resetBtn" title="discard every changed value">Undo all changes</button></div>
+      <details id="expert"><summary>Expert settings</summary>
+        <p class="hint">Every parameter of the design, with its name in the OpenSCAD files. Values are OpenSCAD expressions.</p>
+        <div class="ptools">
+          <input id="pfilter" type="search" placeholder="search (name, text, group)" aria-label="search the parameters">
+          <label title="show only the values you changed"><input type="checkbox" id="pchanged"> only changed ones</label>
+        </div>
+        <div id="paramNote" class="hint" role="status"></div>
+        <div id="pexpert"></div>
+      </details>
     </div>
-    <div id="paramNote" class="hint" role="status"></div>
-    <div id="plist"></div>
   </aside>
   <div class="split" data-pane="pl" role="separator" aria-orientation="vertical" aria-label="width of the parameters" tabindex="0" title="drag to change the width (double click: default)"></div>
   <section id="center">
     <div id="vtools">
-      <select id="view" title="what to show: the aircraft or an exploded view (the printed parts are in the Export STL tab)"></select>
+      <select id="view" title="the whole aircraft, or taken apart (the printed parts are in step 3, Print)"></select>
       <span class="sep"></span>
-      <button data-cam="iso">3D</button><button data-cam="top">Top</button><button data-cam="bottom">Bottom</button>
-      <button data-cam="front">Front</button><button data-cam="left">Side</button><button data-cam="rear34">Rear ¾</button>
-      <span class="sep"></span>
-      <label><input type="checkbox" id="ortho"> ortho</label>
-      <label><input type="checkbox" id="wire"> wire</label>
-      <label><input type="checkbox" id="grid" checked> grid</label>
-      <button id="png" title="save the view as PNG">PNG</button>
-      <span id="vstat"></span>
+      <button data-cam="iso">3D</button><button data-cam="top">Top</button><button data-cam="left">Side</button>
+      <details class="menu" id="viewMenu"><summary title="more views and options" aria-label="more views and options">…</summary><div class="pop">
+        <button data-cam="bottom">Bottom</button><button data-cam="front">Front</button><button data-cam="rear34">Rear ¾</button>
+        <label><input type="checkbox" id="ortho"> no perspective</label>
+        <label><input type="checkbox" id="wire"> wireframe</label>
+        <label><input type="checkbox" id="grid" checked> grid</label>
+        <button id="png">Save as a picture (PNG)</button>
+        <small id="vstat"></small>
+      </div></details>
     </div>
     <div id="viewer"><div class="wait" id="viewWait" role="status"><i class="spin"></i><span>computing the wing…</span></div></div>
-    <div class="vhint">drag: rotate · right-drag / shift: pan · wheel: zoom · outer shapes only (slits, ribs and holes appear in the exported STLs)</div>
+    <div class="vhint">drag: rotate · right-drag / shift: pan · wheel: zoom</div>
   </section>
   <div class="split" data-pane="pr" role="separator" aria-orientation="vertical" aria-label="width of the tabs" tabindex="0" title="drag to change the width (double click: default)"></div>
   <aside id="right">
-    <nav id="tabs">
-      <button data-tab="summary">Summary</button><button data-tab="report">Report</button><button data-tab="opt" title="in this browser, a few minutes: wing shape, carbon rods and hinges from simple estimates">Optimise</button>
-      <button data-tab="server" title="with the local server, 10 minutes or more: optimises with vortex lattice, FEM and flutter, checks every part, writes the full report and the build instructions">Optimise &amp; Analyse</button><button data-tab="export">Export STL</button><button data-tab="scad">.scad</button><button data-tab="help">Help</button>
-    </nav>
     <div class="tab" id="t-summary">
       <div class="wait float" id="sumWait" role="status"><i class="spin"></i><span>computing the key figures…</span></div>
       <div id="checks"></div>
       <div id="dash"></div>
+      <div class="bar" id="reportBar"><b>Design report</b><button id="viewReport">View</button><button id="dlReportPdf" title="as a PDF (A4)">PDF</button><button id="dlReportHtml" title="as a standalone HTML page">HTML</button><button id="dlReport" title="as formatted plain text">Text</button><span id="reportStatus" class="hint"></span></div>
       <div id="figures"></div>
     </div>
     <div class="tab" id="t-report" hidden>
-      <div class="bar">Download: <button id="dlReportHtml" title="the report below as a standalone HTML page">HTML</button><button id="dlReportPdf" title="the report below as a PDF (A4)">PDF</button><button id="dlReport" title="the report below as formatted plain text">Text</button><span id="reportStatus" class="hint"></span></div>
+      <div class="bar"><button id="reportBack">← Back to the design</button></div>
       <div id="reportBox"><iframe id="reportFrame" title="design report"></iframe><div class="wait" id="repWait" role="status"><i class="spin"></i><span>writing the report…</span></div></div>
       <pre id="reportText" hidden></pre>
     </div>
-    <div class="tab" id="t-opt" hidden>
+    <div class="tab" id="t-optimise" hidden>
+     <div class="modes two" id="optHow" role="radiogroup" aria-label="how thoroughly">
+       <label title="wing shape, carbon rods and hinges from simple estimates"><input type="radio" name="optHow" value="opt" checked><span><b>Quick</b><small>here in the browser, a few minutes</small></span></label>
+       <label title="vortex lattice, finite elements and flutter; checks every part, writes the full report and the build instructions"><input type="radio" name="optHow" value="server"><span><b>Thorough</b><small>with the local server, 10 minutes or more; full report and build instructions</small></span></label>
+     </div>
+     <div id="t-opt">
       <div class="modes" id="optWhat" role="radiogroup" aria-label="what to optimise">
         <label><input type="radio" name="optWhat" value="all" checked><span><b>Everything</b><small>wing shape for the best glide ratio, then carbon rods and hinges</small></span></label>
         <label><input type="radio" name="optWhat" value="structure"><span><b>Rods and hinges only</b><small>the wing's shape stays as it is</small></span></label>
@@ -75,7 +88,7 @@
       </div>
       <div id="optMove" class="hint"></div>
       <pre id="optLog" hidden></pre>
-      <p class="hint">Quick estimates in this browser. For strength, flutter and print checks and the full report use <b>Optimise &amp; Analyse</b>.</p>
+      <p class="hint">Quick estimates in this browser. Before you build, run <b>Thorough</b>: it checks strength, flutter and every printed part.</p>
       <details id="optSettings"><summary>Settings</summary>
         <p class="hint">Each candidate is a complete design, judged by its trimmed glide ratio (lifting line); those that miss trim, balance, stability, stall
           or the fit of rods, servos and hinges are discarded.</p>
@@ -102,29 +115,8 @@
         <select id="optAddParam"></select>
         <small class="hint">candidates: a list "1, 2, 3" or a range "lo : step : hi"</small>
       </details>
-    </div>
-    <div class="tab" id="t-export" hidden>
-      <div class="exphead">
-        <div class="bar">
-          <button id="expRun" class="primary">Export STL</button><button id="expZip" disabled>Download ZIP</button>
-          <label><input type="checkbox" id="expAll" checked> all parts</label>
-          <span id="expProg"></span>
-        </div>
-        <details class="hint"><summary>Options and how it works</summary>
-          <p>The previews show each part as it stands on the print bed: first its outer shape, after the export the STL itself with its slits, ribs
-            and holes. Drag to turn, click to enlarge. Every part is evaluated to a CSG tree by the engine and rendered by OpenSCAD
-            (WebAssembly, Manifold backend) in this browser - no server, nothing uploaded.</p>
-          <div class="bar"><label>OpenSCAD workers <input id="expWorkers" type="number" min="1" max="8" style="width:3.5em"></label>
-            <label title="OpenSCAD evaluates the design file itself instead of the engine's CSG (for verification; slow: minutes per part)"><input type="checkbox" id="expExact"> reference mode (slow)</label></div>
-        </details>
-      </div>
-      <div id="expList"></div>
-    </div>
-    <div class="tab" id="t-scad" hidden>
-      <div class="bar"><button id="copyScad">Copy</button><button id="dlScad">Download</button></div>
-      <pre id="scadText"></pre>
-    </div>
-    <div class="tab" id="t-server" hidden>
+     </div>
+    <div id="t-server" hidden>
       <div class="srvline"><span id="srvStatus" role="status"></span><button id="srvConnect">Connect</button></div>
       <div id="srvSetup" hidden></div>
       <div id="srvBody" hidden>
@@ -159,35 +151,54 @@
         </details>
       </div>
     </div>
+     <div class="bar next"><button id="nextPrint">Next: Print →</button></div>
+    </div>
+    <div class="tab" id="t-export" hidden>
+      <div class="exphead">
+        <div class="bar">
+          <button id="expRun" class="primary big">Download all parts (ZIP)</button>
+          <label><input type="checkbox" id="expAll" checked> all parts</label>
+          <span id="expProg"></span>
+        </div>
+        <details class="hint"><summary>Options and how it works</summary>
+          <p>The ZIP holds the STL files, the design and its report. The previews show each part as it stands on the print bed: first its outer shape, then the STL itself with its slits, ribs
+            and holes. Drag to turn, click to enlarge. Every part is evaluated to a CSG tree by the engine and rendered by OpenSCAD
+            (WebAssembly, Manifold backend) in this browser - no server, nothing uploaded.</p>
+          <div class="bar"><label>OpenSCAD workers <input id="expWorkers" type="number" min="1" max="8" style="width:3.5em"></label>
+            <label title="OpenSCAD evaluates the design file itself instead of the engine's CSG (for verification; slow: minutes per part)"><input type="checkbox" id="expExact"> reference mode (slow)</label></div>
+        </details>
+      </div>
+      <div id="expList"></div>
+    </div>
     <div class="tab" id="t-help" hidden>
-      <h4>What this is</h4>
-      <p>A design tool for the FlyingWing OpenSCAD library that runs entirely in this HTML file. <b>New design…</b> asks for the main
-        configuration (size, motor or glider, fin or winglets, control surfaces, printer) and starts from the closest repository design;
-        then you change parameters (the essentials first, every parameter in its group below), see the aircraft and the design checks update, optimise, and finally download the design as a
-        <code>.scad</code> file (the repository's own format: <code>include &lt;base.scad&gt;</code> + the changed values) and the STL files.</p>
+      <h4>In three steps</h4>
+      <ol>
+        <li><b>Design:</b> <b>New design…</b> asks for size, printer, motor, tail and control surfaces and starts from the closest repository design. Change the
+          settings on the left and watch the aircraft and its key figures. If a check fails, <b>Fix it</b> repairs what it can.</li>
+        <li><b>Optimise:</b> <b>Quick</b> improves the wing in this browser. <b>Thorough</b> runs on your own computer with the free local server: it also
+          checks strength, flutter and every printed part and writes the build instructions.</li>
+        <li><b>Print:</b> download all parts as STL files in one ZIP.</li>
+      </ol>
       <p>Before the first print: the <a href="https://b-scholz.github.io/FlyingWing/printtest.html" target="_blank" rel="noopener">print test</a> finds your slicer settings and
         measures the stiffness and strength of your LW-PLA (test pieces and instructions).</p>
-      <h4>How it works</h4>
+      <p>Your work is kept in this browser between sessions. <b>File</b> saves the design as a file and opens it again. Nothing is uploaded.</p>
+      <details id="scadBox"><summary>For experts: the design as OpenSCAD code</summary>
+        <p class="hint">The repository's own format: <code>include &lt;base.scad&gt;</code> and the changed values. Put it into <code>designs/</code> and build it with <code>make</code>.</p>
+        <div class="bar"><button id="copyScad">Copy</button></div>
+        <pre id="scadText"></pre>
+      </details>
+      <details><summary>For experts: how it works</summary>
       <ul>
         <li><b>Engine</b>: the library's OpenSCAD code (<code>lib/</code>, <code>designs/</code>, <code>airfoils/</code>, embedded) is compiled to
           JavaScript and run in a worker - the same functions as OpenSCAD, about 20× faster than desktop OpenSCAD's interpreter. Its
           report matches desktop OpenSCAD line by line for every repository design.</li>
-        <li><b>Preview</b>: the module tree drawn without CSG (the first child of a difference: outer shapes).</li>
-        <li><b>Optimiser</b>: the lifting-line estimate of <code>lib/estimate.scad</code> on complete candidate designs, in parallel workers.</li>
-        <li><b>Export STL</b> shows a preview of every printed part (drag to turn, click to enlarge). The engine evaluates each part to CSG (like <code>openscad -o part.csg</code>), OpenSCAD 2025.07 compiled to
+        <li><b>3D view</b>: outer shapes only; slits, ribs and holes appear in the STL files.</li>
+        <li><b>Quick optimiser</b>: the lifting-line estimate of <code>lib/estimate.scad</code> on complete candidate designs, in parallel workers.</li>
+        <li><b>STL files</b>: the engine evaluates each part to CSG (like <code>openscad -o part.csg</code>), OpenSCAD 2025.07 compiled to
           WebAssembly builds the mesh with Manifold.</li>
+        <li><b>Expert settings</b>: hover a name for its documentation and base value. Values are OpenSCAD expressions: <code>[40, 22]</code>, <code>span/2</code> … all work.</li>
       </ul>
-      <h4>Tips</h4>
-      <ul>
-        <li>Hover a parameter name for its documentation and base value. Values are OpenSCAD expressions: <code>[40, 22]</code>,
-          <code>span/2</code> … all work.</li>
-        <li>The <b>Summary</b> tab shows the key figures as pictures (hover for the numbers); the <b>Report</b> tab has the design report as
-          <code>make report</code> writes it, to download as HTML, PDF or text.</li>
-        <li>Your work is kept in this browser (local storage) between sessions.</li>
-        <li>The VLM analysis, FEM study, print checks, optimisers with designed airfoils and the build instructions need Python:
-          start the local server in the repository (<code>start_server</code>), open <a href="http://localhost:8765/">http://localhost:8765/</a> and run them from its <b>Optimise &amp; Analyse</b> tab - or run
-          <code>make report</code> on the downloaded design.</li>
-      </ul>
+      </details>
       <p class="hint" id="buildInfo"></p>
     </div>
   </aside>

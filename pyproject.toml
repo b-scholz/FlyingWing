@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flyingwing-tools"
-version = "0.1.6"
+version = "0.1.7"
 description = "Analysis, optimisation and print-check tools for the FlyingWing OpenSCAD designs"
 requires-python = ">=3.11"
 # ranges as in requirements.txt; the tested set is locked in requirements.lock

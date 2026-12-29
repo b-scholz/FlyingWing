@@ -63,6 +63,10 @@ jobs:
         run: node test/balance_check.mjs
         working-directory: web
 
+      - name: The Wingspan and Printer settings on every design (web/test/span_check.mjs)
+        run: node test/span_check.mjs
+        working-directory: web
+
   # the launchers of the local server on each system: a fresh .venv, the page, the server's smoke test
   # (no macOS: its runners are not available to this repository, the job waits until it is cancelled and fails the run)
   launchers:

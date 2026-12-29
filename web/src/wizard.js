@@ -1,5 +1,5 @@
 // =====================================================================
-//  New-design wizard: the main configuration in six steps -> a base design + overrides
+//  New-design wizard: two pages (size and printer; the aircraft) -> a base design + overrides
 // =====================================================================
 //  Size (the wingspan, 0.5 .. 3 m, and the printer: they give the number of wing sections), mission (plain, FPV camera, payload
 //  drop bay), propulsion, directional stability, control surfaces, name. The repository design closest to the choice, among
@@ -13,7 +13,7 @@
 //  camera on the hatch, the drop bay and its payload scaled with the root chord, the hatch kept clear of the slot).
 //  Flaperons need at least 3 sections (root | flap | tip). A nose that must be longer than the printer is high to balance the
 //  battery gets a third fuselage section (body_mid).
-//  Every combination is offered; the background checks show which need design work.
+//  Every combination is offered; the background checks mark the choices that need design work.
 // =====================================================================
 import { designParams } from "./model.js";
 
@@ -223,6 +223,22 @@ function fitSpan(base, ov, c, want) {
   notes.push(`span ${c.span} mm: the wing of ${short(base.path)} (${base.span} mm) ${S === S0 ? "cut for this printer" : `with ${S > S0 ? "longer" : "shorter"} panels`}, ${n === 1 ? "each panel printed in one part" : `${n} sections per side`}, hinges placed automatically`);
   if (c.span > 1.1 * base.span) notes.push("a longer wing bends the rods more: run the optimiser, it sizes the spars (and the hinges)");
   return notes;
+}
+
+// The wing of a design (values: parameter -> expression; start: those it was made with) at another span or printer: { parameter: expression }
+// for the parameters of FIT. Cut from the start's wing while nobody changed it since (so going back to a span gives the same wing again), else from the present one.
+const FIT = ["span", "bed", "wing_sections", "mid_count", "root_len", "mid_len", "flap_len", "flaperon_sections", "sweep", "hinge_axis_s", "main_spar_end", "rear_spar_end", "servo_span_pos", "hinge_stations", "flaperon_hinge_stations"];
+export function fitWing(values, start, span, bed) {
+  const on = (n) => (values[n] ?? "").trim() === "true", want = { flap: on("flaperon"), eroot: on("elevon_root"), winglet: on("winglet") };
+  const own = ["flaperon", "elevon_root", "servo_place"].every((k) => values[k]?.trim() === start[k]?.trim());
+  const cut = (from, sp, bd) => {
+    const ov = {};
+    fitSpan({ path: "", values: from, span: nums(from.span)[0] }, ov, { span: sp, bed: bd }, want);
+    const kept = (k) => (/hinge_stations$/.test(k) && !own ? values : from)[k];        // (other control surfaces than at the start: their hinges)
+    return Object.fromEntries(FIT.filter((k) => from[k] !== undefined).map((k) => [k, k === "bed" ? bd : ov[k] ?? kept(k)]));
+  };
+  const now = cut(start, nums(values.span)[0], values.bed), same = (a, b) => a.trim() === b.trim();
+  return cut(Object.keys(now).every((k) => /hinge_stations$/.test(k) || same(now[k], values[k])) ? start : values, span, bed);
 }
 
 // base design + overrides for a configuration {span, motor, stab, control, bed}
@@ -533,11 +549,28 @@ export function combos(feats, span, bed) {
     for (const control of Object.keys(CONTROL)) if (!blocked(feats, { span, mission, bed }, control)) out.push({ span, mission, motor, stab, control });
   return out;
 }
-const KEYS = ["span", "mission", "motor", "stab", "control"];
 const ckey = (c, bed) => `${c.span}|${c.mission}|${c.motor}|${c.stab}|${c.control}|${bed}`;
 
-// evaluate(base, overrides) -> Promise<{fails: [failed check lines], values: BALANCE_VALUES}>: the wizard checks every combination of the chosen
-// span in the background and marks each option with the result
+// ---- small pictures of the choices: the wing from above (or behind), the part that is chosen in colour
+const PIC = (() => {
+  const wing = '<path class="w" d="M32 7 L61 24 V30 L35 20 H29 L3 30 V24 Z"/>', body = '<path class="b" d="M32 3 C35 3 35.5 9 35.5 14 C35.5 22 34 28 32 31 C30 28 28.5 22 28.5 14 C28.5 9 29 3 32 3 Z"/>';
+  const te = (t) => [35 + 26 * t, 20 + 10 * t], strip = (a, b, cls) => { const [x, y] = te(a), [u, v] = te(b), d = `M${x} ${y} L${u} ${v} V${v - 3.6} L${x} ${y - 4.6} Z`;
+    return `<path class="${cls}" d="${d}"/><path class="${cls}" transform="matrix(-1 0 0 1 64 0)" d="${d}"/>`; };
+  const servo = (x, y) => `<rect class="s" x="${x - 1.7}" y="${y - 1.7}" width="3.4" height="3.4"/><rect class="s" x="${62.3 - x}" y="${y - 1.7}" width="3.4" height="3.4"/>`;
+  const rear = '<path class="w" d="M4 25 L32 22 L60 25 V27 L32 27 L4 27 Z"/><circle class="b" cx="32" cy="24" r="5"/>', fin = '<path class="c" d="M31 19 L31.4 5 H32.6 L33 19 Z"/>', tips = '<path class="c" d="M3 27 L1.5 13 H3.5 L6 25 Z M61 27 L62.5 13 H60.5 L58 25 Z"/>';
+  const svg = (s) => `<svg viewBox="0 0 64 40" aria-hidden="true">${s}</svg>`;
+  return Object.fromEntries(Object.entries({
+    plain: wing + body, fpv: wing + body + '<circle class="c" cx="32" cy="6" r="3.2"/><path class="v" d="M29 3 L22 -1 M35 3 L42 -1"/>',
+    drop: wing + body + '<rect class="c" x="29.4" y="11" width="5.2" height="8" rx="1"/><path class="v" d="M32 32 V38 M29.5 35.5 L32 38 L34.5 35.5"/>',
+    motor: wing + body + '<path class="c" d="M20 32.5 C25 30.8 39 30.8 44 32.5 C39 34.2 25 34.2 20 32.5 Z"/>', glider: wing + body,
+    fin: rear + fin, winglet: rear + tips, both: rear + fin + tips,
+    wing: wing + strip(0.45, 1, "c") + body + servo(47, 18.5), wingfull: wing + strip(0, 1, "c") + body + servo(47, 18.5),
+    fuselage: wing + strip(0, 1, "c") + body + servo(33.8, 17), flaperon: wing + strip(0, 0.45, "f") + strip(0.5, 1, "c") + body + servo(33.8, 17) + servo(50, 20),
+  }).map(([k, s]) => [k, svg(s)]));
+})();
+
+// evaluate(base, overrides) -> Promise<{fails: [failed check lines], values: BALANCE_VALUES}>: the wizard balances and checks the
+// chosen configuration, then in the background what each other choice would give, and marks those that fail a check
 // the designs a new one starts from or takes values from: not the optimised variants, not the ones made with this designer
 // (saved into designs/ by the server: somebody's work in progress)
 export const templates = (files, designs) => designs.filter((d) => !/_opt\d*\b|optimi[sz]ed/.test(d) && !/Generated by the FlyingWing web designer|made by tools\/pipeline\.py/.test(files[d]));
@@ -545,190 +578,141 @@ export const templates = (files, designs) => designs.filter((d) => !/_opt\d*\b|o
 export function openWizard({ files, designs, el, current, onCreate, onClose, evaluate: evaluateDesign }) {
   const evaluate = evaluateDesign && ((...a) => (dlg.open ? evaluateDesign(...a) : Promise.reject(new Error("the wizard is closed"))));
   const feats = templates(files, designs).map((d) => designFeatures(files, d));
-  const cfg = {
+  let cfg = {
     span: current?.span >= SPAN[0] && current?.span <= SPAN[1] ? current.span : 1000, mission: "plain", motor: true, stab: "fin", control: "wing",
     bed: PRINTERS[0][1], name: current?.name || "my_wing", title: "",
   };
+  const allowed = (c) => (blocked(feats, c) ? { ...c, control: offered(feats, c) } : c);
   let step = 0;
   const results = new Map();        // ckey -> {fails} | "pending" | {error}
-  const first = new Set();
+  // the configuration a choice leads to: a mission starts from its design's own motor, tail and control surfaces (the exact, checked match)
+  const chosen = (key, value) => {
+    const c = { ...cfg, [key]: value };
+    const f = key === "mission" && value !== "plain" && feats.filter((x) => x.span === sizeOf(feats, c.span) && x[value]).sort((a, b) => a.path.length - b.path.length)[0];
+    if (f) {
+      c.motor = f.motor; c.stab = f.fin && f.winglet ? "both" : f.winglet ? "winglet" : "fin";
+      c.control = Object.keys(CONTROL).find((k) => CONTROL[k].servo === f.servo && CONTROL[k].eroot === f.eroot && CONTROL[k].flap === f.flap && !blocked(feats, c, k)) || c.control;
+    }
+    return allowed(c);
+  };
+  const OPTIONS = { mission: Object.keys(MISSION), motor: [true, false], stab: Object.keys(STAB), control: Object.keys(CONTROL) };
   const check = () => {
     if (!evaluate || step === 0) return;                                  // (the span is still being typed)
-    const own = ckey(cfg, cfg.bed);
-    if (step === STEPS.length - 1 && !results.get(own)?.overrides && !first.has(own)) {     // the last step: the chosen one ahead of the others
-      first.add(own);
-      results.set(own, "pending");
-      balance(resolveConfig(feats, cfg), cfg.motor, evaluate, true).then((b) => results.set(own, b), (e) => results.set(own, { error: e.message })).finally(refresh);
-    }
-    for (const c of combos(feats, cfg.span, cfg.bed)) {
-      const k = ckey(c, cfg.bed);
-      if (results.has(k)) continue;
-      results.set(k, "pending");
-      const r = resolveConfig(feats, { ...c, bed: cfg.bed });
-      balance(r, c.motor, evaluate).then((b) => results.set(k, b), (e) => results.set(k, { error: e.message }))
-        .finally(refresh);
-    }
+    const run = (c, front) => {
+      const k = ckey(c, c.bed), had = results.get(k);
+      if (had !== undefined && !(front && had === "queued")) return;       // (one that waits behind others, now chosen: again, ahead of them)
+      results.set(k, front ? "pending" : "queued");
+      balance(resolveConfig(feats, c), c.motor, evaluate, front).then((b) => results.set(k, b), (e) => { if (typeof results.get(k) !== "object") results.set(k, { error: e.message }); }).finally(update);
+    };
+    run(cfg, true);
+    for (const [key, vs] of Object.entries(OPTIONS)) for (const v of vs) if (cfg[key] !== v && !(key === "control" && blocked(feats, cfg, v))) run(chosen(key, v), false);
   };
-  // the check result of an option: the combinations with the choices before it and this value
-  const badge = (key, value) => {
-    if (!evaluate || key === "span") return null;
-    const i = KEYS.indexOf(key);
-    const cs = combos(feats, cfg.span, cfg.bed).filter((c) => c[key] === value && KEYS.slice(1, i).every((k) => c[k] === cfg[k]));
-    const rs = cs.map((c) => results.get(ckey(c, cfg.bed)));
-    if (!cs.length) return null;
-    if (rs.some((r) => r === undefined || r === "pending")) return el("span", { class: "wzb busy" }, "checking…");
-    const ok = rs.filter((r) => r.fails && !r.fails.length).length;
-    if (cs.length === 1) {
-      const r = rs[0];
-      return r.error ? el("span", { class: "wzb bad", title: r.error }, "design error")
-        : ok ? el("span", { class: "wzb ok" }, "✓ all design checks pass")
-        : el("span", { class: "wzb bad", title: r.fails.join("\n") }, `✗ ${r.fails.length} check${r.fails.length > 1 ? "s" : ""} fail`);
-    }
-    return el("span", { class: "wzb " + (ok === cs.length ? "ok" : ok ? "some" : "bad") }, `${ok} of ${cs.length} combinations pass the checks`);
-  };
-  const resultBlock = () => {
-    const res = results.get(ckey(cfg, cfg.bed));
-    return !evaluate ? null : res === undefined || res === "pending" ? el("p", { class: "hint" }, "checking the design…")
-          : res.error ? el("div", { class: "fail" }, "Design error: " + res.error)
-          : res.fails.length ? el("div", {}, el("p", {}, el("b", {}, `${res.fails.length} design check${res.fails.length > 1 ? "s" : ""} fail - this combination needs design work after creating it:`)),
-              ...res.fails.map((l) => el("div", { class: "fail" }, l)))
-          : el("p", { class: "wzb ok" }, "✓ All design checks pass.");
-  };
+  const result = () => { const r = results.get(ckey(cfg, cfg.bed)); return typeof r === "object" ? r : null; };      // (null: still being checked)
   // the chosen configuration, with the balance's values once its check is done (Create waits for it)
   const balanced = () => {
-    const r = resolveConfig(feats, cfg), b = results.get(ckey(cfg, cfg.bed));
+    const r = resolveConfig(feats, cfg), b = result();
     return b?.overrides ? { ...r, overrides: b.overrides, notes: [...r.notes, ...b.notes] } : r;
   };
-  const waiting = () => evaluate && [undefined, "pending"].includes(results.get(ckey(cfg, cfg.bed)));
-  // a result came in: the badges (full render); on the last step only when it is the chosen configuration's
-  const refresh = () => {
-    if (!dlg.open) return;
-    if (dlg.querySelector(".wzres.done")) return;             // (the last step, already complete: keeps the focus in the inputs)
-    if (dlg.querySelector(".wzres") && waiting()) return;
-    render();
-  };
-  const dlg = el("dialog", { class: "wizard" });
+  const dlg = el("dialog", { class: "wizard", "aria-label": "New design" });
   document.body.append(dlg);
-
-  // a mission starts from its design's own configuration (motor, stability, controls): the exact, checked match
-  const preset = (m) => {
-    const f = feats.filter((x) => x.span === sizeOf(feats, cfg.span) && x[m]).sort((a, b) => a.path.length - b.path.length)[0];
-    if (!f) return;
-    cfg.motor = f.motor;
-    cfg.stab = f.fin && f.winglet ? "both" : f.winglet ? "winglet" : "fin";
-    cfg.control = Object.keys(CONTROL).find((k) => CONTROL[k].servo === f.servo && CONTROL[k].eroot === f.eroot && CONTROL[k].flap === f.flap && !blocked(feats, cfg, k)) || cfg.control;
-    if (blocked(feats, cfg)) cfg.control = offered(feats, cfg);
+  // a result came in: the marks, the verdict and the Create button, in place (the inputs keep their focus)
+  const update = () => {
+    if (!dlg.open || step === 0) return;
+    for (const b of dlg.querySelectorAll(".wzb[data-k]")) {
+      const r = results.get(b.dataset.k), n = r?.fails?.length;
+      b.textContent = r?.error ? "✕ design error" : n ? `✕ ${n} check${n > 1 ? "s" : ""} fail` : "";
+      b.title = r?.error || r?.fails?.join("\n") || ""; b.hidden = !b.textContent;
+    }
+    const r = evaluate ? result() : { fails: [] }, v = dlg.querySelector("#wzVerdict"), out = dlg.querySelector("#wzNotes"), n = r?.fails?.length;
+    v.className = `wzb ${!r ? "busy" : r.error || n ? "bad" : "ok"}`;
+    v.textContent = !r ? "balancing and checking the design…" : r.error ? "✕ design error" : n ? `✕ ${n} design check${n > 1 ? "s" : ""} fail` : evaluate ? "✓ All design checks pass" : "";
+    const c = dlg.querySelector("#wzCreate"); c.disabled = !r; c.title = r ? "" : "balancing and checking the design…";
+    if (out.dataset.key === ckey(cfg, cfg.bed) && !out.dataset.wait) return;
+    out.dataset.key = ckey(cfg, cfg.bed); if (r) delete out.dataset.wait; else out.dataset.wait = "1";
+    const b = balanced(), ovs = Object.entries(b.overrides), open = out.querySelector("details")?.open;
+    out.textContent = "";
+    if (r?.error || n) out.append(el("div", { class: "wzres" }, el("p", {}, el("b", {}, r.error ? "This combination does not work:" : "This combination needs design work after creating it:")), (r.error ? [r.error] : r.fails).map((l) => el("div", { class: "fail" }, l))));
+    if (r) out.append(el("details", { open }, el("summary", {}, "What the designer sets for you"),
+      el("p", {}, "Starts from ", el("code", {}, short(b.base)), ovs.length ? ` with ${ovs.length} value${ovs.length > 1 ? "s" : ""} changed:` : " unchanged."),
+      ovs.length ? el("pre", { class: "wzov" }, ovs.map(([k, x]) => `${k} = ${x.length > 60 ? x.slice(0, 60) + "…" : x}`).join("\n")) : null,
+      b.notes.map((t) => el("div", { class: "hint" }, t))));
   };
-  const choice = (key, value, title, text, disabled = false) =>
-    el("label", { class: "choice" + (cfg[key] === value ? " on" : "") + (disabled ? " off" : "") },
-      el("input", { type: "radio", name: key, checked: cfg[key] === value, disabled,
-        onchange: () => { cfg[key] = value; if (key === "mission" && value !== "plain") preset(value); render(); } }),
-      el("div", {}, el("b", {}, title, " ", badge(key, value)), el("small", {}, text)));
+  const choice = (key, value, title, text, why = "") => {
+    const on = cfg[key] === value;
+    return el("label", { class: "choice" + (on ? " on" : "") + (why ? " off" : "") },
+      el("input", { type: "radio", name: key, value: String(value), checked: on, disabled: !!why, onchange: () => { cfg = chosen(key, value); render(); } }),
+      el("span", { class: "ic", html: PIC[key === "motor" ? (value ? "motor" : "glider") : value] }),
+      el("div", {}, el("b", {}, title), el("small", {}, why || text), on || why ? null : el("span", { class: "wzb bad", "data-k": ckey(chosen(key, value), cfg.bed), hidden: true })));
+  };
+  const group = (title, ...cards) => el("fieldset", { class: "wzgroup" }, el("legend", {}, title), el("div", { class: "wzcards" }, cards));
 
   // the base the span leads to (whatever is chosen later: the designs of one size share the panel), its sections
   const size = () => sizeOf(feats, cfg.span);
   const layout = () => wingSections(feats.filter((f) => f.span === size()).sort((a, b) => a.sections - b.sections)[0], cfg.span, cfg.bed, cfg.control === "flaperon" ? 3 : CONTROL[cfg.control].eroot ? 1 : 2, STAB[cfg.stab].winglet);
   const sizeText = () => {
     const w = layout();
-    const names = ["", "one part per wing", "2 printed sections per wing (root | outer)", "3 printed sections per wing (root | flap | tip)"][w.n] ?? `${w.n} printed sections per wing (root | ${w.n > 4 ? w.n - 3 + " mid" : "mid"} | flap | tip)`;
-    return `${names}, up to ${Math.round(Math.max(w.R, w.L))} mm long, for a printer height of ${nums(cfg.bed)[2]} mm`;
-  };
-  const four = () => layout().n > 2;
-  const printer = () => {
-    const sel = el("select", { onchange: (e) => { cfg.bed = e.target.value; if (blocked(feats, cfg)) cfg.control = offered(feats, cfg); render(); } }, PRINTERS.map(([t, v]) => el("option", { value: v }, t)));
-    sel.value = cfg.bed;
-    return sel;
+    return `${w.n === 1 ? "Each wing is printed in one part" : `Each wing is printed in ${w.n} parts`}, up to ${Math.round(Math.max(w.R, w.L))} mm high (the printer allows ${nums(cfg.bed)[2]} mm).`;
   };
 
   const STEPS = [
-    ["Size", () => {
+    ["Size and printer", () => {
       const out = el("p", { class: "wzsize" }, sizeText()), clamp = (x) => Math.min(SPAN[1], Math.max(SPAN[0], Math.round(x)));
       const cm = el("input", { type: "number", id: "wzSpan", min: SPAN[0] / 10, max: SPAN[1] / 10, step: 1, value: cfg.span / 10 });
       const bar = el("input", { type: "range", min: SPAN[0], max: SPAN[1], step: 10, value: cfg.span, "aria-label": "wingspan" });
-      const take = (mm, done) => { cfg.span = clamp(mm); if (blocked(feats, cfg)) cfg.control = offered(feats, cfg); bar.value = cfg.span; if (done) cm.value = cfg.span / 10; out.textContent = sizeText(); };
+      const take = (mm, done) => { cfg = allowed({ ...cfg, span: clamp(mm) }); bar.value = cfg.span; if (done) cm.value = cfg.span / 10; out.textContent = sizeText(); };
       cm.oninput = () => { if (+cm.value * 10 >= SPAN[0] && +cm.value * 10 <= SPAN[1]) take(+cm.value * 10); };
       cm.onchange = () => take((+cm.value || 100) * 10, true);
       bar.oninput = () => take(+bar.value, true);
+      const bed = el("select", { id: "wzBed", onchange: (e) => { cfg = allowed({ ...cfg, bed: e.target.value }); out.textContent = sizeText(); } }, PRINTERS.map(([t, v]) => el("option", { value: v }, t)));
+      bed.value = cfg.bed;
       return [
-        el("div", { class: "form" }, el("label", {}, "Wingspan (cm)", cm), bar, el("label", {}, "Printer (bed)", printer())),
+        el("div", { class: "form" }, el("label", {}, "Wingspan (cm)", cm), bar, el("label", {}, "Printer (bed in mm)", bed)),
         out,
-        el("p", { class: "hint" }, `From ${SPAN[0] / 10} cm to ${SPAN[1] / 1000} m. The wing is cut into as few printed sections as the span and the printer's height allow.`),
+        el("p", { class: "hint" }, `From ${SPAN[0] / 10} cm to ${SPAN[1] / 1000} m. The wing is cut into as few parts as the printer's height allows.`),
       ];
     }],
-    ["Mission", () => {
-      const by = (m) => feats.filter((f) => f.span === size() && f[m]).map((f) => f.path.replace(/^designs\/|\.scad$/g, "")).join(", ");
-      const near = (m) => { const f = feats.filter((x) => x[m]).sort((a, b) => Math.abs(a.span - size()) - Math.abs(b.span - size()))[0];
-                            return f ? f.path.replace(/^designs\/|\.scad$/g, "") : "?"; };
-      const src = (m) => by(m) ? `from ${by(m)}` : `adapted from ${near(m)} (no design of about this size has it: check the fit in the parameter panel)`;
+    ["Aircraft", () => {
+      const has = (m) => feats.some((f) => f.span === size() && f[m]), fit = (m) => (has(m) ? "" : "; adapted from another size: check the fit"), no = (k) => blocked(feats, cfg, k), long = layout().n > 2;
       return [
-        choice("mission", "plain", "Sport / soaring", "no payload: the lightest airframe of this size"),
-        choice("mission", "fpv", "FPV", `camera mount on the hatch, room for the flight controller and the video transmitter (${src("fpv")})`),
-        choice("mission", "drop", "Payload drop (search and rescue)",
-          `a payload (a 500 ml bottle at 2.2 m, scaled with the size) in a belly bay, dropped through a flush door (${src("drop")})`),
-      ];
-    }],
-    ["Propulsion", () => [
-      choice("motor", true, "Electric pusher motor", "motor on the tail cone, folding prop, ESC and a larger battery"),
-      choice("motor", false, "Glider", "no motor: hand launch, bungee or slope; the tail cone closes in a tail tip"),
-    ]],
-    ["Directional stability", () => [
-      choice("stab", "fin", "Vertical fin", "a fin on the tail cone: simple, damps Dutch roll"),
-      choice("stab", "winglet", "Winglets", "the wing tips bend up into winglets: no fin, two more parts per side"),
-      choice("stab", "both", "Fin and winglets", "most directional stability"),
-    ]],
-    ["Control surfaces", () => {
-      const long = four(), no = (k) => blocked(feats, cfg, k);
-      return [
-        choice("control", "wing", "Elevons, a servo in each wing", "elevons on the outer wing, driven by a servo in the flap section's bay" + (no("wing") ? ` - ${no("wing")}` : ""), !!no("wing")),
-        choice("control", "wingfull", "Full-span elevons, a servo in each wing", "the elevon runs from the root face to the tip, driven by a servo in the wing (horn and pushrod)"),
-        choice("control", "fuselage", "Full-span elevons, servos in the fuselage", "the elevon runs from the root face to the tip, turned directly by a servo in the fuselage"
-          + (no("fuselage") ? ` - ${no("fuselage")}` : long ? "; on this size the long elevon twists: flaperons or wing servos are stiffer" : ""), !!no("fuselage")),
-        choice("control", "flaperon", "Elevons and flaperons", "flaperons inboard (turned directly by fuselage servos), elevons outboard (wing servos)"
-          + (no("flaperon") ? ` - ${no("flaperon")}` : long ? "" : "; the wing becomes 3 sections per side (root | flap | tip)"), !!no("flaperon")),
-      ];
-    }],
-    ["Name and check", () => {
-      const r = balanced();
-      const ovs = Object.entries(r.overrides);
-      return [
+        group("What for", choice("mission", "plain", "Sport / soaring", "no payload, the lightest"), choice("mission", "fpv", "FPV", `camera on the hatch, flight controller, video${fit("fpv")}`),
+          choice("mission", "drop", "Payload drop", `a bay with a door in the belly${fit("drop")}`)),
+        group("Propulsion", choice("motor", true, "Electric motor", "folding propeller at the tail"), choice("motor", false, "Glider", "hand launch, bungee or slope")),
+        group("Tail", choice("stab", "fin", "Vertical fin", "simple, fewest parts"), choice("stab", "winglet", "Winglets", "no fin; two more parts per side"), choice("stab", "both", "Fin and winglets", "steadiest")),
+        group("Control surfaces",
+          choice("control", "wing", "Elevons, a servo in each wing", "on the outer wing", no("wing")),
+          choice("control", "wingfull", "Full-span elevons, a servo in each wing", "from the fuselage to the tip"),
+          choice("control", "fuselage", "Full-span elevons, servos in the fuselage", long ? "smooth wing; at this size flaperons are stiffer" : "smooth wing, no pushrods", no("fuselage")),
+          choice("control", "flaperon", "Elevons and flaperons", "flaps for slow landings; four servos", no("flaperon"))),
         el("div", { class: "form" },
-          el("label", {}, "Name", el("input", { value: cfg.name, onchange: (e) => { cfg.name = e.target.value.replace(/[^\w-]/g, "_") || "my_wing"; } })),
-          el("label", {}, "Title", el("input", { value: cfg.title, placeholder: "one line describing the design", onchange: (e) => { cfg.title = e.target.value; } }))),
-        el("h4", {}, "Result"),
-        el("p", {}, "Starts from ", el("code", {}, r.base.replace(/^designs\//, "")),
-          ovs.length ? ` with ${ovs.length} value${ovs.length > 1 ? "s" : ""} changed:` : " unchanged (an exact match)."),
-        ovs.length ? el("pre", { class: "wzov" }, ovs.map(([k, v]) => `${k} = ${v.length > 60 ? v.slice(0, 60) + "…" : v}`).join("\n")) : null,
-        ...r.notes.map((n) => el("div", { class: "hint" }, n)),
-        el("div", { class: "wzres" + (waiting() ? "" : " done") }, resultBlock()),
-        el("p", { class: "hint" }, "Everything else is then changed in the parameter panel: the essentials first, every parameter in its group below. " +
-          "The design checks update after each change."),
+          el("label", {}, "Name", el("input", { id: "wzName", value: cfg.name, onchange: (e) => { cfg.name = e.target.value = e.target.value.replace(/[^\w-]/g, "_") || "my_wing"; } })),
+          el("label", {}, "Description (optional)", el("input", { id: "wzTitle", value: cfg.title, placeholder: "one line, for the report", onchange: (e) => { cfg.title = e.target.value; } }))),
+        el("div", { id: "wzNotes" }),
       ];
     }],
   ];
-
+  const close = () => { dlg.close(); dlg.remove(); };
+  let shown = -1;
   function render() {
-    check();
+    // (the same page again after a choice: its scroll position and the focus stay)
+    const top = shown === step ? dlg.querySelector(".wzbody").scrollTop : 0, focus = shown === step && document.activeElement?.name;
     dlg.textContent = "";
-    const [title, body] = STEPS[step];
     dlg.append(
       el("div", { class: "wzhead" }, el("b", {}, "New design"),
-        el("ol", { class: "wzsteps" }, STEPS.map(([t], i) => el("li", { class: i === step ? "on" : i < step ? "done" : "",
-          onclick: () => { if (i < step) { step = i; render(); } } }, t)))),
-      el("h3", {}, title),
-      el("div", { class: "wzbody" }, body()),
+        el("ol", { class: "wzsteps" }, STEPS.map(([t], i) => el("li", { class: i === step ? "on" : i < step ? "done" : "", onclick: () => { if (i < step) { step = i; render(); } } }, t)))),
+      el("div", { class: "wzbody" }, STEPS[step][1]()),
       el("div", { class: "bar wzfoot" },
-        el("button", { onclick: () => { dlg.close(); dlg.remove(); } }, "Cancel"),
-        el("span", { style: "flex:1" }),
-        el("button", { disabled: step === 0, onclick: () => { step--; render(); } }, "Back"),
-        step < STEPS.length - 1
-          ? el("button", { class: "primary", onclick: () => { step++; render(); } }, "Next")
-          : el("button", { class: "primary", disabled: waiting(), title: waiting() ? "balancing and checking the design…" : "", onclick: () => {
-              const r = balanced();
-              dlg.close(); dlg.remove();
-              onCreate({ ...r, name: cfg.name, title: cfg.title });
-            } }, "Create design")));
+        el("button", { onclick: close }, "Cancel"),
+        el("span", { id: "wzVerdict", role: "status" }), el("span", { style: "flex:1" }),
+        step ? el("button", { onclick: () => { step--; render(); } }, "Back") : null,
+        step < STEPS.length - 1 ? el("button", { class: "primary", onclick: () => { step++; render(); } }, "Next")
+          : el("button", { class: "primary", id: "wzCreate", onclick: () => { const r = balanced(); close(); onCreate({ ...r, name: cfg.name, title: cfg.title }); } }, "Create design")));
+    shown = step;
+    dlg.querySelector(".wzbody").scrollTop = top;
+    if (focus) dlg.querySelector(`input[name="${focus}"]:checked`)?.focus({ preventScroll: true });
+    check(); update();
   }
+  dlg.addEventListener("close", () => { dlg.remove(); onClose?.(); });
   render();
   dlg.showModal();
-  dlg.addEventListener("close", () => { dlg.remove(); onClose?.(); });
+  dlg.querySelector("#wzSpan")?.select();
 }

@@ -138,12 +138,12 @@ Sources for the aerodynamic design:
 | | needs | gives |
 |---|---|---|
 | **Browser** | nothing | design, 3D view, key figures and checks, quick optimiser, design report, STL files |
-| **Local server** | Python | all of that, plus *Optimise & Analyse* behind one **Run** button: analyse, optimise, analyse again, check that it prints, full report and build instructions (HTML, PDF) |
+| **Local server** | Python | all of that, plus the *Thorough* optimisation behind one **Run** button: analyse, optimise, analyse again, check that it prints, full report and build instructions (HTML, PDF) |
 | **Command line** | OpenSCAD, Python; Node.js for the optimisers' speed | everything, scriptable with `make` |
 
 ### Browser
 
-Open **[b-scholz.github.io/FlyingWing](https://b-scholz.github.io/FlyingWing/)**. The whole OpenSCAD model runs in the page: OpenSCAD itself, compiled to WebAssembly, renders the STL files. Nothing is uploaded, and your work is kept in the browser's storage. The **Report** tab shows the design report with its tables, charts and pictures, to download as HTML or PDF. The full report, with stability modes, structure and flutter, comes from the local server.
+Open **[b-scholz.github.io/FlyingWing](https://b-scholz.github.io/FlyingWing/)**. The whole OpenSCAD model runs in the page: OpenSCAD itself, compiled to WebAssembly, renders the STL files. Nothing is uploaded, and your work is kept in the browser's storage. The page leads through three steps, **Design**, **Optimise** and **Print**: a few settings in plain words (every parameter is under *Expert settings*), a **Fix it** button when a design check fails, and one button that downloads all parts as a ZIP. The design report with its tables, charts and pictures can be viewed or saved as PDF or HTML. The full report, with stability modes, structure and flutter, comes from the local server.
 
 The page is a single HTML file, so it also works offline. `make web` builds it as `web/dist/flyingwing.html`. Details: [web/README.md](web/README.md).
 
@@ -158,18 +158,18 @@ The local server runs on your own computer and does the heavy work: vortex latti
 | Windows | download [`flyingwing_server.bat`](https://raw.githubusercontent.com/b-scholz/FlyingWing/main/setup/flyingwing_server.bat) and double-click it (if Windows warns: *More info*, *Run anyway*) |
 | macOS, Linux | download [`flyingwing_server.sh`](https://raw.githubusercontent.com/b-scholz/FlyingWing/main/setup/flyingwing_server.sh), then in a terminal: `sh ~/Downloads/flyingwing_server.sh` |
 
-The designer offers the same scripts in its **Optimise & Analyse** tab when no server answers. Do you have the repository already? Start `start_server.bat` (Windows), `start_server.command` (macOS) or `./start_server.sh` (Linux) in its folder instead. `--update` after the script's name fetches the newest version, your own designs stay. Ctrl-C in the window stops the server.
+The designer offers the same scripts under **Optimise**, **Thorough** when no server answers. Do you have the repository already? Start `start_server.bat` (Windows), `start_server.command` (macOS) or `./start_server.sh` (Linux) in its folder instead. `--update` after the script's name fetches the newest version, your own designs stay. Ctrl-C in the window stops the server.
 
-**Use it.** Open **<http://localhost:8765/>** (not the page on github.io: the server accepts only pages from your own computer), make or open a design and go to the **Optimise & Analyse** tab. Choose what to do (*optimise everything*, *rods and hinges* only, or *analyse only*; each ends with the analysis and the reports) and press **Run**:
+**Use it.** Open **<http://localhost:8765/>** (not the page on github.io: the server accepts only pages from your own computer), make or open a design and go to step 2, **Optimise**, and choose **Thorough**. Choose what to do (*optimise everything*, *rods and hinges* only, or *analyse only*; each ends with the analysis and the reports) and press **Run**:
 
 1. **Configuration:** your design is saved and analysed as it is.
 2. **Optimisation:** the wing's shape (airfoils, twist, sweep, fins), the balance, the carbon rods and the hinges. The result is a *new* design, `<name>_opt`; yours is not changed.
 3. **Analysis:** the full set for the new design, and every printed part is built and checked for vase mode.
-4. **Documents:** key figures before and after, the full report and the build instructions (HTML and PDF), and one ZIP with all documents. *Open the new design* brings the design into the page, where the *Export STL* tab makes the printable parts.
+4. **Documents:** key figures before and after, the full report and the build instructions (HTML and PDF), and one ZIP with all documents. *Open the new design* brings the design into the page, where step 3, *Print*, makes the printable parts.
 
 A progress bar shows the step, the share done and the time left. On a 14-core computer a run takes about 10 minutes for a 1 m wing and 30 minutes for a 2.2 m wing with flaps, longer with fewer cores; you can close the page meanwhile, the server goes on. The battery always ends up inside the fuselage: where the new shape needs it further forward, the nose gets longer; shapes that would need it behind its bay are left out. The PDF needs Chrome, Chromium or Edge. The pictures of the assembly need desktop [OpenSCAD](https://openscad.org/downloads.html) (a development snapshot); without it the report leaves them out.
 
-The same run from a terminal: `python tools/pipeline.py designs/<name>.scad`. The single tools are under *Advanced* in the tab; some of them need GNU make and desktop OpenSCAD.
+The same run from a terminal: `python tools/pipeline.py designs/<name>.scad`. The single tools are under *Advanced* there; some of them need GNU make and desktop OpenSCAD.
 
 AVL, XFOIL and XFLR5 are never needed and never called by a run. `make avl` and `make xfoil` compare with the first two, if you build them (`bash tools/build_avl.sh`, `bash tools/build_xfoil.sh`).
 
@@ -197,8 +197,8 @@ flowchart LR
     F --> G["7 Balance and fly"]
 ```
 
-1. **Design.** *New design…* asks for the wingspan (50 cm to 3 m; the wing is cut into as few printed sections as the printer's height allows: one per wing up to about 58 cm, two up to 1 m, three up to 1.5 m, then four or more), mission (sport, FPV, payload drop), motor or glider, fin or winglets, control surfaces and printer. It lengthens the nose where the battery needs a longer arm to balance the design; if the nose then becomes taller than the printer, the fuselage gets a third section (`body_mid`). Then adjust any parameter; the figures and checks follow.
-2. **Optimise.** Improve airfoils, sweep, twist and span loading: roughly in the *Optimise* tab, more accurately with **Run** in the *Optimise & Analyse* tab (local server).
+1. **Design.** *New design…* asks on two pages for the wingspan (50 cm to 3 m; the wing is cut into as few printed sections as the printer's height allows: one per wing up to about 58 cm, two up to 1 m, three up to 1.5 m, then four or more), mission (sport, FPV, payload drop), motor or glider, fin or winglets, control surfaces and printer. It lengthens the nose where the battery needs a longer arm to balance the design; if the nose then becomes taller than the printer, the fuselage gets a third section (`body_mid`). Then adjust the settings; the figures and checks follow, and **Fix it** repairs what it can when a check fails.
+2. **Optimise.** Improve airfoils, sweep, twist and span loading: roughly with *Quick* in the browser, more accurately with *Thorough* (local server).
 3. **Analyse.** The same run analyses the result: read the report, first *Before and after*. Change the design until strength, flutter speed and stability are satisfactory.
 4. **Print test.** Print the [test pieces](#print-test-temperature-flow-line-width-layer-height) once per filament and printer. They give the temperature, flow and line width, and the stiffness and strength for the FEM. Enter the values and repeat step 3.
 5. **Print.** Export the STL files, the run has checked them for vase mode, and use the [slicer settings](#slicer-settings-vase--spiral-mode). **Check the slicer's preview**: the ribs must be visible. If they are missing, the slicer has closed the slits.
@@ -251,7 +251,7 @@ Everything a design produces goes to `output/<design>/`: `stl/` (all printable p
 
 | target | output |
 |---|---|
-| `make run` | *Optimise & Analyse*, as the *Run* button does it (`tools/pipeline.py`): analyse, optimise, analyse the new design `<name>_opt`, check every part, write its report and build instructions; `RUN_ARGS=--keep-shape` leaves the wing's shape alone (rods and hinges only), `RUN_ARGS=--no-optimise` only analyses |
+| `make run` | the *Thorough* optimisation, as the *Run* button does it (`tools/pipeline.py`): analyse, optimise, analyse the new design `<name>_opt`, check every part, write its report and build instructions; `RUN_ARGS=--keep-shape` leaves the wing's shape alone (rods and hinges only), `RUN_ARGS=--no-optimise` only analyses |
 | `make report` / `make reports` | the report of `DESIGN` / of every design |
 | `make stl` | all printable parts and `report.txt` |
 | `make build-guide` | the build instructions (`tools/build_guide.py`) → `build.md` (+ `build.html` with `make report`): every printed part with its STL, material, slicer mode, orientation, bottom layers and size; the bought parts with cut lengths; tools; slicer settings (line widths, layer height, slits); the assembly steps this design needs (wing sections, control surfaces, the servo drive it has, joiner, fuselage, hatch, tail, winglets, drop bay, camera), balance (battery position, CG behind the nose tip, the CG groove), control throws and the pre-flight checks; the design's own `build_notes` |

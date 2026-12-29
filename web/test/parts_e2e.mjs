@@ -1,8 +1,8 @@
 // =====================================================================
-//  The designer's view menu and its Export STL tab in headless Chrome: dist/flyingwing.html (file://, no server)
+//  The designer's view menu and its Print step in headless Chrome: dist/flyingwing.html (file://, no server)
 //  Checks: the view menu holds whole-aircraft views only (a saved part view falls back to the assembly); every printed
 //  part has a preview window with a picture and its size; dragging turns a preview, a click enlarges it; exporting the
-//  chosen parts puts their STLs into the previews; a changed design drops them and draws the previews again.
+//  chosen parts puts their STLs into the previews and into a ZIP; a changed design drops them and draws the previews again.
 //  usage: node test/parts_e2e.mjs   (after node build.mjs; CHROME=/path/to/chrome)
 // =====================================================================
 import { spawn } from "child_process";
@@ -71,19 +71,24 @@ await js(`document.querySelector("#x-fin canvas").click(); true`); await sleep(3
 if (!(await js(`document.querySelector("#partDlg").open && document.querySelector("#partName").textContent === "fin" && document.querySelector("#partView canvas").clientWidth > 300`))) fail("enlarged part");
 await js(`document.querySelector("#partClose").click(); true`);
 
-// export two small parts
+// export two small parts: the ZIP comes by itself, with them only
+await js(`window.__zip = []; HTMLAnchorElement.prototype.click = function () { const n = this.download; fetch(this.href).then((r) => r.arrayBuffer()).then((b) => window.__zip.push(n + " " + new TextDecoder("latin1").decode(b).match(/stl\\/\\w+\\.stl/g))); }; true`);
 const h1 = await hash("motor_mount");
-await js(`document.querySelector("#expAll").click(); for (const n of ["hinges", "motor_mount"]) document.querySelector("#x-" + n + " input").checked = true; document.querySelector("#expRun").click(); true`);
+await js(`document.querySelector("#expAll").click(); for (const n of ["hinges", "motor_mount"]) document.querySelector("#x-" + n + " input").click(); window.__label = document.querySelector("#expRun").textContent; document.querySelector("#expRun").click(); true`);
+if ((await js(`window.__label`)) !== "Download 2 parts (ZIP)") fail("the button: " + await js(`window.__label`));
 await until(`!document.querySelector("#expRun").disabled`, "export", 120);
-const st = await js(`["hinges", "motor_mount", "fin"].map((n) => !document.querySelector("#x-" + n + " .dl").hidden).join() + " " + document.querySelector("#expZip").disabled + " " + document.querySelector("#expProg").textContent`);
-if (!/^true,true,false false 2 \/ 2 parts/.test(st)) fail("export: " + st);
+const st = await js(`["hinges", "motor_mount", "fin"].map((n) => !document.querySelector("#x-" + n + " .dl").hidden).join() + " " + document.querySelector("#expProg").textContent`);
+await until(`window.__zip.length > 0`, "the ZIP", 60);
+const zipped = await js(`window.__zip.join("; ")`);
+if (!zipped.startsWith("parts_test.zip") || !zipped.includes("stl/hinges.stl") || !zipped.includes("stl/motor_mount.stl") || zipped.includes("fin.stl")) fail("the ZIP: " + zipped);
+if (!/^true,true,false 2 parts in parts_test.zip/.test(st)) fail("export: " + st);
 if ((await hash("motor_mount")) === h1) fail("the preview does not show the exported STL");
 
 // another design: the STLs go, the previews follow
 const d0 = await js(`document.querySelector("#x-fin .dims").textContent`);
 await setParam("fin_h", 60);
 await until(`document.querySelector("#x-fin .dims").textContent !== ${JSON.stringify(d0)} && ${drawn}`, "previews of the changed design", 120);
-if (!(await js(`document.querySelector("#expZip").disabled && document.querySelector("#x-hinges .dl").hidden`))) fail("STLs of the old design kept");
+if (!(await js(`document.querySelector("#x-hinges .dl").hidden`))) fail("STLs of the old design kept");
 
 console.log(`parts e2e: ok (${cards.length} previews)`);
 chrome.kill();

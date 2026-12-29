@@ -3,8 +3,11 @@
 One self-contained HTML file (`dist/flyingwing.html`, ~15 MB) that designs an aircraft with the FlyingWing
 library without installing anything: open it from disk (double-click), no server, nothing uploaded.
 
-* **New design** (wizard, opens on the first visit): the main configuration in six steps - wingspan (any from 50 cm to 3 m: the wing is cut into as few sections as the printer's height allows, down to one part per wing), mission (sport / soaring, FPV, payload drop), motor or glider, fin / winglets / both, control
-  surfaces (wing servos, full-span elevons with wing or fuselage servos, elevons + flaperons), printer and name. Every
+The page has three steps, always visible at the top: **1 Design › 2 Optimise › 3 Print**. A step gets a tick when it is done: the design checks pass, an
+optimiser's result is in the design, all its parts are exported.
+
+* **New design** (wizard, opens on the first visit) has two pages. First the wingspan (any from 50 cm to 3 m: the wing is cut into as few sections as the printer's height allows, down to one part per wing) and the printer. Then, as cards with pictures, mission (sport / soaring, FPV, payload drop), motor or glider, fin / winglets / both, control
+  surfaces (wing servos, full-span elevons with wing or fuselage servos, elevons + flaperons), and the name. Every
   option is offered at every size. It starts from the closest repository design (never from one made with the designer) and overrides the flags that differ,
   with the values that go with them from a same-size design that has the feature; where no design of that size has it,
   they are adapted from the nearest one (`src/wizard.js`, `ADAPT`): the FPV camera at the same place on the hatch, the
@@ -12,17 +15,17 @@ library without installing anything: open it from disk (double-click), no server
   slot), flaperons on a 1- or 2-section wing by switching it to 3 sections. The design is then balanced: the neutral
   point of the wing with or without winglets (`NP_SHIFT`), a longer nose (`nose_ext`; beyond the printer's height
   with a third fuselage section, `body_mid_len`) where the battery must sit further forward for the target static margin, a lighter battery where a glider is nose-heavy, up to 15 % static margin where the battery cannot go further aft; what
-  still misses is listed on the last step. Every combination of the chosen size is
-  checked in the background: each option shows how many combinations pass the design checks, the last step the
-  failing checks of the exact choice. In the parameter panel, settings that need each other change together
-  (`flaperon`, `elevon_root`, `servo_place`: `controlPartners`), with a note above the list. `node test/wizard_combos.mjs` checks all of them from the command
-  line, also that the optimiser has a feasible start.
-* **Design**: edit the parameters - the essentials first (configuration, aerodynamics, weight & balance), every
-  parameter in its Customizer group (as in `designs/wing1860_fin_motor.scad`, with their documentation) under "All
-  parameters"; the search box searches all of them. Values are OpenSCAD expressions; an airfoil-station editor for
-  `airfoils`. The work is kept in the browser's local storage.
-* **See**: the aircraft, the exploded view or the exploded flap section in 3D (orbit, views from top / bottom / front /
-  side, orthographic, wireframe, PNG). The **Summary** tab updates about 2–4 s after each change: the verdict of the
+  still misses is listed below the choices. The chosen combination is balanced and checked first, then what every other choice would give: those that fail a design check are marked.
+  `node test/wizard_combos.mjs` checks all combinations from the command line, also that the optimiser has a feasible start.
+* **Design**: the settings on the left in plain words and units (`src/settings.js`): wingspan, printer, propulsion, tail, control surfaces, sweep, stability, motor and battery. One
+  choice can stand for several parameters; the tooltip names them. Changed settings are marked, ↺ takes one back, *Undo all changes* all of them, to the design as it was made or opened.
+  **Expert settings** has every parameter in its Customizer group (as in `designs/wing1860_fin_motor.scad`, with their documentation), with a search. Values there are OpenSCAD
+  expressions; an airfoil-station editor for `airfoils`; settings that need each other change together (`flaperon`, `elevon_root`, `servo_place`: `controlPartners`), with a note above the list.
+  The work is kept in the browser's local storage; **File** saves it as a `.scad` file and opens one.
+* **Fix it** appears beside the verdict when a design check fails or the battery sits outside its bay. It makes the repairs the wizard makes (`balance` in `src/wizard.js`: battery and
+  nose, rod ends, servo pocket, hinges), says what it changed and offers *Undo*. If it finds none, the design stays as it is.
+* **See**: the aircraft, the exploded view or the exploded flap section in 3D (3D, top and side; more views,
+  orthographic, wireframe and PNG in the … menu). The figures on the right update about 2–4 s after each change: the verdict of the
   design checks (TOO TALL, DOES NOT FIT, UNSTABLE, ...) with the failed ones spelled out, and the key figures as pictures
   (`src/dashboard.js`) - balance with battery, CG and neutral point, static margin, handling, airspeeds, speed polar with minimum sink and maximum L/D, glide ratio, lift
   along the wing, masses, print heights; hover for the numbers. With them the flight and load estimates (`src/flight.js`,
@@ -30,11 +33,11 @@ library without installing anything: open it from disk (double-click), no server
   and distance, take-off weight, battery position with the CG limits, load limits with gusts and the carbon rods'
   strength, servo torque. Their assumptions are those of the desktop tools and stand in the report. Below them all figures as a table and every check and
   dimension by topic (`src/checks.js`). A turning symbol shows where something is still being computed.
-* **Report**: the same document as `make report` writes (sections, tables, explanations, charts, pictures, bill of
+* **Design report** (*View*, *PDF*, *HTML*, *Text* below the figures): the same document as `make report` writes (sections, tables, explanations, charts, pictures, bill of
   materials, all parameters), opened by a sheet of the key figures, as a standalone HTML page, a PDF (A4) or formatted
   plain text. Dynamic modes, structure, aeroelastics, propulsion, flight checks and service loads need the desktop tools
   and are named there with their make target.
-* **Optimise**: the lifting-line optimiser of `tools/optimize_wing.py` (airfoil per station, sweep, washout,
+* **Optimise, Quick**: the lifting-line optimiser of `tools/optimize_wing.py` (airfoil per station, sweep, washout,
   twist shape, plus any numeric parameter you add) on complete candidate designs, in parallel workers. The
   battery must balance each candidate from inside its bay: where it cannot, the nose grows (`nose_ext`). Limits the start
   design itself misses (yaw, stall, hinge depth, ...) are loosened to its values and named in the log, unless you choose
@@ -42,19 +45,16 @@ library without installing anything: open it from disk (double-click), no server
   fitted to the desktop tool, hinge loads from the lifting line); **Rods and hinges only** does just that for the design as it is.
   Then the balance is checked again with the new shape and rods (`balance` in `src/wizard.js`, as in a server run): the nose grows until the battery sits
   inside the fuselage, or gets shorter again. "Use the result" writes the result into the design, with its static margin as `target_sm`.
-* **Export**: the design as a `.scad` file in the repository's own form (`include <base.scad>` + the changed
-  values, the Makefile flags repeated), and every printable part as STL, rendered by OpenSCAD compiled to
-  WebAssembly. Each part has a preview window with its size as it stands on the bed (drag to turn, click to enlarge):
-  its outer shape with the fin's groove and the hatch openings first, the STL itself once exported. Single STLs, or a ZIP with the STLs, the `.scad` and the report
-  (text, HTML and PDF). A change of the design drops the STLs exported before it.
-
-* **Optimise & Analyse** (with the local server, `tools/server.py`, http://localhost:8765): one button saves the design into `designs/` and runs
+* **Print**: one button makes every printable part as STL, rendered by OpenSCAD compiled to WebAssembly, and downloads them as a ZIP with the design's `.scad` file (`include <base.scad>` + the changed
+  values, the Makefile flags repeated) and the report (text, HTML and PDF). Untick parts to leave them out; each finished part also has its own STL button. Each part has a preview window with its size as it stands on the bed (drag to turn, click to enlarge):
+  its outer shape with the fin's groove and the hatch openings first, then the STL itself. A change of the design drops the STLs made before it.
+* **Optimise, Thorough** (with the local server, `tools/server.py`, http://localhost:8765): one button saves the design into `designs/` and runs
   `tools/pipeline.py`: analyse the configuration, optimise it into a new design (`<name>_opt`), analyse that, check every part for
   vase mode, write the full report and the build instructions. A progress bar, then the figures before and after, the documents (HTML, PDF, one ZIP)
-  and *Open the new design*. Without a server the tab says how to install and start it and offers the scripts of `setup/`.
+  and *Open the new design*. Without a server the page says how to install and start it and offers the scripts of `setup/`.
   *Advanced* has the single tools with their logs, opens any design file and reloads `lib/`, `designs/` and
   `airfoils/`. Open the page from the server or from disk (it finds the server there); the server refuses the page on github.io.
-* **Panes**: drag the bars beside the 3D view to change the widths of the parameters and the tabs (double click: default; kept in the browser; `src/panes.js`).
+* **Panes**: drag the bars beside the 3D view to change the widths of the settings and the figures (double click: default; kept in the browser; `src/panes.js`).
 
 Without the server, the downloaded `.scad` goes into `designs/` of the repository: `make DESIGN=designs/<name>.scad
 report` then adds what needs Python (VLM, FEM, print checks, renders, the report documents).
@@ -66,9 +66,10 @@ make web          # = cd web && npm install && node build.mjs  ->  web/dist/flyi
 make web-test     # engine vs desktop OpenSCAD (needs `make reports` output to compare with)
 make engines      # engine vs a fresh desktop OpenSCAD run of every design (CI)
 make server-e2e   # the designer in headless Chrome driving the local server (a short full run with progress, documents and the new design; a single optimiser task)
-make report-e2e   # the Report tab and its downloads (HTML, PDF, ZIP) in headless Chrome; checks their content and the PDF's structure
+make report-e2e   # the design report and its downloads (HTML, PDF, ZIP) in headless Chrome; checks their content and the PDF's structure
 make flight-check # the flight, load, carbon rod and hinge estimates against closed forms and the desktop tools' results; the openings (fin groove, hatch) in the part previews (CI)
-make parts-e2e    # the view menu and the part previews of the Export STL tab (turn, enlarge, export, design change) in headless Chrome
+make parts-e2e    # the view menu and the part previews of the Print step (turn, enlarge, export as a ZIP, design change) in headless Chrome
+make ui-e2e       # the wizard's pages, the settings, menus and steps, Fix it and its Undo, in headless Chrome
 make wizard-e2e   # the wizard's balance (longer nose), the optimiser and Apply on its design, loading the file again, and "Rods and hinges only", in headless Chrome
 make report-parity # the report's text against tools/make_report.py on the same data, every design (CI)
 ```
@@ -104,7 +105,7 @@ base; `-D` overrides work the same way); in a block all assignments run before t
 lookup innermost scope first (function definitions, then variables holding function literals); dynamic `$`
 variables; `[b : e]` with `b > e` is empty.
 
-Pages: `src/index.html`, `src/style.css`, `src/app.js` (UI), `src/viewer.js` (three.js), `src/model.js`
+Pages: `src/index.html`, `src/style.css`, `src/app.js` (UI), `src/settings.js` (the settings in plain words), `src/viewer.js` (three.js), `src/model.js`
 (parameters from the design files, the generated `.scad`), `src/optimizer.js`, `src/pool.js` (workers from Blob
 URLs: they work from `file://`), `src/zip.js`, `src/server.js` (full run), `src/panes.js`. The report: `src/report_data.js` (numbers of `tools/report_data.scad`, text as in
 `tools/make_report.py`), `src/report_charts.js` (charts), `src/flight.js`, `flight_figs.js`, `flight_text.js` (flight and load estimates: numbers,
@@ -129,7 +130,7 @@ WebAssembly OpenSCAD: no desktop OpenSCAD needed. `node web/fix.mjs designs/x.sc
   vs the STL `make` built from the design file: volume to 1e-4, bounding box to 0.01 mm (all pass; surface
   areas are listed: Manifold's sliver faces make them scatter by up to ~1 % on the servo boxes, as much as
   desktop OpenSCAD rendering its own CSG export does).
-* The export tab's **reference mode** lets OpenSCAD (WebAssembly) evaluate the design file itself, for a
+* The Print step's **reference mode** lets OpenSCAD (WebAssembly) evaluate the design file itself, for a
   spot check of the engine inside the browser (slow: 2–3 minutes per part).
 
 ## Limits

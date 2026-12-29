@@ -17,7 +17,7 @@ export function flightMarkdown(D, p, E) {
   const sc = D.sc, md = [], pic = (k) => md.push(`![${NAME[k]}](${k}.png)`, ""), C = E.circling, B = E.balance, L = E.loads, S = E.servo, e = E.endurance;
   md.push("## Flight and load estimates", "",
     "Worked out from the trimmed polar, the lifting line's span loading and the masses. They show the size of things and what a change does; " +
-    "they do not replace the full report (**Optimise & Analyse** tab) or careful first flights.", "");
+    "they do not replace the full report (**Optimise**, **Thorough**) or careful first flights.", "");
   if (E.changes) {
     md.push("### Compared with the starting design", "", `Starting design: \`${E.base}\`.`, ""); pic("changes");
     md.push(table(["", "before", "now", "change", "effect"], E.changes.map((r) => { const c = change(r), u = r.unit ? ` ${r.unit}` : ""; return [r.name, c.a + u, c.b + u, c.text, c.verdict]; }), ["l", "r", "r", "r", "l"]), "");
