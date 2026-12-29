@@ -44,15 +44,15 @@ const until = async (expr, what, s = 120) => {
 
 const saved = () => js(`JSON.parse(localStorage.getItem("fw-designer"))`);
 const idle = `["ok", "warn"].includes(document.querySelector("#status")?.className)`;
-// one design through the wizard: the wingspan (cm), then the choice of each step, then Create
+// one design through the wizard: the wingspan (cm) on its first page, the choices on the second, then Create
 async function wizard(choices, name) {
   await js(`document.querySelector("#wizardBtn").click(); true`);
   for (const v of choices) {
-    if (typeof v === "number") await js(`(() => { const i = document.querySelector("#wzSpan"); i.value = ${v}; i.dispatchEvent(new Event("input")); i.dispatchEvent(new Event("change")); return true; })()`);     // (the wingspan, cm)
+    if (typeof v === "number") await js(`(() => { const i = document.querySelector("#wzSpan"); i.value = ${v}; i.dispatchEvent(new Event("input")); i.dispatchEvent(new Event("change"));
+      [...document.querySelectorAll("dialog.wizard .wzfoot button")].find((b) => b.textContent === "Next").click(); return true; })()`);
     else await js(`(() => { const d = document.querySelector("dialog.wizard"); [...d.querySelectorAll(".choice")].find((c) => c.querySelector("b").textContent.trim().startsWith(${JSON.stringify(v)})).querySelector("input").click(); return true; })()`);
-    await js(`[...document.querySelectorAll("dialog.wizard .wzfoot button")].find((b) => b.textContent === "Next").click(); true`);
   }
-  await js(`(() => { const i = document.querySelector("dialog.wizard .form input"); i.value = "${name}"; i.dispatchEvent(new Event("change")); return true; })()`);
+  await js(`(() => { const i = document.querySelector("#wzName"); i.value = "${name}"; i.dispatchEvent(new Event("change")); return true; })()`);
   await until(`[...document.querySelectorAll("dialog.wizard .wzfoot button")].some((b) => b.textContent === "Create design" && !b.disabled)`, "the wizard's balance", 240);
   const hints = await js(`[...document.querySelectorAll("dialog.wizard .wzbody .hint, dialog.wizard .wzbody .fail")].map((e) => e.textContent)`);
   await js(`[...document.querySelectorAll("dialog.wizard .wzfoot button")].find((b) => b.textContent === "Create design").click(); true`);
@@ -75,7 +75,7 @@ if (!report.includes("nose_ext")) fail("the design file lacks nose_ext");
 
 // a short optimiser run (sweep only plus the load), applied
 await js(`(() => { const set = (id, v) => { const e = document.querySelector(id); e.value = v; e.dispatchEvent(new Event("change")); };
-  document.querySelector('#tabs [data-tab="opt"]').click(); set("#optRounds", "1"); set("#optSweeps", "14, 16");
+  document.querySelector('#tabs [data-tab="optimise"]').click(); set("#optRounds", "1"); set("#optSweeps", "14, 16");
   document.querySelectorAll("#optAf input[type=checkbox]").forEach((c) => { if (c.checked) c.click(); }); document.querySelector("#optRun").click(); return true; })()`);
 await until(`/done|error/.test(document.querySelector("#optLog").textContent)`, "the optimiser", 400);
 const log = await js(`document.querySelector("#optLog").textContent`);
@@ -121,7 +121,7 @@ const same = (a, b) => JSON.stringify(Object.entries(a).filter(([k]) => a[k] !==
 if (after.base !== before.base || same(before.overrides, after.overrides) !== "[]") fail("loading the file changed: " + same(before.overrides, after.overrides));
 if ((after.blocks.match(/_slice/g) || []).length < 1) fail("the loaded file lost its airfoils");
 
-// the parameter panel: settings that need each other change together (the search-and-rescue wing with flaps, then with
+// the expert settings: parameters that need each other change together (the search-and-rescue wing with flaps, then with
 // full-span elevons from the fuselage), without a design error or a failed check
 await js(`localStorage.setItem("fw-designer", JSON.stringify({ base: "designs/wing2200_winglet_motor_sar.scad", name: "sar_e2e", title: "", overrides: {} })); true`);
 await cdp("Page.reload"); await sleep(1500);
@@ -149,7 +149,7 @@ if (o.elevon_root !== "true") fail("servo_place: " + JSON.stringify(o));
 await js(`localStorage.setItem("fw-designer", JSON.stringify({ base: "designs/wing2200_winglet_motor_sar.scad", name: "sar_e2e", title: "",
   overrides: { flaperon: "true", servo_place: '"fuselage"', flaperon_hinge_stations: "[0.4008, 0.4711, 0.6957, 0.8594]" } })); true`);
 await cdp("Page.reload"); await sleep(1500); await until(idle, "the 2.2 m design with flaps", 180);
-await js(`document.querySelector('[data-tab="opt"]').click(); document.querySelector('#optWhat input[value=structure]').click(); document.querySelector("#optRun").click(); true`);
+await js(`document.querySelector('[data-tab="optimise"]').click(); document.querySelector('#optWhat input[value=structure]').click(); document.querySelector("#optRun").click(); true`);
 await until(`/^done/m.test(document.querySelector("#optLog").textContent)`, "rods and hinges", 180);
 const slog = await js(`document.querySelector("#optLog").textContent`);
 if (!/flaperon hinges: s .* instead of/.test(slog) || !/carbon rods:/.test(slog)) fail("rods and hinges: " + slog);

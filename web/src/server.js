@@ -81,7 +81,7 @@ export function initServer(ctx) {
       if (e.message === "old") status("The server that is running is an older version: stop it (Ctrl-C in its window) and start it again.", "err");
       else status(`No server at ${base}.`, quiet ? "" : "err");
       setupHelp();
-      if (!hosted) retry = setTimeout(() => ($("#t-server").hidden ? (retry = null) : connect(true)), 4000);     // (it connects by itself once the server is up)
+      if (!hosted) retry = setTimeout(() => ($("#t-server").hidden || $("#t-optimise").hidden ? (retry = null) : connect(true)), 4000);     // (it connects by itself once the server is up)
     }
   }
   // no server: how to install and start it, this computer's system first
@@ -100,11 +100,11 @@ export function initServer(ctx) {
       Linux: [el("li", {}, "Install Python 3.11 or later with its venv module (Debian, Ubuntu):", el("pre", {}, "sudo apt install python3 python3-venv")), el("li", {}, get("flyingwing_server.sh")),
         el("li", {}, "Run it in a terminal (leave it open while you work):", el("pre", {}, "sh ~/Downloads/flyingwing_server.sh"))] };
     const steps = (n) => el("ol", {}, ...how[n]);
-    box.append(el("p", {}, "Optimise & Analyse needs the FlyingWing server on this computer. It is free, runs only here, and nothing is uploaded. Set it up once:"),
+    box.append(el("p", {}, "The thorough optimisation needs the FlyingWing server on this computer. It is free, runs only here, and nothing is uploaded. Set it up once:"),
       el("h4", {}, sys), steps(sys),
       el("p", {}, "The script downloads FlyingWing into the folder ", el("code", {}, "FlyingWing"), " of your home folder, sets everything up in there (the first time this takes a few minutes) and opens ",
         el("a", { href: `${DEFAULT_SERVER}/` }, `${DEFAULT_SERVER}/`), hosted ? ". Continue there: a page from the web cannot use the server." : ". This page connects by itself when the server runs."),
-      ...(hosted ? [el("p", {}, "Take your design along: ", el("button", { onclick: () => $("#saveBtn").click() }, "Download .scad"), ", then “Open .scad…” there.")] : []),
+      ...(hosted ? [el("p", {}, "Take your design along: ", el("button", { onclick: () => $("#saveBtn").click() }, "Save the design"), ", then “File”, “Open a design…” there.")] : []),
       el("p", {}, "The next time, run the same script again: it only starts the server. If you have the repository already, start ",
         el("code", {}, "start_server.bat"), " (Windows), ", el("code", {}, "start_server.command"), " (macOS) or ", el("code", {}, "start_server.sh"), " (Linux) in its folder."),
       el("details", {}, el("summary", {}, "Other systems"), ...Object.keys(how).filter((n) => n !== sys).flatMap((n) => [el("h4", {}, n), steps(n)])),
@@ -229,7 +229,7 @@ export function initServer(ctx) {
     if (r.missing?.length) box.append(el("p", { class: "hint" }, `Not available: ${r.missing.join(", ")}.`));
     box.append(el("div", { class: "bar" }, ...(r.new === r.design ? [] : [el("button", { class: "primary", id: "srvLoad", onclick: guarded(() => open(r.new)) }, "Open the new design")]),
       doc(r.new, "report/report.html", "Full report"), ...(r.pdf ? [doc(r.new, "report/report.pdf", "PDF")] : []), doc(r.new, "report/build.html", "Build instructions"), zipLink(r.new)),
-      el("p", { class: "hint" }, "The STL files: open the new design, then the Export STL tab."));
+      el("p", { class: "hint" }, "The STL files: open the new design, then step 3, Print."));
   }
   // a single task wrote into the design file
   function offer(n) {

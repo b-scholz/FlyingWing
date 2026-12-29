@@ -25,6 +25,7 @@ import { CHECK_GROUPS, cleanLines, isFail, isWarn, parseChecks, printFit } from 
 import { BALANCE_VALUES, balance as balanceDesign, controlPartners, openWizard } from "./wizard.js";
 import { initServer } from "./server.js";
 import { initPanes } from "./panes.js";
+import { settingRows } from "./settings.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
@@ -50,13 +51,6 @@ const WORK_PATH = "designs/_web.scad";
 const CORES = Math.max(2, navigator.hardwareConcurrency || 4);
 const HIDDEN = new Set(["part", "side"]);      // set by the viewer and the export
 const VIEWS = [["assembly", "Assembly"], ["exploded", "Exploded view"], ["exploded_flap", "Flap section (exploded)"]];
-// the parameter panel shows these first; every parameter (these too) is in its group under "All parameters"
-const ESSENTIALS = [
-  ["Configuration", ["span", "wing_sections", "mid_count", "motor", "fin", "winglet", "servo_place", "elevon_root", "flaperon", "bed"]],
-  ["Aerodynamics", ["airfoils", "sweep", "washout", "prandtl_twist_k", "target_sm"]],
-  ["Weight & balance", ["motor_mass", "battery_cells", "battery_mass", "battery_size", "battery_pos"]],
-];
-
 const SUMMARY = [
   ["Geometry", [["span", "Span", "mm"], ["AREA", "Wing area", "dm²", (v) => v / 1e4], ["AR", "Aspect ratio"], ["MAC", "Mean aero chord", "mm"],
                 ["sweep", "Sweep (c/4)", "°"], ["washout", "Washout", "°"]]],
@@ -79,10 +73,13 @@ const state = {
   name: saved?.name || "my_wing",
   title: saved?.title || "",
   overrides: saved?.overrides || {},
+  start: saved?.start || {},            // the overrides the design was made or opened with: "changed" and "undo" compare with them
   blocks: saved?.blocks || "",          // generated blocks of an imported design (designed airfoils), kept verbatim
   view: VIEWS.some(([v]) => v === saved?.view) ? saved.view : "assembly",
   opt: { ...OPT_DEFAULTS, ...(saved?.opt || {}) },
   optExtra: saved?.optExtra || {},
+  optDone: saved?.optDone || "",        // the design (designKey) an optimiser result was written into
+  fix: null,             // what Fix it did: { key, before, notes, left }
   params: [], chain: [],
   last: null,            // last engine result
   parts: [],
@@ -90,8 +87,9 @@ const state = {
 };
 function persist() {
   localStorage.setItem("fw-designer", JSON.stringify({ base: state.base, name: state.name, title: state.title, overrides: state.overrides, blocks: state.blocks,
-    view: state.view, opt: state.opt, optExtra: state.optExtra }));
+    start: state.start, optDone: state.optDone, view: state.view, opt: state.opt, optExtra: state.optExtra }));
 }
+const designKey = () => JSON.stringify([state.base, Object.entries(state.overrides).sort()]);
 function designText(extra = {}) {
   return generateDesign({ name: state.name, base: state.base, title: state.title, overrides: { ...state.overrides, ...extra },
     params: state.params, files: FILES, catalog, blocks: state.blocks });
@@ -127,6 +125,7 @@ function openDesign(name, text) {
   persist(); loadBase();
   for (const p of state.params) if (state.overrides[p.name]?.trim() === p.expr.trim()) delete state.overrides[p.name];
   for (const n of ["part", "side"]) delete state.overrides[n];
+  startHere();
   renderParams(); renderOpt(); state.keepView = false; scheduleEval(0);
 }
 
@@ -143,9 +142,17 @@ const viewer = new Viewer($("#viewer"));
 function loadBase() {
   const r = designParams(FILES, state.base);
   state.params = r.params; state.chain = r.chain;
-  $("#baseInfo").textContent = `from ${state.base.replace(/^designs\/|\.scad$/g, "")}`;
+  $("#baseInfo").textContent = `based on ${state.base.replace(/^designs\/|\.scad$/g, "")}`;
 }
 function effective(p) { return state.overrides[p.name] ?? p.expr; }
+const param = (name) => state.params.find((p) => p.name === name);
+const startValue = (p) => state.start[p.name] ?? p.expr;                       // the value the design was made or opened with
+const isChanged = (p) => effective(p).trim() !== startValue(p).trim();
+const startHere = () => { state.start = { ...state.overrides }; state.fix = null; persist(); };
+function write(name, text) {
+  const p = param(name);
+  if (p && text.trim() === p.expr.trim()) delete state.overrides[name]; else state.overrides[name] = text;
+}
 function kindOf(p) {
   const v = effective(p).trim();
   if (p.name === "airfoils") return "airfoils";
@@ -155,67 +162,60 @@ function kindOf(p) {
   return v.includes("\n") || v.length > 60 ? "textarea" : "expr";
 }
 function setOverride(name, text) {
-  const p = state.params.find((q) => q.name === name);
-  if (p && text.trim() === p.expr.trim()) delete state.overrides[name];
-  else state.overrides[name] = text;
+  write(name, text);
   // settings that need each other change together (flaperons: fuselage servos; fuselage servos: a surface from the root)
-  const base = (n) => state.params.find((q) => q.name === n)?.expr;
-  const also = controlPartners(name, text, (n) => state.overrides[n] ?? base(n));
-  for (const [n, x] of Object.entries(also)) if (base(n)?.trim() === x) delete state.overrides[n]; else state.overrides[n] = x;
+  const also = controlPartners(name, text, (n) => { const p = param(n); return p && effective(p); });
+  for (const [n, x] of Object.entries(also)) write(n, x);
   persist();
-  renderParamRow(name);
-  for (const n of Object.keys(also)) renderParamRow(n);
+  for (const n of [name, ...Object.keys(also)]) renderParamRow(n);
   const list = Object.entries(also).map(([n, x]) => `${n} = ${x}`).join(", ");
   $("#paramNote").textContent = list ? `${name} = ${text.trim()} also set ${list}` : "";
-  $("#pcount").textContent = `${Object.keys(state.overrides).length} changed`;
+  renderSettings();
   scheduleEval();
 }
+// the settings in plain words (settings.js); the focus stays where it is
+function renderSettings() {
+  const box = $("#settings"), was = document.activeElement, key = was?.closest?.("#settings .srow")?.dataset.s;
+  const at = key ? [...was.closest(".srow").querySelectorAll("input, select, button")].indexOf(was) : -1;
+  const rows = settingRows({ el, values: Object.fromEntries(state.params.map((p) => [p.name, effective(p)])), start: Object.fromEntries(state.params.map((p) => [p.name, startValue(p)])),
+    // (a moment later: a Tab key first moves the focus on, the new rows then take it over)
+    set: (o) => { for (const [n, x] of Object.entries(o)) write(n, x); persist(); setTimeout(() => { renderSettings(); for (const n of Object.keys(o)) renderParamRow(n); }); scheduleEval(); } });
+  box.textContent = "";
+  for (const [g, rs] of rows) if (rs.length) box.append(el("h4", {}, g), ...rs);
+  if (key) box.querySelector(`.srow[data-s="${key}"]`)?.querySelectorAll("input, select, button")[at]?.focus();
+  const n = state.params.filter((p) => !HIDDEN.has(p.name) && isChanged(p)).length;
+  $("#pcount").textContent = n ? `${n} value${n > 1 ? "s" : ""} changed` : "nothing changed yet";
+  $("#resetBtn").hidden = !n;
+}
+// the expert settings: every parameter in its group
 function renderParams() {
-  const list = $("#plist");
+  const list = $("#pexpert");
   list.textContent = "";
   const filt = $("#pfilter").value.trim().toLowerCase();
   const changedOnly = $("#pchanged").checked;
-  const byName = new Map(state.params.map((p) => [p.name, p]));
   const groups = new Map();
   for (const p of state.params) {
     if (HIDDEN.has(p.name)) continue;
-    if (changedOnly && state.overrides[p.name] === undefined) continue;
+    if (changedOnly && !isChanged(p)) continue;
     if (filt && !(p.name.toLowerCase().includes(filt) || (p.doc + " " + p.above).toLowerCase().includes(filt) || p.group.toLowerCase().includes(filt))) continue;
     if (!groups.has(p.group)) groups.set(p.group, []);
     groups.get(p.group).push(p);
   }
-  const open = new Set(JSON.parse(localStorage.getItem("fw-open-groups") || '["Configuration","Aerodynamics","Weight & balance"]'));
-  const group = (g, ps, forceOpen) => {
-    const n = ps.filter((p) => state.overrides[p.name] !== undefined).length;
-    const det = el("details", { class: "pgroup", open: open.has(g) || forceOpen },
-      el("summary", {}, g, n ? el("span", { class: "badge" }, n) : null));
+  const open = new Set(JSON.parse(localStorage.getItem("fw-expert-groups") || "[]"));
+  for (const [g, ps] of groups) {
+    const n = ps.filter(isChanged).length;
+    const det = el("details", { class: "pgroup", open: open.has(g) || !!filt || changedOnly }, el("summary", {}, g, n ? el("span", { class: "badge" }, n) : null));
     det.addEventListener("toggle", () => {
+      if (filt || changedOnly) return;
       det.open ? open.add(g) : open.delete(g);
-      localStorage.setItem("fw-open-groups", JSON.stringify([...open]));
+      localStorage.setItem("fw-expert-groups", JSON.stringify([...open]));
     });
     for (const p of ps) det.append(el("div", { class: "prow", "data-p": p.name }));
-    return det;
-  };
-  if (filt || changedOnly) {
-    // search / changed: the matching parameters in their groups
-    for (const [g, ps] of groups) list.append(group(g, ps, true));
-  } else {
-    for (const [g, names] of ESSENTIALS) {
-      const ps = names.map((n) => byName.get(n)).filter(Boolean);
-      if (ps.length) list.append(group(g, ps, false));
-    }
-    const all = [...groups.values()].flat().length;
-    const adv = el("details", { class: "pall", open: open.has("@all") },
-      el("summary", {}, `All parameters by group (${all})`));
-    adv.addEventListener("toggle", () => {
-      adv.open ? open.add("@all") : open.delete("@all");
-      localStorage.setItem("fw-open-groups", JSON.stringify([...open]));
-    });
-    for (const [g, ps] of groups) adv.append(group(g, ps, false));
-    list.append(adv);
+    list.append(det);
   }
+  if (!groups.size) list.append(el("p", { class: "hint" }, changedOnly && !filt ? "nothing changed yet" : "no parameter found"));
   for (const p of state.params) renderParamRow(p.name);
-  $("#pcount").textContent = `${Object.keys(state.overrides).length} changed`;
+  renderSettings();
 }
 function renderParamRow(name) {
   const p = state.params.find((q) => q.name === name);
@@ -224,13 +224,13 @@ function renderParamRow(name) {
 function renderRow(row, p) {
   const name = p.name;
   row.textContent = "";
-  const changed = state.overrides[name] !== undefined;
+  const changed = isChanged(p), start = startValue(p);
   row.classList.toggle("changed", changed);
-  const tip = [p.doc, p.above].filter(Boolean).join("\n") + `\n\nbase value: ${p.expr.length > 200 ? p.expr.slice(0, 200) + "…" : p.expr}\nset in ${p.setIn}`;
+  const tip = [p.doc, p.above].filter(Boolean).join("\n") + `\n\nstarting value: ${start.length > 200 ? start.slice(0, 200) + "…" : start}\nset in ${p.setIn}`;
   // the generic description of the first definition (a derived design's comment often describes its own value)
   const d = p.doc0 && !/^\(repeated/.test(p.doc0) ? p.doc0 : p.doc;
   const label = el("label", { title: tip }, el("code", {}, name), d ? el("small", {}, d) : null);
-  const reset = el("button", { class: "reset", title: "back to the base value", onclick: () => setOverride(name, p.expr) }, "↺");
+  const reset = el("button", { class: "reset", title: "back to the starting value", "aria-label": `${name}: back to the starting value`, onclick: () => setOverride(name, start) }, "↺");
   const v = effective(p);
   let input;
   switch (kindOf(p)) {
@@ -302,13 +302,14 @@ async function runEval() {
   preview.cancel();
   const text = designText();
   $("#scadText").textContent = text;
-  setStatus("evaluating…", "busy");
+  setStatus("computing…", "busy");
   waiting(true, "#viewWait", ...($("#dash").dataset.key === text ? [] : ["#sumWait"]), ...($("#reportFrame").dataset.key === text ? [] : ["#repWait"]));
   const t0 = performance.now();
   try {
     const r = await preview.run({ type: "eval", path: WORK_PATH, text, part: state.view, side: "left", mode: "capture", cuts: state.view === "exploded", values: [...SUMMARY_NAMES, "ALL_PARTS", "bed"] });
     if (seq !== evalSeq) return;
     state.last = r;
+    state.good = { base: state.base, overrides: { ...state.overrides }, key: designKey() };
     state.parts = r.parts || [];
     viewer.setMeshes(r.meshes, { keepView: state.keepView });
     waiting(false, "#viewWait");
@@ -317,15 +318,19 @@ async function runEval() {
     renderReport(r);
     showExport();
     const st = viewer.stats();
-    $("#vstat").textContent = `${(st.triangles / 1000).toFixed(0)}k triangles · engine ${(r.ms / 1000).toFixed(1)} s`;
+    $("#vstat").textContent = `${(st.triangles / 1000).toFixed(0)}k triangles · computed in ${((performance.now() - t0) / 1000).toFixed(1)} s`;
     const fails = r.echo.filter(isFail).length;
-    setStatus(fails ? `${fails} check${fails > 1 ? "s" : ""} failed` : `ok · ${((performance.now() - t0) / 1000).toFixed(1)} s`, fails ? "warn" : "ok");
+    setStatus(fails ? `${fails} check${fails > 1 ? "s" : ""} failed` : "Ready", fails ? "warn" : "ok");
+    renderSteps();
   } catch (e) {
     if (e.message === "cancelled" || seq !== evalSeq) return;
     setStatus("error", "err"); waiting(false);
     $("#reportText").textContent = e.message;
     $("#checks").textContent = "";
-    $("#checks").append(el("div", { class: "chk fail" }, "Design error: " + e.message));
+    $("#checks").append(el("div", { class: "chk fail" }, "Design error: " + e.message,
+      state.good?.base === state.base && state.good.key !== designKey() ? el("div", {}, el("button", { id: "goBack", class: "primary", onclick: () => { state.overrides = { ...state.good.overrides }; persist(); renderParams(); scheduleEval(0); } }, "Back to the last working design")) : null));
+    $("#dash").textContent = ""; delete $("#dash").dataset.key; $("#figures").textContent = "";
+    state.last = null; renderSteps();
     showTab("summary");
   }
 }
@@ -333,14 +338,17 @@ async function runEval() {
 function waiting(on, ...ids) { for (const id of ids.length ? ids : ["#viewWait", "#sumWait", "#repWait"]) $(id).hidden = !on; }
 function setStatus(t, cls) { const s = $("#status"); s.textContent = t; s.className = cls || ""; }
 
-// the Summary tab: the verdict of the design checks, the key figures as pictures (dashboard.js), every number and check below
+// the Design step: the verdict of the design checks, the key figures as pictures (dashboard.js), every number and check below
 function renderSummary(r) {
   const lines = cleanLines(r.echo), checks = parseChecks(lines), by = (s) => checks.filter((c) => c.status === s), bad = by("failed"), warn = by("warning"), good = by("ok");
   const card = (c, cls, icon) => el("div", { class: `chk ${cls}` }, el("b", {}, `${icon} ${c.title}`), el("ul", {}, c.details.map((d) => el("li", { class: isFail(d) || isWarn(d) ? "hot" : null }, d))));
   const ch = $("#checks");
   ch.textContent = "";
   ch.append(el("div", { class: `verdict ${bad.length ? "bad" : "good"}` }, el("b", {}, bad.length ? `✕ ${bad.length} design check${bad.length > 1 ? "s" : ""} failed` : "✓ All design checks pass"),
-    el("span", {}, `${good.length} passed${warn.length ? `, ${warn.length} warning${warn.length > 1 ? "s" : ""}` : ""}`)));
+    el("span", {}, `${good.length} passed${warn.length ? `, ${warn.length} warning${warn.length > 1 ? "s" : ""}` : ""}`),
+    bad.length || warn.length ? (state.fix?.key === designKey() ? null : el("button", { id: "fixBtn", class: "primary", title: "moves the battery, lengthens the nose, adjusts rods and servos where that repairs the design", onclick: fixDesign }, "Fix it"))
+      : el("button", { id: "nextOpt", class: "primary", onclick: () => showTab("optimise") }, "Next: Optimise →")));
+  ch.append(fixCard());
   for (const c of bad) ch.append(card(c, "fail", "✕"));
   for (const c of warn) ch.append(card(c, "warnl", "!"));
   const V = r.values, box = $("#figures"), open = new Set([...box.querySelectorAll("details[open]")].map((d) => d.dataset.k));
@@ -366,8 +374,40 @@ function renderSummary(r) {
   if (w.length) box.append(el("details", { "data-k": "warnings", open: open.has("warnings") }, el("summary", {}, `${w.length} OpenSCAD warnings`), el("pre", {}, w.join("\n"))));
   showFigures();
 }
+// Fix it: the wizard's automatic repairs (balance in wizard.js) on the design as it is
+const plainNote = (n) => cap(n.replace(/^\w+: (?:"target"|-?[\d.]+|\[[^\]]*\]), /, "").replace(/^(?:nose_ext|body_mid_len|target_sm|balance|battery): /, ""));
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+function fixCard() {
+  const f = state.fix;
+  if (f?.key !== designKey()) return "";
+  return el("div", { class: `chk ${f.before ? "okl" : "warnl"}`, id: "fixed", role: "status" }, el("b", {}, f.before ? "Repaired" : "No automatic repair found"),
+    f.before ? el("button", { id: "fixUndo", onclick: () => { state.overrides = f.before; state.fix = null; persist(); renderParams(); scheduleEval(0); } }, "Undo") : null,
+    el("ul", {}, f.notes.map((n) => el("li", { title: n }, plainNote(n)))),
+    f.left ? el("p", { class: "hint" }, f.before ? "What is still listed below needs a change of the settings." : "Change the settings on the left, or start again with New design.") : null);
+}
+async function fixDesign() {
+  const b = $("#fixBtn"), key = designKey();
+  if (optRun) { b.textContent = "The optimiser is running"; b.disabled = true; return; }
+  b.disabled = true; b.textContent = "Repairing…"; setStatus("repairing…", "busy");
+  let r, err = "";
+  try { enginePool(); r = await repairDesign({}); } catch (e) { err = e.message; }
+  if (designKey() !== key) return;                                              // (changed meanwhile)
+  const before = state.last ? cleanLines(state.last.echo) : [], n0 = before.filter(isFail).length, w0 = before.filter(isWarn).length;
+  const better = r && Object.keys(r.overrides).length > 0 && (r.fails.length < n0 || (r.fails.length === n0 && w0 > 0));
+  const old = { ...state.overrides };
+  if (better) { for (const [n, x] of Object.entries(r.overrides)) write(n, x); persist(); }
+  state.fix = { key: designKey(), before: better ? old : null, notes: r ? r.notes.filter((n) => better || /^balance:/.test(n)) : [err], left: better ? r.fails.length > 0 : true };
+  renderParams(); scheduleEval(0);
+}
+// the steps' ticks: 1 the checks pass, 2 an optimiser's result is in the design, 3 its parts are exported
+function renderSteps() {
+  const ok = !!state.last && !cleanLines(state.last.echo).some(isFail);
+  const done = { summary: ok, optimise: ok && (state.optDone === designKey() || (/_opt\d*$/.test(state.name) && !state.params.some(isChanged))),
+    export: state.stls.size > 0 && state.stlKey === partsKey() && partJobs().every((j) => state.stls.has(j.name)) };
+  for (const b of document.querySelectorAll("#tabs button")) { const d = !!done[b.dataset.tab]; b.classList.toggle("done", d); b.title = d ? "done" : ""; }
+}
 // the carbon rods' strength, with what it leaves out
-const rodNote = (E) => { const L = E.loads, weak = L.worst.factor < ASSUME.sf; return el("p", { class: "hint" }, el("b", {}, `${weak ? "! " : ""}The carbon rods hold the hardest case with a factor of ${L.worst.factor.toFixed(1)}`), ` (${ASSUME.sf} is needed; ${L.worst.name}, simple beam theory). Joints and the printed shell usually fail earlier: check them with the FEM (Local server tab).`); };
+const rodNote = (E) => { const L = E.loads, weak = L.worst.factor < ASSUME.sf; return el("p", { class: "hint" }, el("b", {}, `${weak ? "! " : ""}The carbon rods hold the hardest case with a factor of ${L.worst.factor.toFixed(1)}`), ` (${ASSUME.sf} is needed; ${L.worst.name}, simple beam theory). Joints and the printed shell usually fail earlier: check them with Optimise › Thorough (FEM).`); };
 // the pictures: the numbers of the report's data, computed in their own worker; the last ones stay (dimmed) meanwhile
 async function showFigures() {
   if (!state.last || $("#t-summary").hidden) return;
@@ -454,7 +494,7 @@ function buildReport() {
   doc.promise.catch(() => { if (repDoc === doc) repDoc = null; });
   return doc.promise;
 }
-// the Report tab: the document, made when the tab is open
+// the report within the page (Design step, View): made when it is open
 async function showReport() {
   if (!state.last || $("#t-report").hidden) return;
   const s = $("#reportStatus"), text = designText();
@@ -553,12 +593,17 @@ const optStructure = (ov, o, ctl) => optimizeStructure({ ov, want: { rods: o.rod
 // ... and the battery into the fuselage: with the result's shape and rods, the nose as long as the balance needs it (src/wizard.js: balance)
 async function optBalance(ov) {
   $("#optMove").textContent = "balance: battery and nose";
-  const value = (n) => ov[n] ?? state.overrides[n] ?? state.params.find((p) => p.name === n)?.expr;
-  const b = await balanceDesign({ base: state.base, overrides: {}, notes: [], fuselageServos: /fuselage/.test(value("servo_place")) }, value("motor") === "true",
-    (_, v) => optPool.run({ type: "eval", path: WORK_PATH, text: designText({ ...ov, ...v }), part: "none", mode: "report", values: BALANCE_VALUES }).then((r) => ({ values: r.values, fails: cleanLines(r.echo).filter(isFail) })), false, 1.5);
+  const b = await repairDesign(ov);
   for (const n of b.notes) optLog(n);
   return b.overrides;
 }
+// the automatic repairs and the balance of the design with the overrides ov: { overrides, fails, notes }
+function repairDesign(ov) {
+  const value = (n) => ov[n] ?? state.overrides[n] ?? param(n)?.expr;
+  return balanceDesign({ base: state.base, overrides: {}, notes: [], fuselageServos: /fuselage/.test(value("servo_place")) }, value("motor") === "true",
+    (_, v) => optPool.run({ type: "eval", path: WORK_PATH, text: designText({ ...ov, ...v }), part: "none", mode: "report", values: BALANCE_VALUES }).then((r) => ({ values: r.values, fails: cleanLines(r.echo).filter(isFail) })), false, 1.5);
+}
+const enginePool = () => { if (!optPool || optPool.n < 2) { optPool?.terminate(); optPool = new Pool(ENGINE_SRC, Math.max(2, CORES - 1), initFiles); } return optPool; };
 async function startOpt() {
   if (optRun) return;
   const structOnly = $("#optWhat input:checked").value === "structure";
@@ -626,11 +671,10 @@ function applyOpt() {
   const b = state.optBest;
   if (!b) return;
   const ov = { ...(b.best ? shapeOverrides(b) : {}), ...b.struct?.ov, ...b.bal };
-  for (const [k, v] of Object.entries(ov)) {
-    const p = state.params.find((q) => q.name === k);
-    if (p && p.expr.trim() === v.trim()) delete state.overrides[k]; else state.overrides[k] = v;
-  }
+  for (const [k, v] of Object.entries(ov)) write(k, v);
+  state.optDone = designKey();
   persist(); renderParams(); scheduleEval(0);
+  $("#optApply").hidden = true; $("#optProg").textContent = "The result is in the design.";
   optLog(`applied: ${Object.keys(ov).join(", ")}`);
 }
 
@@ -654,7 +698,14 @@ const partSource = (name) => (state.stls.has(name) ? { stl: state.stls.get(name)
 function dropOldStls() {
   if (!state.stls.size || state.stlKey === partsKey()) return;
   state.stls.clear();
-  $("#expZip").disabled = true; $("#expProg").textContent = "the design changed: export again";
+  $("#expProg").textContent = "the design changed: its parts must be made again";
+}
+const chosenParts = () => new Set([...document.querySelectorAll("#expList .pcard input:checked")].map((c) => c.value));
+function exportButton() {
+  const n = chosenParts().size, all = document.querySelectorAll("#expList .pcard input").length;
+  $("#expAll").checked = n === all; $("#expAll").indeterminate = n > 0 && n < all;
+  $("#expRun").textContent = exporting ? "Making the parts…" : n === all ? "Download all parts (ZIP)" : `Download ${n} part${n === 1 ? "" : "s"} (ZIP)`;
+  $("#expRun").disabled = exporting || !n;
 }
 function renderExportList() {
   const box = $("#expList"), jobs = partJobs(), sig = jobs.map((j) => j.name).join(",");
@@ -670,11 +721,12 @@ function renderExportList() {
       const canvas = el("canvas", { title: "drag to turn, click to enlarge", role: "img", "aria-label": `preview of ${j.name}` });
       const pv = new PartPreview(canvas, /^(body|hatch)_/.test(j.name) ? Math.PI - 0.5 : -0.5); previews.view.set(j.name, pv);   // (the fuselage from above: the fin's groove, the hatch)
       canvas.addEventListener("click", () => { if (!pv.moved) enlarge(j.name); });
-      const cb = el("input", { type: "checkbox", value: j.name }); cb.checked = !off.has(j.name);
+      const cb = el("input", { type: "checkbox", value: j.name, onchange: exportButton }); cb.checked = !off.has(j.name);
       return el("div", { class: "pcard", id: `x-${j.name}` }, el("label", {}, cb, el("b", {}, j.name.replace(/_/g, " "))), canvas,
         el("div", { class: "dims" }, "\u00a0"), el("div", { class: "pfoot" }, el("span", { class: "st" }), el("button", { class: "dl", hidden: true, title: "download this STL", onclick: () => state.stls.has(j.name) && download(`${j.name}.stl`, new Blob([state.stls.get(j.name)], { type: "model/stl" })) }, "STL")));
     })));
   }
+  exportButton();
 }
 function drawPart(name) {
   const pv = previews.view.get(name), src = partSource(name), stl = state.stls.get(name);
@@ -688,7 +740,7 @@ function drawPart(name) {
     cell(name, "dims").classList.toggle("bad", !!(s && bed && s[2] > bed[2] + 0.01));
   }
 }
-// the Export tab: the list, and the previews that are missing (left parts first; the engine needs 2-3 s per part and worker)
+// the Print step: the list, and the previews that are missing (left parts first; the engine needs 2-3 s per part and worker)
 function showExport() {
   dropOldStls();
   if (!state.last || $("#t-export").hidden) return;
@@ -725,19 +777,22 @@ function enlarge(name) {
   partViewer.resize();
   $("#partName").textContent = name;
   const s = partSize(src);
-  $("#partInfo").textContent = `${s ? `${s.map((v) => v.toFixed(1)).join(" × ")} mm · ` : ""}${src.stl ? "the exported STL" : "outer shape (slits, ribs and holes appear after the export)"}`;
+  $("#partInfo").textContent = `${s ? `${s.map((v) => v.toFixed(1)).join(" × ")} mm · ` : ""}${src.stl ? "the exported STL" : "outer shape (slits, ribs and holes appear in the STL)"}`;
   if (src.stl) partViewer.setStls([{ name, buf: src.stl }]); else partViewer.setMeshes(src.meshes);
 }
+// the chosen parts as STLs (those that are not made yet), then the ZIP
 async function exportStl() {
   if (exporting) return;
+  const exact = $("#expExact").checked;
+  if (state.stlExact !== exact) state.stls.clear();              // (the other way of making them)
   dropOldStls(); renderExportList();
-  const chosen = new Set([...document.querySelectorAll("#expList .pcard input:checked")].map((c) => c.value));
-  const jobs = partJobs().filter((j) => chosen.has(j.name));
-  if (!jobs.length) return;
+  const chosen = chosenParts(), wanted = partJobs().filter((j) => chosen.has(j.name)), jobs = wanted.filter((j) => !state.stls.has(j.name));
+  if (!wanted.length) return;
+  if (!jobs.length) { $("#expProg").textContent = `${wanted.length} parts in ${state.name}.zip${await downloadZip(chosen)}`; return; }
+  state.stlExact = exact;
   exporting = true;
   partPool?.cancel(); previews.busy = false;                     // the export draws the parts itself
-  $("#expRun").disabled = true;
-  const exact = $("#expExact").checked;
+  exportButton();
   const nStl = Math.max(1, Math.min(parseInt($("#expWorkers").value, 10) || 2, 8));
   if (!stlPool || stlPool.n !== nStl) { stlPool?.terminate(); stlPool = new Pool(STL_SRC, nStl); }
   const csgPool = optPool && optPool.n >= 2 ? optPool : (optPool = new Pool(ENGINE_SRC, Math.max(2, CORES - 1), initFiles));
@@ -770,23 +825,24 @@ async function exportStl() {
   };
   $("#expProg").textContent = `0 / ${jobs.length} parts`;
   await Promise.all(jobs.map(one));
-  exporting = false;
-  $("#expRun").disabled = false;
   const same = current();
   if (!same) dropOldStls();
-  $("#expZip").disabled = state.stls.size === 0;
-  $("#expProg").textContent = same ? `${done} / ${jobs.length} parts in ${secs()} s${failed ? `, ${failed} failed` : ""}` : "the design changed: export again";
+  const note = same && !failed ? await downloadZip(chosen) : "";
+  exporting = false; exportButton(); renderSteps();
+  $("#expProg").textContent = !same ? "the design changed meanwhile: press the button again"
+    : failed ? `${failed} of ${jobs.length} parts failed: press the button to try them again, or untick them` : `${wanted.length} part${wanted.length > 1 ? "s" : ""} in ${state.name}.zip · ${secs()} s${note}`;
   showExport();                                                  // previews of the parts left out
 }
-async function downloadZip() {
+async function downloadZip(chosen) {
   const files = [];
   const name = state.name;
-  for (const [n, buf] of state.stls) files.push({ name: `${name}/stl/${n}.stl`, data: new Uint8Array(buf) });
+  let note = "";
+  for (const [n, buf] of state.stls) if (chosen.has(n)) files.push({ name: `${name}/stl/${n}.stl`, data: new Uint8Array(buf) });
   files.push({ name: `${name}/${name}.scad`, data: designText() });
   if (state.last) try {
     const r = await buildReport();
     files.push({ name: `${name}/report.txt`, data: r.text() }, { name: `${name}/report.html`, data: r.html }, { name: `${name}/report.pdf`, data: r.pdf() });
-  } catch (e) { $("#expProg").textContent = `ZIP without the report: ${e.message}`; }
+  } catch (e) { note = ` (without the report: ${e.message})`; }
   files.push({ name: `${name}/README.txt`, data:
     `Design "${name}" from the FlyingWing web designer (${BUILD_INFO}).\n\n` +
     `${name}.scad  the design: put it into designs/ of the repository (it includes ${state.base.replace("designs/", "")})\n` +
@@ -795,27 +851,41 @@ async function downloadZip() {
     `report.html  the design report: key figures, weights, performance, stability, charts, parts, all parameters\n` +
     `             (also report.pdf, and report.txt as plain text)\n` });
   download(`${name}.zip`, zip(files));
+  return note;
 }
 
 // ---------------------------------------------------------------- tabs, toolbar, startup
 let server = null;
+// name: summary, optimise, export, help; report (within Design); opt, server: Optimise with Quick or Thorough chosen
 function showTab(name) {
-  if (name === "server") server?.renderTarget();
+  if (name === "opt" || name === "server") { $(`#optHow input[value=${name}]`).checked = true; name = "optimise"; }
+  if (name === "optimise") {
+    const how = $("#optHow input:checked").value;
+    $("#t-opt").hidden = how !== "opt"; $("#t-server").hidden = how !== "server";
+    localStorage.setItem("fw-optimise", how);
+  }
   $("#tip").hidden = true;
-  for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.tab === name);
+  const step = name === "report" ? "summary" : name;
+  for (const b of document.querySelectorAll("#tabs button")) { b.classList.toggle("on", b.dataset.tab === step); if (b.dataset.tab === step) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); }
   for (const t of document.querySelectorAll(".tab")) t.hidden = t.id !== `t-${name}`;
   document.querySelector("main").classList.toggle("wide", name === "report" || name === "export");      // these need the room of the 3D view
+  if (name === "optimise" && !$("#t-server").hidden) server?.renderTarget();
   if (name === "report") showReport();
   if (name === "summary") showFigures();
   if (name === "export") showExport();
+}
+// the menus (File, …): one at a time, closed by a click elsewhere, by Esc or by one of their buttons
+function initMenus() {
+  const menus = [...document.querySelectorAll("details.menu")];
+  document.addEventListener("click", (e) => { for (const m of menus) if (!m.contains(e.target) || e.target.closest(".pop button")) m.open = false; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") for (const m of menus) if (m.open) { m.open = false; m.querySelector("summary").focus(); } });
 }
 function init() {
   initPanes(document.querySelector("main"));
   $("#buildInfo").textContent = BUILD_INFO;
   // the wizard checks each configuration: the design report in the optimiser's worker pool, no geometry
   const wizardEval = async (base, overrides, front = false) => {
-    const nw = Math.max(1, CORES - 1);
-    if (!optPool || optPool.n < 2) { optPool?.terminate(); optPool = new Pool(ENGINE_SRC, nw, initFiles); }
+    enginePool();
     const params = designParams(FILES, base).params;
     const text = generateDesign({ name: "wizard", base, title: "", overrides, params, files: FILES, catalog });
     const r = await optPool.run({ type: "eval", path: WORK_PATH, text, part: "none", mode: "report", values: BALANCE_VALUES }, [], front);
@@ -824,17 +894,17 @@ function init() {
   $("#wizardBtn").onclick = () => openWizard({ files: FILES, designs, el, evaluate: wizardEval, current: { name: state.name, span: parseFloat(state.overrides.span ?? state.params.find((p) => p.name === "span")?.expr) },
     onClose: () => { if (!optRun) optPool?.cancel(); },        // (its remaining checks: the optimiser would wait behind them)
     onCreate: (r) => {
-      if (Object.keys(state.overrides).length && !confirm("Start the new design? The values you changed in the current design are discarded (download its .scad first to keep it).")) return;
+      if (state.params.some(isChanged) && !confirm("Start the new design? It replaces the present one (to keep that: Cancel, then File, Save the design).")) return;
       state.base = r.base; state.overrides = r.overrides; state.name = r.name; state.title = r.title; state.blocks = "";
       $("#dname").value = state.name; $("#dtitle").value = state.title;
       state.stls.clear();
-      persist(); loadBase(); renderParams(); renderOpt(); state.keepView = false; scheduleEval(0);
+      startHere(); loadBase(); renderParams(); renderOpt(); state.keepView = false; scheduleEval(0); showTab("summary");
     } });
   $("#dname").value = state.name;
   $("#dname").onchange = (e) => { state.name = e.target.value.replace(/[^\w-]/g, "_") || "my_wing"; e.target.value = state.name; persist(); $("#scadText").textContent = designText(); };
   $("#dtitle").value = state.title;
   $("#dtitle").onchange = (e) => { state.title = e.target.value; persist(); $("#scadText").textContent = designText(); };
-  $("#resetBtn").onclick = () => { if (confirm("Discard all changed values?")) { state.overrides = {}; persist(); renderParams(); scheduleEval(0); } };
+  $("#resetBtn").onclick = () => { if (confirm("Undo all changes since the design was made or opened?")) { state.overrides = { ...state.start }; persist(); renderParams(); scheduleEval(0); } };
   $("#saveBtn").onclick = () => download(`${state.name}.scad`, designText());
   $("#loadBtn").onclick = () => $("#loadFile").click();
   $("#loadFile").onchange = async (e) => {
@@ -848,6 +918,7 @@ function init() {
       // values equal to the base are not overrides
       for (const p of state.params) if (state.overrides[p.name]?.trim() === p.expr.trim()) delete state.overrides[p.name];
       for (const n of ["part", "side"]) delete state.overrides[n];
+      startHere();
       renderParams(); renderOpt(); state.keepView = false; scheduleEval(0);
     } catch (err) { alert("Cannot open the design: " + err.message); }
     e.target.value = "";
@@ -864,7 +935,12 @@ function init() {
   $("#grid").onchange = (e) => viewer.setGrid(e.target.checked);
   $("#png").onclick = () => { const a = el("a", { href: viewer.screenshot(), download: `${state.name}_${state.view}.png` }); a.click(); };
   $("#copyScad").onclick = () => navigator.clipboard.writeText(designText());
-  $("#dlScad").onclick = () => download(`${state.name}.scad`, designText());
+  $("#viewReport").onclick = () => showTab("report");
+  $("#reportBack").onclick = () => showTab("summary");
+  $("#nextPrint").onclick = () => showTab("export");
+  $("#optHow").onchange = () => showTab("optimise");
+  if (localStorage.getItem("fw-optimise") === "server") $("#optHow input[value=server]").checked = true;
+  initMenus();
   $("#dlReport").onclick = () => downloadReport("txt");
   $("#dlReportHtml").onclick = () => downloadReport("html");
   $("#dlReportPdf").onclick = () => downloadReport("pdf");
@@ -872,8 +948,7 @@ function init() {
   $("#optStop").onclick = () => { if (optRun) optRun.stop = true; };
   $("#optApply").onclick = applyOpt;
   $("#expRun").onclick = exportStl;
-  $("#expZip").onclick = downloadZip;
-  $("#expAll").onchange = (e) => { for (const c of document.querySelectorAll("#expList .pcard input")) c.checked = e.target.checked; };
+  $("#expAll").onchange = (e) => { for (const c of document.querySelectorAll("#expList .pcard input")) c.checked = e.target.checked; exportButton(); };
   $("#partClose").onclick = () => $("#partDlg").close();
   for (const b of document.querySelectorAll("[data-pcam]")) b.onclick = () => partViewer?.view(b.dataset.pcam);
   $("#partDlg").addEventListener("close", () => partViewer?.clear());

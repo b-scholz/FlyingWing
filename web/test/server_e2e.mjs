@@ -2,14 +2,16 @@
 // from tools/server.py, presses Run on a changed design (FW_QUICK=1: a short run without VLM and FEM), watches the progress, opens the
 // reports, the ZIP and the new design; then a single optimiser task with "apply". Leaves nothing behind (the test designs and
 // their output folders are removed).
-// usage: node test/server_e2e.mjs        (needs Google Chrome / Chromium: CHROME=/path; starts the server on :8766)
+// usage: node test/server_e2e.mjs        (needs Google Chrome / Chromium: CHROME=/path; starts the server on the first free port from 8766)
 import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
-const PORT = 8766, URL0 = `http://127.0.0.1:${PORT}`, NAME = "e2e_server_test";
+let PORT = 8766;      // (a server that already runs there would be tested instead of this one)
+while (await fetch(`http://127.0.0.1:${PORT}/`).then(() => true, () => false)) PORT++;
+const URL0 = `http://127.0.0.1:${PORT}`, NAME = "e2e_server_test";
 const CHROME = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome",
   "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => fs.existsSync(p));
 const PY = fs.existsSync(path.join(ROOT, ".venv/bin/python")) ? path.join(ROOT, ".venv/bin/python") : "python3";
@@ -54,7 +56,7 @@ await js(`localStorage.setItem("fw-designer", JSON.stringify({ base: "designs/wi
 await cdp("Page.reload");
 await until(`document.querySelector("#srvStatus")?.textContent.startsWith("Connected")`, "connect");
 await until(`document.querySelector("#status")?.className === "ok" || document.querySelector("#status")?.className === "warn"`, "first evaluation");
-await js(`document.querySelector("#tabs [data-tab=server]").click(); true`);
+await js(`document.querySelector("#tabs [data-tab=optimise]").click(); document.querySelector("#optHow input[value=server]").click(); true`);
 const target = await js(`document.querySelector("#srvTarget").textContent`);
 if (!target.includes(NAME)) fail("target " + target);
 for (const [m, w] of [["analyse", "reports of"], ["structure", "new design"], ["all", "new design"]]) {
@@ -88,7 +90,7 @@ await until(`["ok", "warn"].includes(document.querySelector("#status").className
 // optimiser with apply, then load the result
 await js(`document.querySelector("#srvArgs").value = "--rounds 1 --moves sweep --sms 10 --bay any"; document.querySelector("#srvApply").checked = true;
   [...document.querySelectorAll("#srvTasks button")].find((b) => b.textContent === "Optimise (lifting line)").click(); true`);
-await until(`/optimize on ${NAME}: (done|failed)/.test(document.querySelector("#srvJob").textContent)`, "optimiser job", 300);
+await until(`/optimize on ${NAME}: (done|failed)/.test(document.querySelector("#srvJob").textContent)`, "optimiser job", 600);
 if (!(await js(`document.querySelector("#srvJob").textContent`)).includes("done")) fail(await js(`document.querySelector("#srvLog").textContent`));
 await until(`document.querySelector("#srvResult").textContent.includes("The task changed")`, "result offered", 10);
 await js(`document.querySelector("#srvLoad").click(); true`);

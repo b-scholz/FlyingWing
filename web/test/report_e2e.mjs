@@ -1,8 +1,8 @@
 // =====================================================================
 //  The designer's design report in headless Chrome: dist/flyingwing.html (file://, no server), wing1000_fin_motor with a changed
-//  span; the Report tab, its HTML and PDF buttons and the ZIP's report.html / report.pdf.
+//  span; the report on the page, its HTML and PDF buttons and the ZIP's report.html / report.pdf.
 //  Checks: the HTML has the sections of `make report`, sixteen charts, three pictures, the changed parameter and every
-//  line of the design checks (its details as checks.js formats them), and so has the text; the Summary tab its figures; the PDF is well formed (xref offsets point at their objects, %%EOF), has pages, fonts,
+//  line of the design checks (its details as checks.js formats them), and so has the text; the Design step its figures; the PDF is well formed (xref offsets point at their objects, %%EOF), has pages, fonts,
 //  the pictures and the text. Writes them to <tmp>/fw_report_e2e/ for a look. (The text against make_report.py's:
 //  report_parity.mjs.)
 //  usage: node test/report_e2e.mjs   (after node build.mjs; CHROME=/path/to/chrome)
@@ -73,7 +73,7 @@ fs.writeFileSync(path.join(OUT, "report.html"), html); fs.writeFileSync(path.joi
 for (const s of ["rep_test: design report", "At a glance", "Handling", "All design checks and dimensions", "Print heights", "1 Overview", "2 Configuration", "3 Weights and balance", "4 Performance", "5 Spanwise loading", "6 Stability", "7 Parts and checks", "Flight and load estimates", "Compared with the starting design", "Circling flight", "Wind and speed to fly", "Flight time and distance", "Take-off weight", "Battery position and balance range", "Loads and spar strength", "Servo torque", "Bill of materials",
   "Appendix: all parameters", "Set by <code>rep_test.scad</code>", "<code>span</code>", "<code>1050</code>", "Report test", "Base design <code>designs/wing1000_fin_motor.scad</code>", "--accent: #2a78d6"]) if (!html.includes(s)) fail("html lacks " + s);
 const vis = await js(`[document.querySelectorAll("#dash .tile").length, document.querySelectorAll("#dash svg").length, document.querySelectorAll("#dash .hrow").length, document.querySelector("#checks .verdict")?.textContent].join()`);
-if (!/^6,16,6,(✓ All|✕ \d+) design check/.test(vis)) fail("Summary tab: " + vis);
+if (!/^6,16,6,(✓ All|✕ \d+) design check/.test(vis)) fail("Design step: " + vis);
 if (/Dynamic modes|vortex|VLM value/i.test(html.replace(/<h2[^>]*>Appendix[^]*/, ""))) fail("html: a section of the full report");
 if (/not generated|undefined|NaN/.test(html.replace(/<style[^]*?<\/style>/, "").replace(/data:image[^"]*/g, ""))) fail("html: a missing figure or value");
 const count = (re) => (html.match(re) || []).length;
@@ -87,8 +87,8 @@ if (missing.length) fail(`html lacks ${missing.length} check texts, e.g. ${missi
 fs.writeFileSync(path.join(OUT, "report.txt"), txt);
 if (!/1050 mm/.test(txt) || !txt.includes("AT A GLANCE") || checks.some((c) => !txt.includes(c.title.split(" ")[0]))) fail("report text");
 if (txt.split("\n").some((l) => [...l].length > 100)) fail("report text: a line over 100 columns");
-// the Report tab shows the same document
-await js(`document.querySelector('#tabs [data-tab="report"]').click(); true`);
+// View shows the same document
+await js(`document.querySelector("#viewReport").click(); true`);
 await until(`document.querySelector("#reportFrame").contentDocument?.querySelectorAll("svg").length === 16`, "report tab", 60);
 await until(`!${shown("#repWait")}`, "the report's waiting symbol goes", 5);
 await cdp("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -109,9 +109,9 @@ const words = [...ps.matchAll(/\(((?:[^()\\]|\\.)*)\) Tj/g)].map((m) => m[1]).jo
 for (const s of ["/Helvetica-Bold", "/Symbol"]) if (!ps.includes(s)) fail("pdf lacks " + s);
 for (const s of ["rep_test: design report", "1 Overview", "3 Weights and balance", "rep_test: performance", "1 / " + pages]) if (!words.includes(s)) fail("pdf lacks " + s);
 
-// the ZIP carries both too
-await js(`window.__dl = {}; document.querySelector("#expZip").disabled = false; document.querySelector("#expZip").click(); true`);
-await until(`Object.keys(window.__dl).length >= 1`, "zip", 120);
+// the ZIP (of one small part) carries both too
+await js(`window.__dl = {}; document.querySelector('#tabs [data-tab="export"]').click(); document.querySelector("#expAll").click(); document.querySelector("#x-hinges input").click(); document.querySelector("#expRun").click(); true`);
+await until(`Object.keys(window.__dl).length >= 1`, "zip", 180);
 const zipb = Buffer.from((await js(`window.__dl`))["rep_test.zip"] || "", "base64").toString("latin1");
 for (const s of ["rep_test/report.html", "rep_test/report.pdf", "rep_test/report.txt"]) if (!zipb.includes(s)) fail("zip lacks " + s);
 
