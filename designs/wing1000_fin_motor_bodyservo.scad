@@ -61,7 +61,7 @@ servo_cable   = false;  // no servo lead through the wing
                         // slot in the elevon's inboard end: no rod, crank or pushrod. The wing root is only ~3.5 mm
                         // thick at the axis, so each servo lies in a bay of a local pod of the fuselage (lib/fservo.scad)
 // ASSUMED: SG90 class (published dimensions vary by batch - measure yours): case length x height (along the shaft) x
-// thickness, mounting tabs cut off; shaft 5.9 mm from the case's end (5.5 off its centre); with the horn on the spline its
+// thickness; its mounting tabs (fservo_tabs) are screwed into servo_cradle; shaft 5.9 mm from the case's end (5.5 off its centre); with the horn on the spline its
 // plate starts 7 mm above the case top; gear dome 11.8 mm, 4 mm high
 servo_size    = [22.8, 22.7, 12.2];
 servo_shaft   = [5.5, 7];

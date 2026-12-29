@@ -66,11 +66,14 @@ module ar_bosses(j, xa, xb, chamfer) if (AR_ON && ar_on(j) && ar_boss_on(j)) let
     else let(L = FS ? max(1, min(P, xa - fs2a([FS_X1, 0, 0])[0])) : P)
       hull() { ar_boss_xs(y, z, xa, xa + 0.01); ar_boss_xs(y + P, z, xa - L, xa - L + 0.01); }
   }
-// length into each side (s = -1: forward, into the part ahead of the joint; +1: aft), in 0.5 mm steps up to align_rod[1]
-function ar_len(j, s) = let(n = floor(align_rod[1]/0.5), bad = [for (i = [1:n]) if (!ar_fits(j, AR_XJ[j] + s*(i*0.5 - 0.25))) i])
+// length into each side (s = -1: forward, into the part ahead of the joint; +1: aft), in 0.5 mm steps up to align_rod[1]; ahead of the tail cone's joint it
+// ends 6.5 mm behind the fuselage servos' bay: room for the lead-in of its boss
+function ar_len(j, s) = let(n = floor(align_rod[1]/0.5), xs = FS && j == 1 && s < 0 ? fs2a([FS_X1, 0, 0])[0] + 6.5 : -1e9,
+                      bad = [for (i = [1:n]) let(X = AR_XJ[j] + s*(i*0.5 - 0.25)) if (X < xs || !ar_fits(j, X)) i])
   len(bad) ? (bad[0] - 1)*0.5 : n*0.5;
 AR_L = [for (j = AR_J) [ar_len(j, -1), ar_len(j, 1)]];
-function ar_on(j) = AR_ON && AR_L[j][0] >= 5 && AR_L[j][1] >= 5;
+// (beside a fuselage servo's bay at least 6 mm: the boss of a shorter one starts over the cavity; none there, the cone's ledge aligns the joint)
+function ar_on(j) = AR_ON && AR_L[j][0] >= (FS && j == 1 ? 6 : 5) && AR_L[j][1] >= 5;
 // the holes and their slits to the cavity (both sides), and (z: the rib slits' zone) grown by BR_B
 module ar_channel(j, g = 0) let(y = ar_y(j), z = ar_z(j), xa = AR_XJ[j] - AR_L[j][0], xb = AR_XJ[j] + AR_L[j][1], r = AR_R + g,
                                 yc = min(cav_a(AR_XJ[j]) - LG_I, j == 1 ? LH_Y - LG_T : 999) - 1)   // (inside the joint's inset cavities)

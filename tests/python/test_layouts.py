@@ -13,10 +13,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 BASE1, BASE3 = "wing580_fin_motor_bodyservo.scad", "wing1500_fin_motor.scad"
 CASES = {
     "one": (BASE1, {}, {"wing", "elevon"}, {"root", "outer", "tip", "elevon_tip"}),
-    "one_wingservo": (BASE1, {"servo_place": '"wing"'}, {"wing", "elevon", "servo_box"}, {"servo_tray", "root"}),
+    "one_wingservo": (BASE1, {"servo_place": '"wing"'}, {"wing", "elevon", "servo_box"}, {"servo_cradle", "root"}),
     "two_mid": ("wing1000_fin_motor.scad", {"wing_sections": "2", "nose_ext": "60", "body_mid_len": "70"}, {"root", "outer", "body_mid"}, {"mid", "tip"}),
     "three": (BASE3, {}, {"root", "flap", "tip", "elevon_tip"}, {"mid", "outer", "body_mid"}),
-    "three_flaperon": (BASE3, {"flaperon": "true", "servo_place": '"fuselage"'}, {"flaperon", "servo_tray", "servo_box"}, {"mid", "flaperon2"}),
+    "three_flaperon": (BASE3, {"flaperon": "true", "servo_place": '"fuselage"'}, {"flaperon", "servo_cradle", "servo_box"}, {"mid", "flaperon2"}),
     "three_root": (BASE3, {"elevon_root": "true"}, {"elevon", "elevon2", "elevon_tip"}, {"mid", "elevon3"}),
     "five": ("wing2500_winglet_motor_flaperon.scad", {}, {"mid", "mid2", "flaperon2"}, {"mid3", "outer"}),
 }

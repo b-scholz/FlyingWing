@@ -164,6 +164,7 @@ module joiner_base() difference() {
   }
   for (q = JS_P) let(dz = (JB_FLOOR ? JB_ZT - cav_floor(q[0], q[1]) : joiner_base_t) - 0.8)
     translate([q[0], q[1], JB_ZT - dz]) cylinder(d = joiner_screw[0], h = dz + 1, $fn = 16);
+  rl_pilots();                                               // (drop bay: release_mount's screws, from below)
 }
 
 // ---- joiner collars: where the cavity no longer holds the sleeve, the spar's tunnel (lib/body.scad: jt_*) runs on through the
