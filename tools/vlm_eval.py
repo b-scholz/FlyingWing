@@ -164,6 +164,10 @@ def evaluate(design, sm=None, cls="0.25,design,0.6", weights="1,2,1", flaps="-4,
              dr_zwn=float(dr[3]*dr[2]) if dr else -1.0,
              spiral=float(spi[1].real) if spi else 1.0,
              yaw_roll=float(D["CN_ROLL"]/D["PHAT"]), clb=float(D["CLB"]), cnb=float(D["CNB"]), cdi=float(P0["CDI"]))
+    # the battery centre this CG needs, beyond its bay (mm; > 0: ahead of the front, a longer nose can follow; < 0: behind the aft end)
+    if sc["m_batt"] > 0:
+        xb = (cg*sc["AUW"] - sc["MX"])/sc["m_batt"]
+        r["batt_miss"] = float(max(0.0, sc["BAY0"] - xb) - max(0.0, xb - sc["BAY1"]))
     if tip:
         import avl_check as AC
         ts = AC.tip_stall(m, cg)

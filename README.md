@@ -167,7 +167,7 @@ The designer offers the same scripts in its **Optimise & Analyse** tab when no s
 3. **Analysis:** the full set for the new design, and every printed part is built and checked for vase mode.
 4. **Documents:** key figures before and after, the full report and the build instructions (HTML and PDF), and one ZIP with all documents. *Open the new design* brings the design into the page, where the *Export STL* tab makes the printable parts.
 
-A progress bar shows the step, the share done and the time left. On a 14-core computer a run takes about 10 minutes for a 1 m wing and 30 minutes for a 2.2 m wing with flaps, longer with fewer cores; you can close the page meanwhile, the server goes on. The PDF needs Chrome, Chromium or Edge. The pictures of the assembly need desktop [OpenSCAD](https://openscad.org/downloads.html) (a development snapshot); without it the report leaves them out.
+A progress bar shows the step, the share done and the time left. On a 14-core computer a run takes about 10 minutes for a 1 m wing and 30 minutes for a 2.2 m wing with flaps, longer with fewer cores; you can close the page meanwhile, the server goes on. The battery always ends up inside the fuselage: where the new shape needs it further forward, the nose gets longer; shapes that would need it behind its bay are left out. The PDF needs Chrome, Chromium or Edge. The pictures of the assembly need desktop [OpenSCAD](https://openscad.org/downloads.html) (a development snapshot); without it the report leaves them out.
 
 The same run from a terminal: `python tools/pipeline.py designs/<name>.scad`. The single tools are under *Advanced* in the tab; some of them need GNU make and desktop OpenSCAD.
 

@@ -37,7 +37,7 @@ export function loadDesign(files, mainPath, overrides = {}, opts = {}) {
   const c = compileProgram(files, mainPath, overrides, opts);
   const factory = new Function("B", "RT", "G", "S", "K", "H", `
     const {ADD, SUB, MUL, DIV, MOD, POW, NEG, EQ, LT, LE, T, INDEX, MEMBER, ITER} = RT;
-    const {RANGE, CALL, CALLN, LAM, ASSERT, ECHO, CHILDREN, NOCH, CUR} = H;
+    const {RANGE, CALL, CALLN, LAM, ASSERT, ECHO, CHILDREN, NOCH, CUR, UNKNOWN_MODULE} = H;
     ${c.source}`);
   return {
     compiled: c,
@@ -69,6 +69,7 @@ export function loadDesign(files, mainPath, overrides = {}, opts = {}) {
         },
         ECHO(args) { const l = "ECHO: " + args.map(echoArg).join(", "); echo.push(l); if (runOpts.onEcho) runOpts.onEcho(l); },
         CHILDREN, NOCH, CUR,
+        UNKNOWN_MODULE(name, pos) { warn(`${pos}: Ignoring unknown module '${name}'`); },
       };
       const prog = factory(RT.BUILTINS, RT, G, S, c.consts, H);
       gb.S = S;

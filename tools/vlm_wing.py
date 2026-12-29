@@ -86,14 +86,14 @@ echo(str("VLMJSON ", [ST, [for (a = airfoils) a[2]],
    main_spar_pos, LL_CLA, LL_E, DE_TRIM, LD_TGT, ST_CLB, ST_CNB, ST_CNB_B, ST_CLP, ST_CLR, ST_CNR, ST_CNP, ST_CLDA,
    ST_CNDA, ST_CN_ROLL, ST_SPIRAL, ST_CMQ, LD_BUILT, DE_BUILT, CL_STALL, ETA_STALL, ll_e_trim(cl_design, CG_TGT),
    MX, M_EMPTY, battery_mass, ST_SIDE, tail_x - X_NOSE, elevon_throw, X_BATT_BUILT, wing_z, EL_S0, EL_S1, VT_S, VT_XAC, VT_ZAC, VT_A, motor ? 1 : 0,
-   flaperon ? 1 : 0, FP_S0, FP_S1, winglet ? 1 : 0, FIN_S, FIN_XAC, FIN_ZAC, FIN_A],
+   flaperon ? 1 : 0, FP_S0, FP_S1, winglet ? 1 : 0, FIN_S, FIN_XAC, FIN_ZAC, FIN_A, BAY[0], BAY[1]],
   MP, winglet ? WLX : []]));
 """
 SC = ["AREA", "MAC", "span", "bw", "AUW", "cl_design", "NP", "CG_TGT", "CG_BUILT", "target_sm", "cd_rough", "CD_BASE",
       "NU", "sweep", "dihedral", "spar_pos", "LL_CLA", "LL_E", "DE_TRIM", "LD_TGT", "CLB", "CNB", "CNB_B", "CLP", "CLR",
       "CNR", "CNP", "CLDA", "CNDA", "CN_ROLL", "SPIRAL", "CMQ", "LD_BUILT", "DE_BUILT", "CL_STALL", "ETA_STALL", "LL_ETR",
       "MX", "M_EMPTY", "m_batt", "SIDE", "body_len", "throw", "X_BATT_BUILT", "wing_z", "EL_S0", "EL_S1", "FIN_S", "FIN_XAC", "FIN_ZAC", "FIN_A", "motor",
-      "flaperon", "FP_S0", "FP_S1", "WL_ON", "FIN_S1", "FIN_XAC1", "FIN_ZAC1", "FIN_A1"]
+      "flaperon", "FP_S0", "FP_S1", "WL_ON", "FIN_S1", "FIN_XAC1", "FIN_ZAC1", "FIN_A1", "BAY0", "BAY1"]
 
 
 def export(design, ns=48, loaded=True):

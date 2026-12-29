@@ -423,14 +423,17 @@ async function repair(r, evaluate, front) {
 // The battery into its bay at the target static margin: evaluate, and where the battery must sit ahead of the bay lengthen
 // the nose (nose_ext; beyond the printer's height with a third fuselage section, body_mid_len), where a glider is nose-heavy take a smaller battery (PACKS).
 // evaluate(base, overrides, front: ahead of the queue) -> {fails, values}; returns {overrides, fails, notes}
-// slack: a design balanced within this many % of static margin of its target (and stable) keeps its nose and battery: a longer
-// nose costs more glide than the last per cent is worth (web/fix.mjs; 0 for a new design, whose margin is still to be set)
+// A nose extension the battery no longer needs (it sits behind its bay) is taken back; what then still misses the aft end becomes the
+// target, up to SM_FRONT: the margin the bay really gives.
+// slack: a design whose battery reaches its bay, balanced within this many % of static margin of its target (and stable), keeps its
+// battery where it is (web/fix.mjs and the optimiser; 0 for a new design, whose margin is still to be set)
+const SM_FRONT = 15;
 export async function balance(r, motor, evaluate, front = false, slack = 0) {
   const p = await repair(r, evaluate, front), ov = p.overrides, notes = p.notes;
   let e = p.e, v = e.values, ext = 0, bat = null;
   const ahead = (q) => Math.max(q.BAY[0] - q.X_BATT_TGT, q.BAY[0] - q.BAY[1]), behind = (q) => q.X_BATT_TGT - q.BAY[1];
   const good = (q) => q && Array.isArray(q.BAY) && [q.X_BATT_TGT, ...q.BAY].every(Number.isFinite);
-  const near = (q) => slack > 0 && good(q) && q.SM_BUILT >= 6 && Math.abs(q.SM_BUILT - q.target_sm) <= slack;
+  const near = (q) => slack > 0 && good(q) && ahead(q) <= 0.5 && behind(q) <= 0.5 && q.SM_BUILT >= 6 && Math.abs(q.SM_BUILT - q.target_sm) <= slack;
   // a nose longer than the printer is high: in two parts, body_nose and body_mid (body_mid_len, as short as the printer allows; its
   // joint clear of the hatch's magnets and screws), the hatch's seam moved so both its halves fit too
   const H = v.bed?.[2] ?? 250, NOSE_MAX = 220;
@@ -446,7 +449,11 @@ export async function balance(r, motor, evaluate, front = false, slack = 0) {
     }
     return null;                                                                       // (nowhere for the joint)
   };
-  let mid = +(ov.body_mid_len ?? v.body_mid_len ?? 0);
+  let mid = +(ov.body_mid_len ?? v.body_mid_len ?? 0), nose0 = v.nose_ext;
+  if (good(v) && behind(v) > 0.5 && v.nose_ext > 0) {                                  // (as short as it was drawn; the loop lengthens it again as far as needed)
+    const o = { ...ov, nose_ext: "0", body_mid_len: "0" }, q = await evaluate(r.base, o, true).catch(() => null);
+    if (q && good(q.values) && q.fails.length <= e.fails.length) { Object.assign(ov, o); e = q; v = q.values; mid = 0; }
+  }
   for (let k = 0; k < 6 && good(v) && !near(v); k++) {
     const room = Math.floor((H - long(v)) / 5) * 5, need = Math.ceil((ahead(v) + 3) / 5) * 5;
     if (ahead(v) > 0.5 && !mid && (room >= need || (room >= 5 && v.nose_ext + need > NOSE_MAX))) {
@@ -476,8 +483,17 @@ export async function balance(r, motor, evaluate, front = false, slack = 0) {
     const q = await evaluate(r.base, { ...ov, battery_pos: '"target"' }, true);
     if (q.fails.length <= e.fails.length) { ov.battery_pos = '"target"'; e = q; v = e.values; notes.push(`battery_pos: "target", the battery ${Math.round(Math.abs(v.X_BATT_TGT - v.BAY[0]))} mm behind the front of its bay, for ${v.target_sm} % static margin`); }
   }
+  if (good(v) && behind(v) > 0.5 && v.X_BATT_BUILT < v.BAY[1] - 0.5) {                 // (first to the aft end of the bay)
+    const o = { ...ov, battery_pos: '"target"' }, q = await evaluate(r.base, o, true);
+    if (q.fails.length <= e.fails.length) { Object.assign(ov, o); e = q; v = q.values; notes.push('battery_pos: "target", the battery at the aft end of its bay'); }
+  }
+  if (good(v) && behind(v) > 0.5 && v.SM_BUILT > v.target_sm && v.SM_BUILT <= SM_FRONT) {
+    const o = { ...ov, target_sm: String(Math.ceil(v.SM_BUILT * 10 + 0.5) / 10), battery_pos: '"target"' }, q = await evaluate(r.base, o, true);
+    if (q.fails.length <= e.fails.length) { Object.assign(ov, o); notes.push(`target_sm: ${o.target_sm} % static margin (before: ${v.target_sm} %), what the battery gives at the aft end of its bay`); e = q; v = q.values; }
+  }
   e = await p.late(e); v = e.values;
-  if (ext) notes.push(`nose_ext: the nose ${ext} mm longer, so the battery can balance the design`);
+  if (v.nose_ext < nose0) notes.push(`nose_ext: ${v.nose_ext} mm instead of ${nose0} mm, the battery no longer needs the longer nose`);
+  else if (ext) notes.push(`nose_ext: the nose ${ext} mm longer, so the battery can balance the design`);
   if (mid) notes.push(`body_mid_len: ${mid} mm, a third fuselage section (body_mid): the nose is longer than the printer is high`);
   if (bat) notes.push(`battery: ${bat[0]}, ${bat[1]} g (without the motor the larger one makes the design nose-heavy)`);
   if (good(v) && !near(v)) {
@@ -487,7 +503,7 @@ export async function balance(r, motor, evaluate, front = false, slack = 0) {
       e = await evaluate(r.base, ov, true); v = e.values;
       notes.push(`target_sm: ${sm} % static margin, the most the battery reaches in the longest printable nose`);
     } else if (ahead(v) > 0.5) notes.push(`balance: ${v.target_sm} % static margin needs the battery ${ahead(v).toFixed(0)} mm further forward than the longest printable nose allows (as built ${v.SM_BUILT.toFixed(1)} %): use a heavier battery, or move equipment forward`);
-    else if (behind(v) > 0.5) notes.push(`balance: nose-heavy, as built ${v.SM_BUILT.toFixed(1)} % static margin (target ${v.target_sm} %): use a lighter battery, or move equipment aft`);
+    else if (behind(v) > 0.5) notes.push(`balance: nose-heavy, as built ${v.SM_BUILT.toFixed(1)} % static margin (target ${v.target_sm} %): use a lighter battery, less sweep, or move equipment aft`);
   }
   return { overrides: ov, fails: e.fails, notes };
 }

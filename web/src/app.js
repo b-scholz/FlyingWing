@@ -22,7 +22,7 @@ import { circleFig, windFig, enduranceFig, weightFig, rangeFig, loadsFig, servoF
 import { reportHtml, reportPdf, reportText } from "./report_doc.js";
 import { tiles, handling, balanceFig, marginFig, speedFig, polarFig, glideFig, stallFig, massFig, printFitFig } from "./dashboard.js";
 import { CHECK_GROUPS, cleanLines, isFail, isWarn, parseChecks, printFit } from "./checks.js";
-import { BALANCE_VALUES, controlPartners, openWizard } from "./wizard.js";
+import { BALANCE_VALUES, balance as balanceDesign, controlPartners, openWizard } from "./wizard.js";
 import { initServer } from "./server.js";
 import { initPanes } from "./panes.js";
 
@@ -550,6 +550,15 @@ const optStructure = (ov, o, ctl) => optimizeStructure({ ov, want: { rods: o.rod
   evalText: (text, name = "STR_TXT") => optPool.run({ type: "opt", path: WORK_PATH, text, snippet: "", values: [name] }).then((r) => r.values[name]),
   numbers: (v) => optPool.run({ type: "opt", path: WORK_PATH, text: designText(v), snippet: `${REPORT_SCAD}\nRD_TXT = str(RD);`, values: ["RD_TXT"] }).then((r) => reportData(r.values.RD_TXT, state.name)),
   failures: (v) => optPool.run({ type: "eval", path: WORK_PATH, text: designText(v), part: "none", mode: "report" }).then((r) => cleanLines(r.echo).filter(isFail)) });
+// ... and the battery into the fuselage: with the result's shape and rods, the nose as long as the balance needs it (src/wizard.js: balance)
+async function optBalance(ov) {
+  $("#optMove").textContent = "balance: battery and nose";
+  const value = (n) => ov[n] ?? state.overrides[n] ?? state.params.find((p) => p.name === n)?.expr;
+  const b = await balanceDesign({ base: state.base, overrides: {}, notes: [], fuselageServos: /fuselage/.test(value("servo_place")) }, value("motor") === "true",
+    (_, v) => optPool.run({ type: "eval", path: WORK_PATH, text: designText({ ...ov, ...v }), part: "none", mode: "report", values: BALANCE_VALUES }).then((r) => ({ values: r.values, fails: cleanLines(r.echo).filter(isFail) })), false, 1.5);
+  for (const n of b.notes) optLog(n);
+  return b.overrides;
+}
 async function startOpt() {
   if (optRun) return;
   const structOnly = $("#optWhat input:checked").value === "structure";
@@ -582,7 +591,7 @@ async function startOpt() {
     if (structOnly) {
       $("#optMove").textContent = "carbon rods and hinges";
       const struct = await optStructure({}, { rods: o.rods, hinges: o.hinges }, ctl), any = Object.keys(struct.ov).length > 0;
-      state.optBest = { struct }; $("#optApply").hidden = !any;
+      state.optBest = { struct, bal: any && !ctl.stop && fits(o) ? await optBalance(struct.ov) : {} }; $("#optApply").hidden = !any;
       optLog(any ? 'done: "Use the result" writes them into the design' : "done: nothing to change");
       return;
     }
@@ -592,6 +601,7 @@ async function startOpt() {
       $("#optMove").textContent = "carbon rods and hinges";
       res.struct = await optStructure(shapeOverrides(res), o, ctl).catch((e) => { optLog(`carbon rods and hinges: not done (${e.message})`); return null; });
     }
+    if (res.res.s > 0 && !ctl.stop && fits(o)) res.bal = await optBalance({ ...shapeOverrides(res), ...res.struct?.ov }).catch((e) => { optLog(`balance: not checked (${e.message})`); return {}; });
     state.optBest = res;
     $("#optApply").hidden = !(res.res.s > 0);
     optLog(res.res.s > 0 ? `done: L/D ${res.res.r.ld.toFixed(2)} - "Use the result" writes it into the design` : `done: no feasible design found - the closest one still misses: ${res.res.why}`);
@@ -602,6 +612,7 @@ async function startOpt() {
     $("#optRun").disabled = false; $("#optStop").hidden = true; $("#optMove").textContent = "";
   }
 }
+const fits = (o) => o.bay === "design" && o.autoNose;      // (else the battery may sit elsewhere: the user's choice)
 // the parameters of the search's result
 function shapeOverrides(b) {
   const ov = stateOverrides(b.best);
@@ -614,7 +625,7 @@ function shapeOverrides(b) {
 function applyOpt() {
   const b = state.optBest;
   if (!b) return;
-  const ov = { ...(b.best ? shapeOverrides(b) : {}), ...b.struct?.ov };
+  const ov = { ...(b.best ? shapeOverrides(b) : {}), ...b.struct?.ov, ...b.bal };
   for (const [k, v] of Object.entries(ov)) {
     const p = state.params.find((q) => q.name === k);
     if (p && p.expr.trim() === v.trim()) delete state.overrides[k]; else state.overrides[k] = v;

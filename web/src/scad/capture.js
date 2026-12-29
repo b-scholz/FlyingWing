@@ -492,7 +492,7 @@ export class CaptureBuilder {
     const kids = [];
     for (let i = 0; i < ch.n; i++) kids.push(this.sub(() => ch.run(i), false).meshes);
     const kids2 = kids.filter((k) => k.some((m) => m.F.length));
-    if (!kids2.length) return;
+    if (kids2.length < kids.length || !kids.length) return;      // (an empty child: nothing is inside it, as in OpenSCAD)
     // (a child's open pieces from a nested boolean bring their solid along: the same test for every piece, kept once)
     const testers = kids2.map((k) => [...new Set(k.filter((m) => m.F.length).map(meshTester))]);
     const result = (p) => testers.every((ts) => ts.some((t) => t(p)));

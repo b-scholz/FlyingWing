@@ -82,6 +82,17 @@ def test_structure_and_spiral_held_to_the_start():
     assert not L.feasible(result(struct=-0.2))[0] and not L.feasible(result(spiral=0.03))[0]
 
 
+def test_battery_within_reach():
+    L = OV.Limits(result(batt_miss=0.0))
+    assert L.feasible(result(batt_miss=80.0))[0]                             # ahead of its bay: a longer nose follows
+    for x in (-20.0, 200.0):                                                 # behind it, or further ahead than any nose
+        r = result(batt_miss=x)
+        assert L.feasible(r) == (False, "battery") and L.violation(r) > 0
+    assert L.violation(result(batt_miss=-40.0)) > L.violation(result(batt_miss=-20.0))
+    L = OV.Limits(result(batt_miss=-30.0))                                   # a start that is nose-heavy: no worse
+    assert L.feasible(result(batt_miss=-30.0))[0] and not L.feasible(result(batt_miss=-45.0))[0]
+
+
 def test_tip_margin_only_when_asked():
     r = result(tip_margin=0.05, tip_eta_first=0.5)
     assert OV.Limits(result()).feasible(r)[0]

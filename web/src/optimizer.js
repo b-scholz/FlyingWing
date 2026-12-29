@@ -155,7 +155,7 @@ export function stateOverrides(s) {
   if (s.k1 !== undefined) ov.prandtl_twist_k = `[${s.k1}, ${s.k2}, ${+(1 - s.k1 - s.k2).toFixed(4)}]`;
   if (s.ls) ov.load_shape = `[${s.ls.map((x) => +x.toFixed(4)).join(", ")}]`;
   if (s.nose !== undefined) ov.nose_ext = String(s.nose);
-  if (s.mid) ov.body_mid_len = String(s.mid);
+  if (s.mid !== undefined) ov.body_mid_len = String(s.mid);
   for (const [k, v] of Object.entries(s.extra || {})) ov[k] = String(v);
   return ov;
 }
@@ -171,6 +171,10 @@ export async function optimize({ start, cand, o, evalState, log, progress, stopp
   const rate = (e) => { const f = feasible(e.r, o, loose); return { ...e, s: f.ok ? e.r.ld : -1 - Math.min(f.viol, 1e6), why: e.err || f.why }; };
   const run = async (s) => {
     let e = await evalOne(s);
+    if (grow && s.nose > 0 && e.r?.miss < 0) {              // behind its bay in a lengthened nose: from the nose as drawn
+      const n = await evalOne({ ...s, nose: 0, ...(s.mid ? { mid: 0 } : {}) });
+      if (n.r && (n.r.miss >= 0 || n.r.miss > e.r.miss)) e = n;
+    }
     // the battery must sit ahead of its bay: the nose that much longer (its own weight and lift change the balance a little)
     for (let k = 0; grow && k < 5 && e.r?.miss > 0; k++) {
       if (e.r.room < 1) {                                  // body_nose is as tall as the printer: a (longer) body_mid behind it
