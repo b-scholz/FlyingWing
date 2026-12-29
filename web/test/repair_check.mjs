@@ -17,6 +17,9 @@ const AVL = { wing580_fin_motor_bodyservo: 0.0409, wing1000_fin: 0.0857, wing100
 // [design, values that break it, the finding, "gone" | "better", findings not to repair here]
 const CASES = [["wing1000_fin_motor", {}, null, "", ""], ["wing1860_fin_motor", { fin: "false" }, "dutch", "gone", ""], ["wing1000_fin_motor", { tail_ballast: "[25, 330]" }, "pitch", "gone", ""], ["wing1000_fin", { load_shape: "[0]" }, "stall", "gone", "rods"],
   ["wing1000_fin_motor", { rear_spar_end: "440" }, "fits", "gone", ""], ["wing2200_winglet_motor_sar", { battery_pos: '"front"' }, "nose", "gone", "rods"], ["wing1500_fin_motor", { main_spar_d: "4", main_spar_gpm: "19", rear_spar_d: "2", rear_spar_gpm: "5" }, "rods", "gone", "dutch,hinges"]];
+// a 3 m wing whose rods and skin are too soft: it flutters and its elevons reverse below V_D x 1.2
+CASES.push(["wing2500_winglet_motor_flaperon", { span: "3000", sweep: "13.3", mid_count: "3", root_len: "234", mid_len: "234", flap_len: "234", hinge_axis_s: "1370", main_spar_end: "1047", rear_spar_end: "917", servo_span_pos: "0.458", hinge_stations: "[]", flaperon_hinge_stations: "[]", dihedral: "0" },
+  "reversal", "gone", "hinges,fits,tip,nose,pitch"]);
 const all = [...Object.keys(AVL).map((d) => `lattice ${d}`), ...CASES.map(([d, , f]) => `repair ${f ?? "none"} ${d}`)];
 
 const one = process.argv[2];
@@ -41,6 +44,7 @@ if (one.startsWith("lattice ")) {
   const fig = Object.fromEntries(r.figures.map(([n, , , a, b]) => [n, [a, b]])), checks = fig["Failed design checks"], step = r.steps.find((s) => s.id === id);
   if (!r.findings.some((f) => f.id === id)) fail("not found: " + JSON.stringify(r.findings));
   if (!step || step.done === "open" || (want === "gone" && r.left.some((f) => f.id === id))) fail("not repaired: " + JSON.stringify(r.steps) + JSON.stringify(r.left));
+  if (id === "reversal" && !(fig["Flutter speed (estimate)"][1] >= 30 && fig["Roll reversal (estimate)"][1] >= 30)) fail("flutter or reversal below 30 m/s: " + JSON.stringify(r.figures));
   if (checks[1] > checks[0]) fail(`failed design checks ${checks[0]} -> ${checks[1]}`);
   if ("dihedral" in r.values && r.values.dihedral !== "0") fail("dihedral as a repair");
 }

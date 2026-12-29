@@ -122,7 +122,7 @@ await openIt();
 await js(`document.querySelector("#rpRun").click(); true`);
 await until(`!!document.querySelector("#rpApply")`, "the repair", 240);
 if (JSON.stringify((await saved()).overrides) !== '{"rear_spar_end":"440"}') fail("the design changed before the result was accepted");
-if (!/Faileddesignchecks30/.test((await text("#repairDlg .rpt")).replace(/\s/g, ""))) fail("the result: " + await text("#repairDlg .rpt"));
+if (!/Faileddesignchecks40/.test((await text("#repairDlg .rpt")).replace(/\s/g, ""))) fail("the result: " + await text("#repairDlg .rpt"));
 await js(`document.querySelector("#rpApply").click(); true`); await sleep(500); await settled("the repaired design");
 if (!/^Repaired/.test(await text("#fixed")) || !/All design checks pass/.test(await text("#checks"))) fail("the repair: " + await text("#checks"));
 const fixed = (await saved()).overrides, note = await text("#fixed li");

@@ -192,6 +192,17 @@ module hat_taper(z0, steps = 20, pre = 0.5) {
   loft([for (s = ss) ring3d(hat_core_ring(s, z0), s)]);
 }
 
+// the end of a rib-free zone xa(s) .. xb(s) that stops at station z0 inside a part: it runs on above inside a hat taper, so the ribs that come
+// back there grow in from the skins instead of standing over the zone at full height in one layer
+module zone_hat(xa, xb, z0) {
+  z1 = z0 + (thick(30, z0)/2 + 2)/tan(rib_taper_angle);
+  intersection() {
+    rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
+      polygon([[xa(z0 - 0.4), z0 - 0.4], [xb(z0 - 0.4), z0 - 0.4], [xb(z1), z1], [xa(z1), z1]]);
+    hat_taper(z0);
+  }
+}
+
 module slits3d(xmin, xmax, z0, z1, origin, channels, nose_stop = false)
   difference() {
     union() {
@@ -203,6 +214,9 @@ module slits3d(xmin, xmax, z0, z1, origin, channels, nose_stop = false)
         // (ribs_hinge: the stop a bridge ahead of the hinge face, widening toward the camber line: wall_stop)
         for (c = channels) if (c[5] == "webs" && len(c) > 6 && is_function(c[6]))
           wall_stop(function(z) c[6](z) + bridge_h, c[2], c[3], bridge_h, side = 1);
+        // (... and behind the elevon's convex nose, widening likewise: a rib leaving the nose in a deep elevon would start over nothing)
+        for (c = channels) if (c[5] == "webs" && len(c) > 7 && is_function(c[7]))
+          wall_stop(function(z) c[7](z) - bridge_h, c[2], c[3], bridge_h, side = -1);
       }
       for (c = channels) if (c[5] == "tube") tube_slits(c);
     }

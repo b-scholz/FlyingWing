@@ -95,7 +95,7 @@ joint_len     = 10;     // flush sleeve joints: overlap of the lower section's C
 joint_gap     = 0.15;   // glue gap between the sleeve and the inset end (30 min epoxy)
 
 /* [Elevon (separate part, slotted flat hinges)] */
-hinge_pos     = 72;     // hinge axis in % chord on the camber line at s2 and at hinge_axis_s (straight in 3D)
+hinge_pos     = 72;     // hinge axis in % chord at s2 and at hinge_axis_s (straight in 3D, midway between the skins at the hinges)
 hinge_axis_s  = 800;    // outboard axis station in the tip (keeps the axis inside the thin, twisted tip)
 hinge_gap     = 1.0;    // radial gap between the flap section's concave hinge face and the elevon's convex
                         // nose, both surfaces of revolution about the hinge axis: constant at every deflection

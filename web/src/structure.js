@@ -17,9 +17,10 @@
 import { ASSUME, rod, loads } from "./flight.js";
 
 export const MAT = { lwE: 1100, stZ: 7, tpuE: 26, tpuAllow: 12, tpuSt: 35, glue: 3, cfE: 120000, cfC: 900 };   // as tools/fem_wing.py MAT (N/mm2)
-export const RODS_MAIN = [[3, 0], [4, 3], [4, 0], [5, 3], [5, 0], [6, 4], [8, 6], [10, 8], [12, 10], [14, 12], [16, 14]];
+export const RODS_MAIN = [[3, 0], [4, 3], [4, 0], [5, 3], [5, 0], [6, 4], [8, 6], [10, 8], [12, 10], [14, 12], [14, 10], [16, 14], [16, 12], [18, 16], [18, 14], [20, 18], [20, 16]];
 export const RODS_REAR = [[1.5, 0], [2, 0], [3, 2], [3, 0], [4, 2], [5, 3], [6, 4], [8, 6]];
 export const FLUTTER = [0.9 * Math.exp(3.352), 1.064, 0.351, 1.92];
+export const REVERSAL = [5, 0.05, 1.25];                          // roll reversal: lift slope of a strip, elastic axis behind the quarter chord (/ chord), divisor (see rodModel)
 export const NORMAL = 0.8, MARGIN = 1.2, DEFL = 8, VTIP = 3;
 const GAP_MAX = 1.5, END_MAX = 0.75, G0 = 9.81, RAD = Math.PI / 180;
 const sum = (a) => a.reduce((s, v) => s + v, 0);
@@ -69,12 +70,18 @@ function assemble([scal, surf, pins, joints, hinges, st, wm, wsec, ld], depth, D
   }
   return X;
 }
-// thin closed wall t along the ring: second moment about the horizontal axis, farthest fibre, height
+// thin closed wall t along the ring: second moment about the horizontal axis, farthest fibre, perimeter, enclosed area
 export function section(ring, t) {
-  let A = 0, Sy = 0, Syy = 0; const n = ring.length;
-  for (let i = 0; i < n; i++) { const [x0, y0] = ring[i], [x1, y1] = ring[(i + 1) % n], L = Math.hypot(x1 - x0, y1 - y0); A += t * L; Sy += t * L * (y0 + y1) / 2; Syy += t * L * (y0 * y0 + y0 * y1 + y1 * y1) / 3; }
+  let A = 0, Sy = 0, Syy = 0, O = 0; const n = ring.length;
+  for (let i = 0; i < n; i++) { const [x0, y0] = ring[i], [x1, y1] = ring[(i + 1) % n], L = Math.hypot(x1 - x0, y1 - y0); O += (x0 * y1 - x1 * y0) / 2; A += t * L; Sy += t * L * (y0 + y1) / 2; Syy += t * L * (y0 * y0 + y0 * y1 + y1 * y1) / 3; }
   const yc = Sy / A, ys = ring.map((p) => p[1]);
-  return { I: Syy - A * yc * yc, cy: Math.max(Math.max(...ys) - yc, yc - Math.min(...ys)), per: A / t };
+  return { I: Syy - A * yc * yc, cy: Math.max(Math.max(...ys) - yc, yc - Math.min(...ys)), per: A / t, area: Math.abs(O) };
+}
+function gauss(A, b) {
+  const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+  for (let i = 0; i < n; i++) { let p = i; for (let k = i + 1; k < n; k++) if (Math.abs(M[k][i]) > Math.abs(M[p][i])) p = k; [M[i], M[p]] = [M[p], M[i]];
+    for (let k = i + 1; k < n; k++) { const f = M[k][i] / M[i][i]; if (f) for (let j = i; j <= n; j++) M[k][j] -= f * M[i][j]; } }
+  const x = new Array(n); for (let i = n - 1; i >= 0; i--) { let s = M[i][n]; for (let j = i + 1; j < n; j++) s -= M[i][j] * x[j]; x[i] = s / M[i][i]; } return x;
 }
 const zone = (sc, s) => [s - sc.w / 2 - sc.sw - 1 - sc.taper, s + sc.w / 2 + sc.sw + 1];
 
@@ -250,18 +257,40 @@ export function rodModel(X) {
     out.f = Math.sqrt(Math.max(0, lam)) / (2 * Math.PI); out.v = FLUTTER[0] * (out.f * r.MAC / 1000) ** FLUTTER[1] * mu ** FLUTTER[2] * ry ** FLUTTER[3]; out.rods = rr; out.shell = sh; out.defl = defl(e01, mom[0]) / sc.S_END * 100; out.vtip = Math.sqrt(2 * U / 1000 / me);
     return out;
   };
+  // roll reversal: the elevon's lift twists the wing nose down (Bredt's torsion of the shell) and bends it, which a swept wing turns into less
+  // incidence too; the speed where that takes the whole rolling moment away. Strips: thin-airfoil flap, lift slope and elastic axis REVERSAL: against tools/aeroelastic.py
+  // on 14 wings (eight supplied, six of 3 m; 25 .. 72 m/s) within -22 .. +1 % with the divisor: rather to the safe side
+  const GJ = z.slice(1).map((s, i) => { const m = (s + z[i]) / 2; return 4 * at("area")(m) ** 2 * sc.lw / at("per")(m) * MAT.lwE / 2.7; });
+  const el = X.surf.find((S) => S.name === "elevon"), ex = el.st.map((q) => q.s), sinL = Math.sqrt(Math.max(0, 1 - sc.cosL ** 2)), h = sc.S_END / 40;
+  const flap = z.map((s) => { if (s < el.s0 || s > el.s1) return [0, 0]; const t = Math.acos(1 - 2 * (1 - interp(s, ex, el.st.map((q) => q.cf / q.c)))); return [2 * (Math.PI - t + Math.sin(t)) / (2 * Math.PI), -Math.sin(t) * (1 - Math.cos(t)) / 2]; });
+  // the change of incidence at every station by a unit lift (at the quarter chord) and a unit nose-up moment at station j
+  M.reversal = (l) => {
+    const ei = EI(l, 1), cs = z.map(c), n = z.length, w = z.map((_, i) => (i === 0 || i === n - 1 ? h / 2 : h)), GI = [0], S0 = [0], S1 = [0];
+    for (let i = 0; i < n - 1; i++) { GI.push(GI[i] + h / GJ[i]); S0.push(S0[i] + h / ei[i]); S1.push(S1[i] + h * (z[i] + z[i + 1]) / 2 / ei[i]); }
+    const cb = sc.cosL, tw = (i, j) => GI[Math.min(i, j)] * cb, bend = (i, j) => { const k = Math.min(i, j); return (z[j] * S0[k] - S1[k]) / cb * sinL; };   // (bend: slope at i of a unit force at j)
+    const R = (V) => {
+      const q = 0.5 * ASSUME.rho * V * V * 1e-6, A = z.map((_, i) => z.map((_, j) => { const L = q * cs[j] * REVERSAL[0] * w[j]; return (i === j ? 1 : 0) - L * (tw(i, j) * REVERSAL[1] * cs[j] - bend(i, j)); }));
+      const b = z.map((_, i) => sum(z.map((_, j) => { const L = q * cs[j] * w[j]; return L * flap[j][0] * REVERSAL[0] * (tw(i, j) * REVERSAL[1] * cs[j] - bend(i, j)) + L * cs[j] * flap[j][1] * tw(i, j); })));
+      const da = gauss(A, b); return sum(z.map((s, i) => cs[i] * w[i] * (sc.bw + s) * (flap[i][0] + da[i])));
+    };
+    let a = 5, b = 0; for (let V = 15; V <= 105 && !b; V += 10) { if (R(V) > 0) a = V; else b = V; }        // (the first one: beyond divergence the sign turns again)
+    if (!b) return Infinity;
+    for (let k = 0; k < 9; k++) { const m = (a + b) / 2; if (R(m) > 0) a = m; else b = m; }
+    return (a + b) / 2 / REVERSAL[2];
+  };
   M.fits = (l) => fits("tm", l.md[0], l.me) && fits("tr", l.rd[0], l.re);
   const bore = (d, g) => rod(d, g).bore;
   M.cur = { md: [r.main_d, bore(r.main_d, r.main_gpm)], me: sc.main_end, rd: [r.rear_d, bore(r.rear_d, r.rear_gpm)], re: sc.rear_end };
   return M;
 }
 export const VREQ = MARGIN * ASSUME.vd;
-export function sizeRods(X, strict = false) {
+// strict: the full limits, also where the design's own rods miss them; tip (with it): the landing on a tip asked for instead of VTIP
+export function sizeRods(X, strict = false, tip = VTIP) {
   const { sc } = X, M = rodModel(X), cur = M.check(M.cur), lo = sc.two ? Math.max(sc.s2 + 15, 0.25 * sc.S_END) : 0.25 * sc.S_END;
   const hiM = sc.winglet ? sc.S_END - 6 : sc.S - sc.tip_cap - 5, hiR = sc.winglet ? sc.S_END - 6 : (sc.s3 > sc.s2 ? sc.s3 : sc.S) - 5, hiRb = Math.min(hiR, sc.rear_hi);
   const ends = (hi, own) => [...new Set([...[0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((f) => Math.round(Math.min(hi, Math.max(lo, f * sc.S_END)))), own])];
   // the limits; one that the design's own rods miss is asked for no better than they have it
-  const lim = strict ? { defl: DEFL, vtip: VTIP } : { defl: Math.max(DEFL, cur.defl * 1.01), vtip: Math.min(VTIP, cur.vtip * 0.99) };
+  const lim = strict ? { defl: DEFL, vtip: tip } : { defl: Math.max(DEFL, cur.defl * 1.01), vtip: Math.min(VTIP, cur.vtip * 0.99) };
   const why = (l) => [...(l.rods > 1 ? ["rods too weak"] : []), ...(l.shell > 1 ? ["shell too weak beyond the rods"] : []), ...(l.defl > lim.defl ? [`tip deflection ${l.defl.toFixed(0)} %`] : []),
     ...(l.vtip < lim.vtip ? ["landing on a tip"] : []), ...(l.v < VREQ ? [`flutter near ${l.v.toFixed(0)} m/s`] : [])];
   const pass = [];
@@ -277,7 +306,7 @@ export const rodOverrides = (l) => ({ main_spar_d: String(l.md[0]), main_spar_gp
 
 // ---------------------------------------------------------------- the optimiser's last step
 // ov: the overrides of the design so far; designOf(ov) -> its text; evalText(text, name) -> a value of the engine; numbers(ov) -> its
-// report's numbers D; failures(ov) -> the failing lines of its design report. want: { rods, hinges, strict: the full limits first }.
+// report's numbers D; failures(ov) -> the failing lines of its design report. want: { rods, hinges, strict: the full limits first, tip: then a tip landing at that speed only }.
 // -> { ov: the overrides to add, rods, hinges, notes }. Nothing is returned that adds a failure to the design report.
 const subject = (l) => l.split(/[:(\d]/)[0].trim();
 export async function optimizeStructure({ ov = {}, designOf, evalText, numbers, failures, want, log = () => {}, batch = 6, stopped = () => false }) {
@@ -285,7 +314,7 @@ export async function optimizeStructure({ ov = {}, designOf, evalText, numbers, 
   const X = await gather(evalText, designOf, ov, await numbers(ov)), out = { ov: {}, notes: [] }, note = (t) => { out.notes.push(t); log(t); };
   const mm = (v) => v.map((s) => s.toFixed(0)).join(", "), name = (l) => `main ${rodText(l.md)} to s ${l.me.toFixed(0)}, rear ${rodText(l.rd)} to s ${l.re.toFixed(0)} (${l.mass.toFixed(0)} g)`;
   if (want.rods) {
-    let r = sizeRods(X, want.strict); if (want.strict && r.why.length && !r.pass.length) r = sizeRods(X);
+    let r = sizeRods(X, want.strict); if (want.tip && r.why.length && !r.pass.length) r = sizeRods(X, true, want.tip); if (want.strict && r.why.length && !r.pass.length) r = sizeRods(X);
     const ok = !r.why.length, list = r.pass.filter((l) => !ok || l.mass < 0.95 * r.cur.mass);
     let best = null;
     for (let k = 0; k < Math.min(list.length, 10 * batch) && !best && !stopped(); k += batch) {

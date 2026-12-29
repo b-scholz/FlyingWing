@@ -109,6 +109,8 @@ HS_A  = hinge_pt(DR_S0);                                                    // p
 HS_EX = EL_AFT;
 HS_EZ = unit([0, 1, 0] - HAX_U[1]*HAX_U);
 HS_OW = 0.8;                                                                // opening through the nose
+// its height: on the axis, or as far beside it as leaves HS_SKIN to either skin (closer, the lip ahead of the axis is a loop of its own)
+HS_OY = let(m = HS_SKIN + HS_OW/2, u = surf_pt(HS_A[0], HS_S, 1)[1] - m, l = surf_pt(HS_A[0], HS_S, -1)[1] + m) u < l ? (u + l)/2 : max(l, min(u, HS_A[1]));
 function hs_ring() = [for (p = el_eroded_ring(HS_S, HS_SKIN)) let(q = to3d(p, HS_S)) [q[0], q[1]]];
 // cut horn: height at the axis (the slot's, less 0.2) and at the arm's end; plate inside the elevon at the hub / the end
 HS_H  = FS ? (yu_in(x2f(HS_A[0], HS_S, 1), HS_S, mm2n(HS_SKIN, HS_S)) - yl_in(x2f(HS_A[0], HS_S, -1), HS_S, mm2n(HS_SKIN, HS_S)))*chord(HS_S)/100 - 0.2 : 0;
@@ -116,7 +118,7 @@ HS_H1 = FS ? let(x = HS_A[0] + FSV_ARM[0]) max(0, (yu_in(x2f(x, HS_S, 1), HS_S, 
 HS_IN = [FSV_ARM[1], max(0, FSV_ARM[1] - FSV_ARM[0]*abs(HS_EX[2]))];
 module hs_region(g) offset(r = g) union() {
   intersection() { polygon(hs_ring()); translate([HS_A[0], HS_A[1]]) circle(r = FSV_ARM[0] + 0.3, $fn = 48); }
-  translate([HS_A[0] - el_r(HS_S) - 2, HS_A[1] - HS_OW/2]) square([el_r(HS_S) + 2, HS_OW]);
+  translate([HS_A[0] - el_r(HS_S) - 2, HS_OY - HS_OW/2]) square([el_r(HS_S) + 2, HS_OW]);
 }
 module hs_place(dir, len) multmatrix([
     [HS_EX[0], HS_EZ[0], dir[0]*len, HS_A[0] - HS_A[0]*HS_EX[0] - HS_A[1]*HS_EZ[0]],

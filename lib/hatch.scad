@@ -112,8 +112,10 @@ module hatch_pockets(body) for (m = HT_MAGS) intersection() {
 }
 // slit-free zone around the pockets and the screws (fuselage and hatch rib grids)
 module hatch_pocket_zones() {
-  for (m = HT_MAGS) translate([0, 0, -200]) linear_extrude(height = 400) hm_footprint(m, HM_R + 1.5);
-  for (m = HT_SCR) translate([0, 0, -200]) linear_extrude(height = 400) hm_footprint(m, max(HM_R, HSC_RB) + 1.5);
+  // (in the top wall only: from the section's mid line, inside the cavity there - through the floor wall too, ribs would start over the
+  // zone's point there at their full height, for nothing)
+  for (m = HT_MAGS) translate([0, 0, b_mid(m, HM_Y)]) linear_extrude(height = 400) hm_footprint(m, HM_R + 1.5);
+  for (m = HT_SCR) translate([0, 0, b_mid(m, HM_Y)]) linear_extrude(height = 400) hm_footprint(m, max(HM_R, HSC_RB) + 1.5);
 }
 // ---- hatch_tail's screws. A footprint (circle capped at 45 deg along X, as the pockets: the parts print with X up) at
 // each ear, cut between z0(X, y) and z1(X, y)

@@ -21,8 +21,8 @@ import { balance as balanceDesign, BALANCE_VALUES } from "./wizard.js";
 
 export const DR_GOAL = 0.08, DR_WARN = 0.07, DR_FAIL = 0.02;    // Dutch roll damping: level 1; what is reported (the lattice is within 0.01 of AVL); level 2
 const SPIRAL = [12, 8], YAW_MIN = 0.003, ROLL_MIN = -0.02, ADVERSE = -0.055, STALL_ETA = 0.5, TRIM_MIN = 0, SM_MIN = 5, CLIMB = 1.5;
-const V_LOW = 0.95 * VREQ, HINGE = 1.1;                          // (reported from here on: within that of the limit the estimate cannot tell)
-export const REPAIR_VALUES = [...new Set([...BALANCE_VALUES, "np_shift", "span", "fin", "fin_chord", "fin_h", "winglet", "winglet_h", "sweep", "washout", "load_shape", "dihedral", "motor", "servo_place", "target_sm", "elevon_root", "flaperon"])];
+const V_LOW = 0.95 * VREQ, REV_LOW = 0.9 * VREQ, HINGE = 1.1;                          // (reported from here on: within that of the limit the estimate cannot tell)
+export const REPAIR_VALUES = [...new Set([...BALANCE_VALUES, "np_shift", "span", "fin", "fin_chord", "fin_h", "winglet", "winglet_h", "sweep", "washout", "load_shape", "dihedral", "root_thickness_scale", "tip_thickness_scale", "motor", "servo_place", "target_sm", "elevon_root", "flaperon"])];
 export const REPAIR_SNIPPET = (reportScad) => `${reportScad}\nRD_TXT = str(RD);\n${LAT_SNIPPET}\n${SNIPPET}`;
 
 const subject = (l) => l.split(/[:(\d]/)[0].trim(), r2 = (x) => +x.toFixed(2);
@@ -30,13 +30,13 @@ const BALANCE = /^(stability|battery|pitch)/;                           // (put 
 
 export function measure(run) {
   const lines = cleanLines(run.lines), D = reportData(run.RD_TXT, "design"), P = performance(D), E = estimates(D, P), X = gatherOwn(run.STR_TXT, D);
-  const rods = rodModel(X), rod = rods.check(rods.cur), hinges = X.surf.map((S) => ({ name: S.name, u: utilisation(X, S, S.hs.slice().sort((a, b) => a - b), surfaceLoads(X, S)) }));
-  return { lines, fails: lines.filter(isFail), warns: lines.filter(isWarn), D, P, E, rod, rodCur: rods.cur, hinges, lat: run.lat, v: run.values, sc: D.sc };
+  const rods = rodModel(X), rod = { ...rods.check(rods.cur), rev: rods.reversal(rods.cur) }, depth = Math.max(...X.st.map((q) => q.tm / q.c)), hinges = X.surf.map((S) => ({ name: S.name, u: utilisation(X, S, S.hs.slice().sort((a, b) => a - b), surfaceLoads(X, S)) }));
+  return { depth, lines, fails: lines.filter(isFail), warns: lines.filter(isWarn), D, P, E, rod, rodCur: rods.cur, hinges, lat: run.lat, v: run.values, sc: D.sc };
 }
 
 // ---------------------------------------------------------------- the procedures
 // candidates(m) -> [overrides], the smallest change first; shape: the wing's planform changes (np_shift follows the lattice)
-const F = [1.12, 1.25, 1.4, 1.6, 1.85, 2.15], FIN_MAX = 0.2;        // (a fin at most that share of the span high)
+const F = [1.12, 1.25, 1.4, 1.6, 1.85, 2.15], FIN_MAX = 0.2, DEEP = 0.14;        // (a fin at most that share of the span high; the room inside the wing at the main rod at most that share of the chord)
 const PROC = {
   finBigger: { name: "Larger fin", what: "scales the fin in height and chord",
     on: (m) => m.v.fin === true, candidates: (m) => F.filter((k) => k * m.v.fin_h <= FIN_MAX * m.v.span).map((k) => ({ fin_chord: `[${m.v.fin_chord.map((c) => Math.round(c * k)).join(", ")}]`, fin_h: String(Math.round(m.v.fin_h * k)) })) },
@@ -57,6 +57,8 @@ const PROC = {
   battery: { name: "Balance and fits", what: "battery position, nose length, rod ends, servo places", step: "balance", on: () => true },
   batteryAft: { name: "Battery further aft", what: "a smaller static margin that the elevons can still trim",
     on: () => true, candidates: (m) => { const top = Math.floor(m.E.balance.front.sm * 2) / 2 - 0.5; return [top, top - 1].filter((s) => s >= 7).map((s) => ({ target_sm: String(s), battery_pos: '"target"' })); } },
+  deeper: { name: "Deeper wing, stiffer rods", what: "thicker airfoils: the skin twists less and a thicker carbon tube fits inside; costs some glide and weight", step: "deeper",
+    on: (m) => m.depth < DEEP, candidates: (m) => [1.1, 1.2, 1.3, 1.4, 1.5].filter((k) => k * m.depth <= DEEP).map((k) => ({ root_thickness_scale: String(r2(m.v.root_thickness_scale * k)), tip_thickness_scale: String(r2(m.v.tip_thickness_scale * k)) })) },
   rods: { name: "Other carbon rods", what: "the lightest rods in the catalogue that fit and hold", step: "rods", on: () => true },
   hinges: { name: "Move or add hinges", what: "new hinge places along the control surface", step: "hinges", on: () => true },
 };
@@ -81,10 +83,14 @@ const RULES = [
     value: (m) => `a bank doubles in ${fx(m.lat.t2, 0)} s`, need: `${SPIRAL[0]} s or longer`, why: "Left alone, a bank tightens before you notice." },
   { id: "dihedral", title: "Counts on dihedral the parts do not have", procs: ["flatWing"], miss: (m) => over(Math.abs(m.v.dihedral) - 0.01), level: () => "warn",
     value: (m) => `${m.v.dihedral}° assumed`, need: "0°", why: "The estimate assumes dihedral, but the printed wing is flat: its stability figures are too good." },
-  { id: "rods", title: "Carbon rods too weak or too soft", procs: ["rods"], miss: (m) => Math.max(over(m.rod.rods - 1) * 10, over(m.rod.shell - 1) * 10, over(m.rod.defl / DEFL - 1.02) * 5, over(VTIP / m.rod.vtip - 1.02) * 5, over(V_LOW / m.rod.v - 1) * 10),
+  { id: "reversal", title: "Roll control fades and reverses", procs: ["deeper"], miss: (m) => over(REV_LOW / m.rod.rev - 1) * 10, aim: (m) => over(VREQ / m.rod.rev - 1) * 10, level: (m) => (m.rod.rev < ASSUME.vd * 1.05 ? "fail" : "warn"),
+    value: (m) => `reversal near ${fx(m.rod.rev)} m/s`, need: `above ${fx(VREQ)} m/s`, why: "At speed the elevons twist the wing instead of rolling the aircraft; beyond the reversal speed it rolls the wrong way." },
+  { id: "rods", title: "Carbon rods too weak or too soft", procs: ["rods", "deeper"], miss: (m) => Math.max(over(m.rod.rods - 1) * 10, over(m.rod.shell - 1) * 10, over(m.rod.defl / DEFL - 1.02) * 5, over(V_LOW / m.rod.v - 1) * 10),
     level: (m) => (m.rod.rods > 1 || m.rod.v < ASSUME.vd ? "fail" : "warn"),
-    value: (m) => [m.rod.rods > 1 && `rods at ${fx(m.rod.rods * 100)} % of their strength`, m.rod.shell > 1 && `skin beyond the rods at ${fx(m.rod.shell * 100)} %`, m.rod.v < V_LOW && `flutter near ${fx(m.rod.v)} m/s`, m.rod.defl > DEFL * 1.02 && `the tips bend ${fx(m.rod.defl, 1)} % of the half span`, m.rod.vtip < VTIP / 1.02 && `a landing on a tip holds only to ${fx(m.rod.vtip, 1)} m/s`].filter(Boolean).join(", ") || `flutter near ${fx(m.rod.v)} m/s`,
-    need: `flutter above ${fx(VREQ)} m/s, bending below ${DEFL} %, a tip landing at ${VTIP} m/s`, why: "The wing bends, flutters or breaks at speeds the design should fly." },
+    value: (m) => [m.rod.rods > 1 && `rods at ${fx(m.rod.rods * 100)} % of their strength`, m.rod.shell > 1 && `skin beyond the rods at ${fx(m.rod.shell * 100)} %`, m.rod.v < V_LOW && `flutter near ${fx(m.rod.v)} m/s`, m.rod.defl > DEFL * 1.02 && `the tips bend ${fx(m.rod.defl, 1)} % of the half span`].filter(Boolean).join(", ") || `flutter near ${fx(m.rod.v)} m/s`,
+    need: `flutter above ${fx(VREQ)} m/s, bending below ${DEFL} %`, why: "The wing bends, flutters or breaks at speeds the design should fly." },
+  { id: "tip", title: "A landing on a wing tip may break the wing", procs: ["rods"], miss: (m) => over(VTIP / m.rod.vtip - 1.02) * 5, level: () => "warn",
+    value: (m) => `holds up to ${fx(m.rod.vtip, 1)} m/s`, need: `${VTIP} m/s`, why: "The tip strikes first and the whole aircraft swings round it." },
   { id: "hinges", title: "Hinges overloaded", procs: ["hinges"], miss: (m) => over((Math.max(...m.hinges.map((h) => h.u)) - HINGE) * 10), level: (m) => (Math.max(...m.hinges.map((h) => h.u)) > 1.5 ? "fail" : "warn"),
     value: (m) => m.hinges.filter((h) => h.u > HINGE).map((h) => `${h.name} ${fx(h.u * 100)} %`).join(", ") || `at most ${fx(Math.max(...m.hinges.map((h) => h.u)) * 100)} %`, need: "at most 100 % of what they hold", why: "At full speed the control surface sags against its gap, or a hinge tears out." },
   { id: "pitch", title: "Too little pitch stability", procs: ["battery"], miss: (m) => over(SM_MIN - m.sc.SM_BUILT), level: (m) => (m.sc.SM_BUILT < 2 ? "fail" : "warn"),
@@ -100,7 +106,7 @@ const RULES = [
 ];
 // what is left to do by hand where no procedure gets there
 const HAND = { stall: "Choose airfoils with more lift for the outer wing (Optimise › Quick), or a wider tip.", adverse: "Roll gently into turns, or let Optimise › Quick shape the lift.", roll: "Start again with more sweep or winglets.", yaw: "Start again with fin and winglets.",
-  dutch: "It stays controllable, but keeps wagging in gusts: fly it in calm air, or let a flight controller damp the yaw and roll rates.", spiral: "Watch the bank angle, or use a stabilising flight controller.", trim: "Use airfoils with more reflex (Optimise › Quick).", rods: "Fly slower than the flutter estimate, land gently, or ask Optimise › Thorough for rods checked with FEM.",
+  dutch: "It stays controllable, but keeps wagging in gusts: fly it in calm air, or let a flight controller damp the yaw and roll rates.", spiral: "Watch the bank angle, or use a stabilising flight controller.", trim: "Use airfoils with more reflex (Optimise › Quick).", reversal: "Keep the top speed well below the reversal speed, or choose a shorter span or more chord.", tip: "Land with level wings, on grass.", rods: "Fly slower than the flutter estimate, choose a shorter span or more chord, or ask Optimise › Thorough for rods checked with FEM.",
   hinges: "Use a stiffer TPU or wider hinges (expert settings hinge_slot, hinge_tpu), or keep the top speed down.", pitch: "Move equipment forward, or use a heavier battery.", nose: "Move equipment aft, or use a lighter battery.", fits: "Change the settings named in the check." };
 const RULE = Object.fromEntries(RULES.map((r) => [r.id, r]));
 const txt = (f, m) => (typeof f === "function" ? f(m) : f);
@@ -111,16 +117,17 @@ export const findings = (m) => RULES.map((r) => ({ r, miss: r.miss(m) })).filter
 
 // the figures before and after: [name, unit, digits, before, after]
 export const figures = (a, b) => [["Static margin", "%", 1, (m) => m.sc.SM_BUILT], ["Dutch roll damping ζ", "", 3, (m) => m.lat.zeta], ["Yaw stability Cn_β", "/rad", 4, cnb], ["Roll stability Cl_β", "/rad", 3, (m) => m.lat.CLB],
-  ["Flutter speed (estimate)", "m/s", 0, (m) => m.rod.v], ["Hinge load", "%", 0, (m) => Math.max(...m.hinges.map((h) => h.u)) * 100], ["Best glide ratio", "", 1, (m) => m.P.bestld], ["All-up weight", "g", 0, (m) => m.sc.AUW], ["Stall speed", "m/s", 1, (m) => m.P.v_stall],
+  ["Flutter speed (estimate)", "m/s", 0, (m) => m.rod.v], ["Roll reversal (estimate)", "m/s", 0, (m) => m.rod.rev], ["Tip landing it survives", "m/s", 1, (m) => m.rod.vtip], ["Hinge load", "%", 0, (m) => Math.max(...m.hinges.map((h) => h.u)) * 100], ["Best glide ratio", "", 1, (m) => m.P.bestld], ["All-up weight", "g", 0, (m) => m.sc.AUW], ["Stall speed", "m/s", 1, (m) => m.P.v_stall],
   ["Failed design checks", "", 0, (m) => m.fails.length]].map(([n, u, d, f]) => [n, u, d, f(a), f(b)]);
 
 // ---------------------------------------------------------------- carrying them out
-const LATE = new Set(["rods", "hinges", "pitch", "nose", "fits"]);              // (repaired after the shape: a change of shape may touch them)
+const LATE = new Set(["rods", "tip", "hinges", "pitch", "nose", "fits"]);              // (repaired after the shape: a change of shape may touch them)
 const cost = (a, b) => (1 - b.P.bestld / a.P.bestld) + 0.5 * (b.sc.AUW / a.sc.AUW - 1);     // glide lost, weight gained
+const FLIGHT = new Set(["reversal", "rods"]);                                  // (staying in one piece in the air goes before a landing on the tip)
 // what a candidate n makes worse than m: another finding, or a design check that did not fail before
 export function harm(m, n, id, late = true) {
   const had = new Set(m.fails.map(subject)), out = n.fails.filter((l) => !had.has(subject(l)) && !BALANCE.test(l)).map((l) => `design check: ${subject(l)}`);
-  for (const r of RULES) if (r.id !== id && r.id !== "fits" && r.procs.length && !(late && LATE.has(r.id)) && r.miss(n) > r.miss(m) + 0.15) out.push(RULE[r.id].title.toLowerCase());
+  for (const r of RULES) if (r.id !== id && r.id !== "fits" && r.procs.length && !(late && LATE.has(r.id)) && !(r.id === "tip" && FLIGHT.has(id)) && r.miss(n) > r.miss(m) + 0.15) out.push(RULE[r.id].title.toLowerCase());
   return out;
 }
 // host: analyse(ov) -> m; balance: { fuselageServos ..., evaluate(ov) -> { fails, values } }; structure: the functions of optimizeStructure
@@ -141,6 +148,18 @@ export async function repairDesign({ analyse, evaluate, structure, motor, fusela
     const best = fine.filter((g) => aim(g.n) < aim(m) - Math.max(0.2, 0.25 * aim(m))).sort((a, b) => aim(a.n) - aim(b.n))[0];
     return best ? { ...best, id, full: r.miss(best.n) <= 0 } : { id, fail: [...why] };
   };
+  // a deeper wing, each depth with the lightest rods that hold in it (the first depth where flutter, strength and roll control are all right)
+  const deeper = async (f) => {
+    const p = PROC.deeper, r = RULE[f.id], why = new Set(), miss = (n) => (RULE.reversal.aim(n) + RULE.rods.miss(n));
+    const got = await Promise.all(p.candidates(m).map(async (o) => { try {
+      const s = await optimizeStructure({ ov: { ...ov, ...o }, want: { rods: true, strict: true, tip: 0.8 * Math.min(VTIP, m.rod.vtip) }, stopped, ...structure }), add = { ...o, ...s.ov };
+      return { o: add, n: await analyse({ ...ov, ...add }), notes: s.notes };
+    } catch (e) { why.add(e.message.slice(0, 120)); return null; } }));
+    const fine = got.filter((g) => { if (!g) return false; const h = harm(m, g.n, f.id); h.forEach((t) => why.add(t)); return !h.length; });
+    const there = fine.find((g) => miss(g.n) <= 0); if (there) return { ...there, id: "deeper", full: true };
+    const best = fine.filter((g) => miss(g.n) < miss(m) - 0.5).sort((a, b) => miss(a.n) - miss(b.n))[0];
+    return best ? { ...best, id: "deeper", full: r.miss(best.n) <= 0 } : { id: "deeper", fail: [...why] };
+  };
   const special = async (f, id) => {                      // the balance and the structure optimiser, on the design so far
     const kind = PROC[id].step, add = {}, notes = [];
     if (kind === "balance") {
@@ -158,7 +177,7 @@ export async function repairDesign({ analyse, evaluate, structure, motor, fusela
     if (!f) break;
     done.add(f.id); log({ id: f.id, title: f.title, state: "busy" });
     const ids = pick(f) === "auto" ? f.procedures.map((p) => p.id) : [pick(f)], tried = [];
-    const res = []; for (const id of ids) { if (stopped()) break; const x = PROC[id].step ? await special(f, id) : await search(f, id); res.push(x); if (x.fail) tried.push(`${PROC[id].name}: ${x.fail.join("; ") || "does not get there"}`); }
+    const res = []; for (const id of ids) { if (stopped()) break; const x = id === "deeper" ? await deeper(f) : PROC[id].step ? await special(f, id) : await search(f, id); res.push(x); if (x.fail) tried.push(`${PROC[id].name}: ${x.fail.join("; ") || "does not get there"}`); }
     if (stopped()) break;
     const ok = res.filter((x) => x.o), full = ok.filter((x) => x.full), c = RULE[f.id], aim = c.aim ?? c.miss;
     const best = full.length ? full.sort((a, b) => cost(m, a.n) - cost(m, b.n))[0] : ok.sort((a, b) => aim(a.n) - aim(b.n))[0];

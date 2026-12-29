@@ -182,6 +182,10 @@ module report_controls() {
            "; slot depth flap side ", [for (i = [0:HS_N - 1]) hs_depth("wing", i)], " mm, elevon side ",
            [for (i = [0:HS_N - 1]) hs_depth("elevon", i)], " mm; hinge length across the axis ", [for (i = [0:HS_N - 1]) hs_len(i)],
            " mm; printed TPU, ", hinge_tpu[0], " mm leaf, ", hinge_tpu[1], " mm flex zone ", hinge_tpu[2], " mm wide, glue key holes ", [for (i = [0:HS_N - 1]) len(hs_holes(i))], " x ", HS_NZ, ", ", 2*hs_mass(), " g per aircraft"));
+  // (a slot that comes out through a skin leaves the hinge one lip or none to be glued to: the layers print, the hinge does not hold)
+  let(g = [for (i = [0:HS_N - 1]) hs_gap(i, 0, 0)], d = [for (i = [0:HS_N - 1]) min(hs_depth("elevon", i), hs_depth("wing", i))])
+    echo(str("hinge seats: lips beside the hinges in the elevon at least ", min(g), " mm, leaves at least ", min(d), " mm deep -> ",
+             ok(min(g) >= line_width && min(d) >= 2.5, "TOO THIN FOR THE HINGES (move hinge_pos forward or raise tip_thickness_scale)")));
   if (flaperon) let(ss = [for (k = [0:6]) lerp(FP_S0 + 2, FP_S1 - elevon_cap - 1, k/6)], c = [for (sg = [-1, 1], s = ss) el_face_clear(s, sg*elevon_throw)])
     echo(str("flaperon: s = ", FP_S0, " .. ", FP_S1, " (", FP_S1 - FP_S0, " mm, ", FP_N, " parts joined by sleeves at s = ", [for (j = [1:FP_N - 1]) FP_J[j]],
              ") on the elevon's hinge axis, ", flap_end_gap, " mm gap to the elevon at s = ", s2, "; chord aft of the axis ", xte(FP_S0) - hinge_x_mm(FP_S0), " .. ",

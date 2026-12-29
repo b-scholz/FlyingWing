@@ -81,6 +81,18 @@ module dm_footprint(m, r) for (sg = [-1, 1])
            for (k = [24:-1:0]) let(d = r*sqrt(2)*(k/12 - 1)) [m + d, sg*DM_Y - hm_half(d, r)]]);
 module drop_pocket_zones() if (DR_ON) for (m = DR_MAGS) translate([0, 0, -200]) linear_extrude(height = 400) dm_footprint(m, HM_R + 1.5);
 
+// the same in the fuselage's floor wall only (up to the section's mid line, inside the cavity there), and ahead of each pocket's point - print-upward -
+// shrinking to the middle of the wall as it widens at 45 deg: the two ribs that part there grow in from the skin and from the cavity instead of
+// standing over the point at the wall's full height in one layer
+module drop_pocket_wall_zones() if (DR_ON) for (m = DR_MAGS) let(r = HM_R + 1.5, ap = m - r*sqrt(2), zt = b_mid(m, DM_Y)) {
+  intersection() { translate([0, 0, zt - 400]) linear_extrude(height = 400) dm_footprint(m, r); translate([m - 100, -200, -400]) cube([200, 400, 400 + zt]); }
+  for (sg = [-1, 1]) let(f = function(y) let(yy = min(y, cav_a(ap) - 0.5)) (b_lo(ap, y) + cav_floor(ap, yy))/2, D = min(12, max(1, (cav_floor(ap, min(DM_Y, cav_a(ap) - 0.5)) - b_lo(ap, DM_Y))/2 + 1)))
+    hull() {
+      translate([ap - 0.05, sg*DM_Y, f(DM_Y)]) cube([1, 1, 2*D], center = true);
+      for (e = [-1, 1]) let(y = DM_Y + e*(D + 0.5)) translate([ap - D, sg*y, f(DM_Y) + e*(f(DM_Y + 2) - f(DM_Y - 2))/4*(D + 0.5)]) cube([0.05, 0.1, 0.4], center = true);
+    }
+}
+
 // ---- the door (aircraft frame): flange (outer outline, DR_F) + plug (inner outline, up to the cavity floor + drop_clear),
 // drop_clear inside the slot (also short of the square aft end); one vase loop per (Y, Z) layer
 function dr_ring(X) =
@@ -111,6 +123,13 @@ module dr_slits(xa, xb) difference() {
   // none in the flange beside the plug: on a rounded belly it climbs the steep sides, where a vertical slit runs along it
   // and cuts a sliver off
   for (sg = [-1, 1]) translate([xa - 2, sg > 0 ? DR_W - 2*body_lw : -200 - DR_W + 2*body_lw, -200]) cube([xb - xa + 4, 200, 400]);
+  // (that limit widens from the plug's top down to the band, as lib/planform.scad's wall_stop: a slit that comes in from it starts at the
+  // plug's top and grows, instead of standing there at the steep side's full height in one layer)  (not over the first 3 mm: the plug grows on the ribs there)
+  for (sg = [-1, 1]) ring_loft(x_seq(max(xa - 1, DR_XO + 0.1), min(xb + 1, DR_X1 - 3), 0, DR_BP), function(X) let(y0 = DR_W - 2*body_lw,
+      M = function(y) sec_lo_in(X, y, dr_fd(X)/2, b_ye(X)), T = function(y) max(M(y), dr_floor(X, y) + drop_clear), L = WALL_K*30, K = 16,
+      r = concat([[y0 + 0.5, T(y0) + 0.05]], [for (k = [0:K]) let(y = y0 - L*pow(k/K, 1.5)) [y, max(M(y), T(y) - (y0 - y)/WALL_K) + 0.02]],
+                 [for (k = [K:-1:0]) let(y = y0 - L*pow(k/K, 1.5)) [y, M(y) - 0.02]], [[y0 + 0.5, M(y0) - 0.02]]))
+    sg > 0 ? r : [for (k = [len(r) - 1:-1:0]) [-r[k][0], r[k][1]]]);
 }
 DR_XS = [min(DR_XO, DK_X1), min(DR_X1 + DR_E - drop_clear, DR_XHE)];
 module drop_door_ac() if (DR_ON) difference() {
