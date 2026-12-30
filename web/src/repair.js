@@ -22,7 +22,7 @@ import { balance as balanceDesign, BALANCE_VALUES, NP_TOL, npOff } from "./wizar
 export const DR_GOAL = 0.08, DR_WARN = 0.07, DR_FAIL = 0.02;    // Dutch roll damping: level 1; what is reported (the lattice is within 0.01 of AVL); level 2
 const SPIRAL = [12, 8], YAW_MIN = 0.003, ROLL_MIN = -0.02, ADVERSE = -0.055, STALL_ETA = 0.5, TRIM_MIN = 0, SM_MIN = 5, CLIMB = 1.5;
 const V_LOW = 0.95 * VREQ, REV_LOW = 0.9 * VREQ, HINGE = 1.1;                          // (reported from here on: within that of the limit the estimate cannot tell)
-export const REPAIR_VALUES = [...new Set([...BALANCE_VALUES, "np_shift", "span", "fin", "fin_chord", "fin_h", "winglet", "winglet_h", "sweep", "washout", "load_shape", "dihedral", "root_thickness_scale", "tip_thickness_scale", "motor", "servo_place", "target_sm", "elevon_root", "flaperon"])];
+export const REPAIR_VALUES = [...new Set([...BALANCE_VALUES, "np_shift", "span", "cone_len", "fin", "fin_chord", "fin_h", "winglet", "winglet_h", "sweep", "washout", "load_shape", "dihedral", "root_thickness_scale", "tip_thickness_scale", "motor", "servo_place", "target_sm", "elevon_root", "flaperon"])];
 export const REPAIR_SNIPPET = (reportScad) => `${reportScad}\nRD_TXT = str(RD);\n${LAT_SNIPPET}\n${SNIPPET}`;
 
 const subject = (l) => l.split(/[:(\d]/)[0].trim(), r2 = (x) => +x.toFixed(2);
@@ -42,6 +42,8 @@ const PROC = {
     on: (m) => m.v.fin === true, candidates: (m) => F.filter((k) => k * m.v.fin_h <= FIN_MAX * m.v.span).map((k) => ({ fin_chord: `[${m.v.fin_chord.map((c) => Math.round(c * k)).join(", ")}]`, fin_h: String(Math.round(m.v.fin_h * k)) })) },
   finAdd: { name: "Add a centre fin", what: "one more printed part on the tail",
     on: (m) => m.v.fin !== true, candidates: (m) => [0.045, 0.06, 0.08, 0.1, 0.12].map((k) => ({ fin: "true", fin_chord: `[${Math.round(k * m.v.span)}, ${Math.round(0.475 * k * m.v.span)}]`, fin_h: String(Math.round(0.97 * k * m.v.span)) })) },
+  tailLonger: { name: "Longer tail", what: "the fin further aft on a longer tail cone: more leverage for hardly any glide; the nose then grows to balance it", balanced: true,
+    on: (m) => m.v.fin === true && m.v.cone_len > 0, candidates: (m) => [0.04, 0.07, 0.1, 0.13, 0.16, 0.2].map((k) => ({ cone_len: String(Math.round(m.v.cone_len + k * m.v.span)) })) },
   wingletTaller: { name: "Taller winglets", what: "also moves the neutral point, so the CG is set again", shape: true,
     on: (m) => m.v.winglet === true, candidates: (m) => [1.2, 1.4, 1.65, 1.9].map((k) => ({ winglet_h: String(Math.round(m.v.winglet_h * k)) })) },
   wingletShorter: { name: "Shorter winglets", what: "less roll with sideslip; also moves the neutral point", shape: true,
@@ -77,9 +79,9 @@ const RULES = [
     value: (m) => `Cl_β ${fx(m.lat.CLB, 3)} /rad`, need: `below ${ROLL_MIN}`, why: "The wing does not level itself out of a sideslip." },
   { id: "trim", title: "Trims only with a lot of up-elevon", procs: ["twistMore", "sweepMore"], miss: (m) => over((TRIM_MIN - m.sc.SM_ZERO) / 3), level: (m) => (m.sc.SM_ZERO < 0 ? "fail" : "warn"),
     value: (m) => `it flies hands-off only at ${fx(m.sc.SM_ZERO, 1)} % static margin`, need: `at least ${TRIM_MIN} %`, why: "Without enough washout or reflex the wing pitches down at a stable balance point; the elevons must hold it up and lose lift." },
-  { id: "yaw", title: "Too little yaw stability", procs: ["finBigger", "finAdd", "wingletTaller", "sweepMore"], miss: (m) => over((YAW_MIN - cnb(m)) / 0.002), level: (m) => (cnb(m) <= 0 ? "fail" : "warn"),
+  { id: "yaw", title: "Too little yaw stability", procs: ["finBigger", "tailLonger", "finAdd", "wingletTaller", "sweepMore"], miss: (m) => over((YAW_MIN - cnb(m)) / 0.002), level: (m) => (cnb(m) <= 0 ? "fail" : "warn"),
     value: (m) => `Cn_β ${fx(cnb(m), 4)} /rad`, need: `at least ${YAW_MIN}`, why: "The nose does not turn back into the wind." },
-  { id: "dutch", title: "Dutch roll poorly damped", procs: ["finBigger", "finAdd", "wingletShorter", "sweepLess"], miss: (m) => over((DR_WARN - m.lat.zeta) / 0.01), aim: (m) => over((DR_GOAL - m.lat.zeta) / 0.01),
+  { id: "dutch", title: "Dutch roll poorly damped", procs: ["finBigger", "tailLonger", "finAdd", "wingletShorter", "sweepLess"], miss: (m) => over((DR_WARN - m.lat.zeta) / 0.01), aim: (m) => over((DR_GOAL - m.lat.zeta) / 0.01),
     level: (m) => (m.lat.zeta < DR_FAIL ? "fail" : "warn"), value: (m) => `damping ζ ${fx(m.lat.zeta, 3)}, ${fx(m.lat.T, 1)} s per swing`, need: `ζ of ${DR_GOAL}`, why: "After a gust the aircraft keeps wagging its tail and rocking its wings." },
   { id: "spiral", title: "Spiral dive builds up quickly", procs: ["sweepMore", "wingletTaller"], miss: (m) => over(12 / m.lat.t2 - 1), level: (m) => (m.lat.t2 < SPIRAL[1] ? "fail" : "warn"),
     value: (m) => `a bank doubles in ${fx(m.lat.t2, 0)} s`, need: `${SPIRAL[0]} s or longer`, why: "Left alone, a bank tightens before you notice." },
@@ -141,9 +143,14 @@ export async function repairDesign({ analyse, evaluate, structure, motor, fusela
   const same = (o) => Object.entries(o).every(([k, x]) => ov[k] === x);
   // a planform change moves the neutral point: np_shift by as much as the lattice's moved against the lifting line's
   const shaped = async (o) => { const n = await analyse({ ...ov, ...o }), d = (n.lat.NP - n.lat.NP_EFF) - (m.lat.NP - m.lat.NP_EFF); if (Math.abs(d) < 0.15) return { o, n }; const o2 = { ...o, np_shift: String(+(m.v.np_shift + d).toFixed(1)) }; return { o: o2, n: await analyse({ ...ov, ...o2 }) }; };
+  // a longer tail moves the balance point: each length with its battery and nose set again (what it does for the damping, and costs, shows only then)
+  const balanced = async (o) => {
+    const b = await balanceDesign({ base: "", overrides: {}, notes: [], fuselageServos }, motor, (_, q) => evaluate({ ...ov, ...o, ...q }), false, 1.5), all = { ...o, ...b.overrides };
+    return { o: all, n: await analyse({ ...ov, ...all }), notes: b.notes };
+  };
   const search = async (f, id) => {                       // one procedure: its candidates, the smallest that gets there
     const p = PROC[id], r = RULE[f.id], aim = r.aim ?? r.miss, why = new Set();
-    const got = await Promise.all(p.candidates(m).map((o) => (p.shape ? shaped(o) : analyse({ ...ov, ...o }).then((n) => ({ o, n }))).catch((e) => { why.add(/assert/i.test(e.message) ? "the parts cannot be built that way" : e.message.slice(0, 120)); return null; })));
+    const got = await Promise.all(p.candidates(m).map((o) => (p.balanced ? balanced(o) : p.shape ? shaped(o) : analyse({ ...ov, ...o }).then((n) => ({ o, n }))).catch((e) => { why.add(/assert/i.test(e.message) ? "the parts cannot be built that way" : e.message.slice(0, 120)); return null; })));
     const fine = got.filter((g) => { if (!g) return false; const h = harm(m, g.n, f.id); h.forEach((t) => why.add(t)); return !h.length; });
     const there = fine.find((g) => aim(g.n) <= 0);
     if (there) return { ...there, id, full: true };

@@ -317,7 +317,7 @@ export function resolveConfig(feats, c) {
 
 // ---------------------------------------------------------------- balance
 // The values the balance needs from an evaluation of the design.
-export const BALANCE_VALUES = ["HS_SEAT", "HS_NEED", "main_spar_end", "rear_spar_end", "rear_spar_root_pos", "rear_spar_end_pos", "s2", "S", "root_fillet", "servo_span_pos", "servo_chord_pos", "SV_ROOM", "SV_BAY_S", "root_chord", "ribgrid", "hinge_pos", "main_spar_pos", "tip_thickness_scale", "hinge_gap", "CAM_FIT", "CAM_XA", "X_BATT_TGT", "X_BATT_BUILT", "CG_TGT", "NP", "np_shift", "MAC", "tail_ballast", "battery_size", "BAY", "X_NOSE", "body_split", "bed", "target_sm", "SM_BUILT", "battery_mass", "nose_ext", "body_mid_len", "ledge_len", "hatch_split", "HATCH_XS", "BM_ROOM"];
+export const BALANCE_VALUES = ["HS_SS", "EL_S0", "EL_S1", "elevon_cap", "flaperon", "HS_SEAT", "HS_NEED", "main_spar_end", "rear_spar_end", "rear_spar_root_pos", "rear_spar_end_pos", "s2", "S", "root_fillet", "servo_span_pos", "servo_chord_pos", "SV_ROOM", "SV_BAY_S", "root_chord", "ribgrid", "hinge_pos", "main_spar_pos", "tip_thickness_scale", "hinge_gap", "CAM_FIT", "CAM_XA", "X_BATT_TGT", "X_BATT_BUILT", "CG_TGT", "NP", "np_shift", "MAC", "tail_ballast", "battery_size", "BAY", "X_NOSE", "body_split", "bed", "target_sm", "SM_BUILT", "battery_mass", "nose_ext", "body_mid_len", "ledge_len", "hatch_split", "HATCH_XS", "BM_ROOM"];
 // batteries for a glider (typical LiPo packs: they feed the receiver and servos and balance the design): [name, g, cells, [length, width, height] mm]
 const PACKS = [["3S 2200", 185, 3, [107, 34, 24]], ["3S 1800", 150, 3, [105, 34, 19]], ["2S 2200", 125, 2, [106, 34, 16]], ["2S 1800", 100, 2, [100, 34, 14]],
   ["2S 1300", 80, 2, [73, 34, 15]], ["2S 850", 50, 2, [58, 30, 14]], ["2S 450", 28, 2, [57, 17, 14]], ["2S 300", 19, 2, [54, 17, 12]]];
@@ -418,6 +418,12 @@ async function repair(r, evaluate, front) {
   // axis forward (with the wing servo's pocket and the main rod by the same way), then a thicker tip
   if (fail(e, /^hinge seats/) && Array.isArray(e.values.HS_SEAT)) {
     const v = e.values, short = (k) => v.HS_SEAT[k] < v.HS_NEED[k], tries = [];
+    // (first the outermost hinge out of a tip too thin for it: the straight hinge axis then follows the hinges that are left inboard)
+    const ss = v.flaperon ? [] : v.HS_SS ?? [], out = ss[ss.length - 1], gap = out - ss[ss.length - 2];
+    // (and where the rear rod cuts a leaf short as well: that rod forward, too)
+    const rod = (d) => (d ? { rear_spar_root_pos: r1(v.rear_spar_root_pos - d), rear_spar_end_pos: r1(v.rear_spar_end_pos - d) } : {});
+    if (ss.length > 2 && ss.every(Number.isFinite) && (short(0) || short(1) || short(2))) for (const d of short(2) ? [0, 2, 4, 6] : [0]) for (const k of [0.25, 0.4, 0.55])
+      tries.push({ ...rod(d), hinge_stations: `[${[...ss.slice(0, -1), out - k * gap].map((s) => +((s - v.EL_S0) / (v.EL_S1 - v.elevon_cap - v.EL_S0)).toFixed(4)).join(", ")}]` });
     if (short(2)) for (const d of [1, 2, 3.5, 5]) tries.push({ rear_spar_end_pos: r1(v.rear_spar_end_pos - d) });
     const aft = (d) => ({ hinge_pos: String(+(v.hinge_pos - d).toFixed(2)), ...(Array.isArray(v.SV_ROOM) ? { servo_chord_pos: String(+(v.servo_chord_pos - d).toFixed(2)), main_spar_pos: String(+(v.main_spar_pos - d).toFixed(2)) } : {}) });
     for (const d of [0.7, 1.5, 2.5, 4]) tries.push(aft(d), ...(d > 1 ? [{ ...aft(d), rear_spar_end_pos: r1(v.rear_spar_end_pos - d) }] : []));

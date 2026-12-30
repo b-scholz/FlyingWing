@@ -33,3 +33,6 @@ servo_span_pos= 0.36;  // fraction of flap section length: far enough outboard f
 
 /* [Mass & CG estimate] */
 battery_pos   = "target";  // or an X (mm): battery centre as built ("auto": as near the zero-trim
+fin_chord = [105, 60];   // Dutch roll damping 0.08 (the 1.86 m wing's fin, 72 mm high: 0.047)
+fin_h = 180;   // Dutch roll damping 0.08 (the 1.86 m wing's fin, 72 mm high: 0.047)
+fin_sweep = 14;   // Dutch roll damping 0.08 (the 1.86 m wing's fin, 72 mm high: 0.047)
