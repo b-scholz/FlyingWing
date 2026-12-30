@@ -195,7 +195,7 @@ function fin_top(X) = X < tail_x ? b_up(X, 0) : cn_top(X);
 function fin_cav(X) = X < tail_x ? [cav_floor(X, 0), cav_ceil(X, 0) + gr_p(X)] : let(z = [for (p = cone_cav(X)) p[1]]) [min(z), max(z)];
 // front end of the pocket at the skin: behind the hatch, and far enough aft that its 45 deg front edge passes 0.3 mm over the
 // aft end of the fuselage servos' bay near the centre line (servo and tray slide in there): the point (FG_K), then the skin
-FG_K    = !FS ? [-999, 0] : let(p = fs2a([FS_X1, FS_BY0, FS_BH]), q = fs2a([FS_X1, FS_BY0, -FS_BH]))
+FG_K    = !FS ? [-999, 0] : let(p = fs2a([FS_X1, FS_BY0, FS_BZ + FS_BH]), q = fs2a([FS_X1, FS_BY0, FS_BZ - FS_BH]))
             [max(p[0], q[0]) + max(0, 6 - p[1])*abs(FS_EY[0]/FS_EY[1]) + 0.5, max(p[2], q[2]) + 0.3 + sqrt(2)*BR_B];
 FIN_XE0 = max(FIN_XLE, HT_X1 + HT_E + 2);
 FIN_XE1 = let(f = function(X) fin_top(X) - FG_K[1] - FG_K[0] + X) FG_K[0] <= FIN_XE0 || f(FIN_XE0) >= 0 ? FIN_XE0

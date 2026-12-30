@@ -69,14 +69,18 @@ function stair_rings(cs, P, M, bed, dir) =
       q = dir > 0 ? zs : [for (i = [len(zs) - 1:-1:0]) zs[i]])
   [for (r = q) ring_lerp(cs, r[1] ? P : M, bed + dir*r[0])];
 
-module loft(rings) {
+// tri: the (twisted) quads between two rings split along their shorter diagonal, alike on both sides of the aircraft - else the geometry
+// kernel splits them, by the order of the vertices
+module loft(rings, tri = false) {
   nr = len(rings); n = len(rings[0]);
   pts = [for (r = rings) each r];
   faces = concat(
     [[for (i = [0:n-1]) i]],
     [[for (i = [n-1:-1:0]) (nr - 1)*n + i]],
     [for (r = [0:nr-2], i = [0:n-1]) let(j = (i + 1) % n)
-       [(r + 1)*n + j, r*n + j, r*n + i, (r + 1)*n + i]]);
+       if (!tri) [(r + 1)*n + j, r*n + j, r*n + i, (r + 1)*n + i]],
+    [if (tri) for (r = [0:nr-2], i = [0:n-1]) let(j = (i + 1) % n, a = (r + 1)*n + j, b = r*n + j, c = r*n + i, d = (r + 1)*n + i)
+       each norm(pts[a] - pts[c]) < norm(pts[b] - pts[d]) ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]]);
   polyhedron(pts, faces, convexity = 10);
 }
 

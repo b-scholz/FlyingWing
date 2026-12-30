@@ -131,9 +131,6 @@ endif
 DROPBAY := $(shell sed -n 's/^drop_bay[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # (a flaperon wing has both: fuselage servos for the flaperons, wing servos for the elevons)
 ifeq ($(SPLACE),fuselage)
-# (narrow, no drop bay: one servo_wedge between the cradles - lib/fservo_mount.scad: ST_WG)
-BWIDTH := $(shell sed -n 's/^body_width[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
-SERVO_WEDGE := $(if $(filter true,$(DROPBAY)),,$(shell [ $(BWIDTH) -lt 180 ] && echo servo_wedge))
 SERVO_PARTS := servo_cradle $(if $(filter true,$(FLAPERON)),servo_box servo_cover servo_horn)
 else
 SERVO_PARTS := servo_box servo_cover servo_horn
@@ -149,7 +146,7 @@ DROPREL := $(shell sed -n 's/^drop_release[[:space:]]*=[[:space:]]*\([a-z]*\).*/
 MOTOR  := $(shell sed -n 's/^motor[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 FIN    := $(shell sed -n 's/^fin[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 BODYMID := $(shell sed -n 's/^body_mid_len[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
-SINGLE := hinges $(SERVO_WEDGE) body_nose $(if $(filter-out 0 0.0,$(BODYMID)),body_mid) body_tail body_end hatch_nose hatch_tail $(if $(filter true,$(DROPBAY)),drop_door $(if $(filter true,$(DROPREL)),release_mount drop_latch)) $(if $(filter false,$(MOTOR)),,motor_mount) \
+SINGLE := hinges body_nose $(if $(filter-out 0 0.0,$(BODYMID)),body_mid) body_tail body_end hatch_nose hatch_tail $(if $(filter true,$(DROPBAY)),drop_door $(if $(filter true,$(DROPREL)),release_mount drop_latch)) $(if $(filter false,$(MOTOR)),,motor_mount) \
           $(if $(filter false,$(FIN)),,fin) joiner_base
 SIDED_STL  := $(foreach p,$(SIDED),$(STL_DIR)/$(p)_left.stl $(STL_DIR)/$(p)_right.stl)
 SINGLE_STL := $(SINGLE:%=$(STL_DIR)/%.stl)

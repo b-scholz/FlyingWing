@@ -118,7 +118,7 @@ function x_seq(xa, xb, step = 0, bps = []) =
       M = x_merge(L, B))
   concat([xa], M, [xb]);
 // thick-walled loft helper: rings R(X) over xs, in the aircraft frame
-module ring_loft(xs, R) loft([for (X = xs) [for (p = R(X)) [X, p[0], p[1]]]]);
+module ring_loft(xs, R, tri = false) loft([for (X = xs) [for (p = R(X)) [X, p[0], p[1]]]], tri);
 
 // ---------------------------------------------------------------------
 //  Electronics cavity: the fuselage section eroded by body_wall (exact offset in
