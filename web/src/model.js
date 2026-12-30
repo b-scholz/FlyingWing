@@ -157,7 +157,7 @@ export function airfoilsExpr(rows) {
 export function airfoilRefs(text) { return [...new Set([...text.matchAll(/airfoil_(\w+?)_(?:slice|polar|cm0)\s*\(/g)].map((m) => m[1]))]; }
 
 // names the Makefile reads from the design file itself (sed): repeated in derived designs
-export const MAKE_FLAGS = ["wing_sections", "elevon_root", "servo_place", "mid_count", "flaperon", "flaperon_sections", "winglet", "motor", "fin", "body_mid_len"];
+export const MAKE_FLAGS = ["wing_sections", "elevon_root", "servo_place", "mid_count", "flaperon", "flaperon_sections", "winglet", "motor", "fin", "body_mid_len", "body_width", "drop_bay"];
 
 // the definitions of a designed airfoil in a design file: its functions, each up to the first line that ends in ";"
 function designedAirfoil(src, name) {

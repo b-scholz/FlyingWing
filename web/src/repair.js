@@ -17,12 +17,12 @@ import { estimates, ASSUME } from "./flight.js";
 import { gatherOwn, rodModel, surfaceLoads, utilisation, optimizeStructure, VREQ, DEFL, VTIP, SNIPPET } from "./structure.js";
 import { LAT_SNIPPET } from "./lateral.js";
 import { cleanLines, isFail, isWarn } from "./checks.js";
-import { balance as balanceDesign, BALANCE_VALUES, NP_TOL, npOff } from "./wizard.js";
+import { wider, balance as balanceDesign, BALANCE_VALUES, NP_TOL, npOff } from "./wizard.js";
 
 export const DR_GOAL = 0.08, DR_WARN = 0.07, DR_FAIL = 0.02;    // Dutch roll damping: level 1; what is reported (the lattice is within 0.01 of AVL); level 2
 const SPIRAL = [12, 8], YAW_MIN = 0.003, ROLL_MIN = -0.02, ADVERSE = -0.055, STALL_ETA = 0.5, TRIM_MIN = 0, SM_MIN = 5, CLIMB = 1.5;
 const V_LOW = 0.95 * VREQ, REV_LOW = 0.9 * VREQ, HINGE = 1.1;                          // (reported from here on: within that of the limit the estimate cannot tell)
-export const REPAIR_VALUES = [...new Set([...BALANCE_VALUES, "np_shift", "span", "cone_len", "fin", "fin_chord", "fin_h", "winglet", "winglet_h", "sweep", "washout", "load_shape", "dihedral", "root_thickness_scale", "tip_thickness_scale", "motor", "servo_place", "target_sm", "elevon_root", "flaperon"])];
+export const REPAIR_VALUES = [...new Set([...BALANCE_VALUES, "np_shift", "span", "body_width", "cone_len", "fin", "fin_chord", "fin_h", "winglet", "winglet_h", "sweep", "washout", "load_shape", "dihedral", "root_thickness_scale", "tip_thickness_scale", "motor", "servo_place", "target_sm", "elevon_root", "flaperon"])];
 export const REPAIR_SNIPPET = (reportScad) => `${reportScad}\nRD_TXT = str(RD);\n${LAT_SNIPPET}\n${SNIPPET}`;
 
 const subject = (l) => l.split(/[:(\d]/)[0].trim(), r2 = (x) => +x.toFixed(2);
@@ -56,6 +56,8 @@ const PROC = {
     on: () => true, candidates: (m) => (m.v.load_shape?.length ? [0.03, 0.06, 0.1, 0.15, 0.22, 0.3].filter((d) => m.v.load_shape[0] - d >= -0.42).map((d) => ({ load_shape: `[${[m.v.load_shape[0] - d, ...m.v.load_shape.slice(1)].map((x) => +x.toFixed(4)).join(", ")}]` }))
       : [1, 2, 3, 4.5, 6].map((d) => ({ washout: String(r2(m.v.washout + d)) }))) },
   flatWing: { name: "Judge the wing as printed", what: "takes the dihedral out of the estimate", on: () => true, candidates: () => [{ dihedral: "0" }] },
+  bodyWider: { name: "Wider fuselage", what: "room to bring the second fuselage servo in its cradle past the first; the span stays", balanced: true,
+    on: (m) => m.v.servo_place === "fuselage" && m.fails.some((l) => /^fitting the second/.test(l)), candidates: (m) => [5, 10, 15, 20, 30].map((k) => wider(m.v, k)) },
   battery: { name: "Balance and fits", what: "battery position, nose length, rod ends, servo places", step: "balance", on: () => true },
   batteryAft: { name: "Battery further aft", what: "a smaller static margin that the elevons can still trim",
     on: () => true, candidates: (m) => { const top = Math.floor(m.E.balance.front.sm * 2) / 2 - 0.5; return [top, top - 1].filter((s) => s >= 7).map((s) => ({ target_sm: String(s), battery_pos: '"target"' })); } },
@@ -101,7 +103,7 @@ const RULES = [
     value: (m) => `static margin ${fx(m.sc.SM_BUILT, 1)} %`, need: (m) => `at least ${SM_MIN} %, target ${m.v.target_sm} %`, why: "The balance point is too far back: the aircraft pitches up by itself." },
   { id: "nose", title: "Too nose-heavy", procs: ["batteryAft", "battery", "sweepLess"], miss: (m) => (m.E.balance.ahead ? Math.max(0.1, m.sc.SM_BUILT - m.E.balance.front.sm) : 0), level: () => "warn",
     value: (m) => `static margin ${fx(m.sc.SM_BUILT, 1)} %`, need: (m) => `at most ${fx(m.E.balance.front.sm, 1)} %`, why: "In slow flight the elevons have too little travel left to roll." },
-  { id: "fits", title: "Parts that do not fit or print", procs: ["battery"], miss: (m) => m.fails.filter((l) => !/^(stability|pitch)/.test(l)).length + 0.5 * m.warns.length, level: (m) => (m.fails.some((l) => !/^(stability|pitch)/.test(l)) ? "fail" : "warn"),
+  { id: "fits", title: "Parts that do not fit or print", procs: ["battery", "bodyWider"], miss: (m) => m.fails.filter((l) => !/^(stability|pitch)/.test(l)).length + 0.5 * m.warns.length, level: (m) => (m.fails.some((l) => !/^(stability|pitch)/.test(l)) ? "fail" : "warn"),
     value: (m) => { const l = [...m.fails.filter((x) => !/^(stability|pitch)/.test(x)), ...m.warns]; return l.length ? [...new Set(l.map(subject))].join(", ") : "all fit"; }, need: "every check passes", why: "The design report lists clashes, parts larger than the printer or a battery outside its bay." },
   // what no change of the design file repairs
   { id: "servo", title: "Servos may be too weak", procs: [], miss: (m) => over((m.E.servo.worst.max / ASSUME.servo - 1) * 10), level: () => "warn", value: (m) => `the ${m.E.servo.worst.name} needs ${fx(m.E.servo.worst.max, 2)} N m at ${ASSUME.vd} m/s`, need: `the ${ASSUME.servo} N m assumed`,

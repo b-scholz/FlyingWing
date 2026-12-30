@@ -267,7 +267,7 @@ PRINTED = {"wing panels": "wing_left/right", "root sections": "root_left/right",
            "elevons": "elevon + elevon_tip, left/right",
            "fuselage + hatches": "body_nose, body_tail, hatch_nose, hatch_tail", "joiner": "joiner left/right, joiner_base",
            "tail cone, mount, fin": "body_end, motor_mount, fin", "tail cone, fin": "body_end, fin", "ballast": "lead / steel (tail_ballast)", "servo boxes": "servo_box, servo_cover, servo_horn",
-           "servo cradles": "servo_cradle left/right",
+           "servo cradles": "servo_cradle left/right, servo_wedge (narrow fuselage)",
            "TPU hinges": "hinges", "winglets": "winglet_root + winglet, left/right",
            "elevons + flaperons": "elevon + elevon_tip, flaperon + flaperon2 ..., left/right",
            "servo cradles, servo boxes": "servo_cradle (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right"}

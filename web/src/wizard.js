@@ -317,7 +317,7 @@ export function resolveConfig(feats, c) {
 
 // ---------------------------------------------------------------- balance
 // The values the balance needs from an evaluation of the design.
-export const BALANCE_VALUES = ["HS_SS", "EL_S0", "EL_S1", "elevon_cap", "flaperon", "HS_SEAT", "HS_NEED", "main_spar_end", "rear_spar_end", "rear_spar_root_pos", "rear_spar_end_pos", "s2", "S", "root_fillet", "servo_span_pos", "servo_chord_pos", "SV_ROOM", "SV_BAY_S", "root_chord", "ribgrid", "hinge_pos", "main_spar_pos", "tip_thickness_scale", "hinge_gap", "CAM_FIT", "CAM_XA", "X_BATT_TGT", "X_BATT_BUILT", "CG_TGT", "NP", "np_shift", "MAC", "tail_ballast", "battery_size", "BAY", "X_NOSE", "body_split", "bed", "target_sm", "SM_BUILT", "battery_mass", "nose_ext", "body_mid_len", "ledge_len", "hatch_split", "HATCH_XS", "BM_ROOM"];
+export const BALANCE_VALUES = ["body_width", "hinge_axis_s", "HS_SS", "EL_S0", "EL_S1", "elevon_cap", "flaperon", "HS_SEAT", "HS_NEED", "main_spar_end", "rear_spar_end", "rear_spar_root_pos", "rear_spar_end_pos", "s2", "S", "root_fillet", "servo_span_pos", "servo_chord_pos", "SV_ROOM", "SV_BAY_S", "root_chord", "ribgrid", "hinge_pos", "main_spar_pos", "tip_thickness_scale", "hinge_gap", "CAM_FIT", "CAM_XA", "X_BATT_TGT", "X_BATT_BUILT", "CG_TGT", "NP", "np_shift", "MAC", "tail_ballast", "battery_size", "BAY", "X_NOSE", "body_split", "bed", "target_sm", "SM_BUILT", "battery_mass", "nose_ext", "body_mid_len", "ledge_len", "hatch_split", "HATCH_XS", "BM_ROOM"];
 // batteries for a glider (typical LiPo packs: they feed the receiver and servos and balance the design): [name, g, cells, [length, width, height] mm]
 const PACKS = [["3S 2200", 185, 3, [107, 34, 24]], ["3S 1800", 150, 3, [105, 34, 19]], ["2S 2200", 125, 2, [106, 34, 16]], ["2S 1800", 100, 2, [100, 34, 14]],
   ["2S 1300", 80, 2, [73, 34, 15]], ["2S 850", 50, 2, [58, 30, 14]], ["2S 450", 28, 2, [57, 17, 14]], ["2S 300", 19, 2, [54, 17, 12]]];
@@ -336,6 +336,8 @@ function pickPack(v, room) {
   }
   return best;
 }
+// a fuselage d mm wider at the same span: what lies near the tip, measured from the root face, moves in with it
+export const wider = (v, d) => ({ body_width: String(Math.round(v.body_width + d)), ...Object.fromEntries(["main_spar_end", "hinge_axis_s", ...(v.rear_spar_end > 0.8 * v.main_spar_end ? ["rear_spar_end"] : [])].filter((n) => v[n] > 0).map((n) => [n, r1(v[n] - d / 2)])) });
 // What a change of size leaves a little off, put right on the evaluated design: a spar rod's end that lies where the airfoil has
 // become too thin for it (shorter), a root section just too long for the bed (less root fairing), a wing servo that does not sit
 // well in its cell of the rib grid (moved along the span). {overrides, e: the last evaluation, notes}
@@ -447,6 +449,11 @@ async function repair(r, evaluate, front) {
   // (with the wing servo's pocket and the main rod by the same way, so the room between them stays)
   const late = async (x) => {
     e = x;
+    if (fail(e, /^fitting the second/)) for (const d of [4, 8, 12, 16, 24]) {
+      const o = wider(e.values, d);
+      let q; try { q = await evaluate(r.base, { ...ov, ...o }, true); } catch { continue; }
+      if (!fail(q, /^fitting the second/) && count(q) <= count(e)) { Object.assign(ov, o); e = q; notes.push(`body_width: ${o.body_width}, a wider fuselage: the second servo in its cradle gets past the first`); break; }
+    }
     for (const d of [0.4, 0.8, 1.5, 2.5, 4]) {
       if (!fail(e, /^fuselage servos/)) break;
       const v = e.values, wing = Array.isArray(v.SV_ROOM), o = { hinge_pos: String(+(v.hinge_pos - d).toFixed(2)) };
@@ -592,6 +599,8 @@ const onePart = (feats, c) => { const f = feats.filter((x) => x.span === sizeOf(
 export function blocked(feats, c, control = c.control) {
   if (control === "flaperon" && c.span < FLAP_MIN) return `from ${FLAP_MIN / 10} cm wingspan: on a smaller wing its three sections per side are too short`;
   if (control === "wing" && onePart(feats, c)) return "on this size each wing is printed in one part: its elevon runs along the whole wing";
+  const least = c.stab === "fin" ? 650 : 800;
+  if (control === "wing" && c.mission === "fpv" && c.motor && c.span < least) return `from ${least / 10} cm wingspan with a camera and a motor: smaller, it stays nose-heavy with the elevons this far out`;
   if (c.mission === "drop" && CONTROL[control].servo === "fuselage" && sizeOf(feats, c.span) < 1500) return "not with a payload bay on this size: the fuselage is too narrow for the servos beside the bay";
   return "";
 }
@@ -601,7 +610,7 @@ const offered = (feats, c) => ["wing", "wingfull"].find((k) => !blocked(feats, c
 export function combos(feats, span, bed) {
   const out = [];
   for (const mission of missions()) for (const motor of [true, false]) for (const stab of Object.keys(STAB))
-    for (const control of Object.keys(CONTROL)) if (!blocked(feats, { span, mission, bed }, control)) out.push({ span, mission, motor, stab, control });
+    for (const control of Object.keys(CONTROL)) if (!blocked(feats, { span, mission, motor, stab, bed }, control)) out.push({ span, mission, motor, stab, control });
   return out;
 }
 const ckey = (c, bed) => `${c.span}|${c.mission}|${c.motor}|${c.stab}|${c.control}|${bed}`;

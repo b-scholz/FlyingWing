@@ -29,7 +29,7 @@ def test_parts(case, tmp_path):
     design = tmp_path/f"{case}.scad"
     design.write_text(f"include <{ROOT}/designs/{base}>\n" + "".join(f"{k} = {v};\n" for k, v in ov.items()
                       ) + "".join(l + "\n" for l in open(f"{ROOT}/designs/{base}") .read().splitlines()
-                                  if (m := re.match(r"(wing_sections|elevon_root|servo_place|mid_count|flaperon|flaperon_sections|winglet|motor|fin|body_mid_len)\s*=", l)) and m[1] not in ov))
+                                  if (m := re.match(r"(wing_sections|elevon_root|servo_place|mid_count|flaperon|flaperon_sections|winglet|motor|fin|body_mid_len|body_width|drop_bay)\s*=", l)) and m[1] not in ov))
     echo = tmp_path/"echo.txt"
     subprocess.run(["node", "web/cli.mjs", str(design), "-o", str(echo), "-D", 'part="none"'], cwd=ROOT, check=True, timeout=120)
     text = echo.read_text()
