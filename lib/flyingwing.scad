@@ -25,7 +25,7 @@
 //    root, mid (mid2, ...), flap, tip   wing sections (vase); 2 sections: root, outer
 //    elevon, elevon_tip, flaperon (flaperon2, ...)   control surfaces (vase), slotted flat hinges, hinges (TPU)
 //    winglet_root, winglet         winglets (vase)
-//    servo_box, servo_cover, servo_horn (wing servos), servo_cradle, servo_wedge (fuselage servos; pushrod: servo_mount)
+//    servo_box, servo_cover, servo_horn (wing servos), servo_cradle (fuselage servos; pushrod: servo_mount)
 //    body_nose, body_tail, body_end, hatch_nose, hatch_tail, drop_door (drop_bay), release_mount and drop_latch (drop_bay with drop_release), cam_mount (cam_mount), fin, motor_mount, joiner (left/right), joiner_base
 //    assembly, exploded, exploded_flap (servo installation in the flap), report
 //

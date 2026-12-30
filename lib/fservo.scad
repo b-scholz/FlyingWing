@@ -81,7 +81,12 @@ module fs_servo_local() {
 //  cavity's height, its ends 45 deg longer toward the centre line - so the cavity's side moves along it gradually from one
 //  printed layer to the next (else it would jump across the waist).
 FS_PS = 2*body_lw + 0.2;                                                    // pod skin over the bay
-FS_BH = (FS_T + servo_clear)/2;                                             // bay half height (local z)
+// the servo's mount (servo_cradle) has a closed side, a plate under the servo: the bay is higher by FS_PLT on that side - above the servo where the
+// hinge axis lies low in the fuselage, below it where it lies high (where the cavity leaves the room to bring it in) - its middle at local z = FS_BZ
+FS_PLT = 1.35;                                                              // 1.2 mm plate + 0.15 mm
+FS_PSD = FS_O[2] < -3.8 ? 1 : -1;                                           // plate side
+FS_BZ = FS_PSD*FS_PLT/2;
+FS_BH = (FS_T + servo_clear + FS_PLT)/2;                                    // bay half height (local z, about FS_BZ)
 FS_PH = FS_BH + FS_PS;                                                      // pod half height about the axis
 FS_PX = [FS_X0 - FS_BH - FS_PS - 1, FS_X1 + FS_PS + 1];                     // full-height pod (local x)
 FS_PI = fservo_pod_in > 0 ? fservo_pod_in : bw > 55 ? 15 : 0;               // reach across the waist (0: chosen by the width)
@@ -93,11 +98,11 @@ function fs_pod_h(X, y) = !FS ? 0 : let(q = [X - FS_O[0], y - FS_O[1], 0], x0 = 
     fx = x < FS_PX[0] ? 1 - (FS_PX[0] - x)/f[0] : x > FS_PX[1] ? 1 - (x - FS_PX[1])/f[1] : 1,
     fy = yy < FS_PY ? 1 - (FS_PY - yy)/f[0] : 1)
   max(0, min(FS_PH*min(fx, fy), tail_x - FS_PE - X));   // (and down at 45 deg to FS_PE ahead of the base: the thin root TE there stays clear)
-function fs_pod_zc(X, y) = FS_O[2] + ((X - FS_O[0])*FS_EY[0] + (y - FS_O[1])*FS_EY[1])*FS_EY[2];      // axis height there
+function fs_pod_zc(X, y) = FS_O[2] + FS_BZ + ((X - FS_O[0])*FS_EY[0] + (y - FS_O[1])*FS_EY[1])*FS_EY[2];      // axis height there
 function fs_pod_up(X, y) = let(h = fs_pod_h(X, y)) h > 0 ? fs_pod_zc(X, y) + h : -1e9;
 function fs_pod_lo(X, y) = let(h = fs_pod_h(X, y)) h > 0 ? fs_pod_zc(X, y) - h : 1e9;
 // Bay (fs_bay: lib/fservo_mount.scad): it starts in the cavity, FS_BY0 along the axis. In a narrow fuselage the two bays run on into each other
-// at the centre line: the second servo in its cradle is pushed in past it (servo_wedge), over the cavity's step toward the tail
+// at the centre line: the second servo in its cradle is pushed in past it, over the cavity's step toward the tail
 FS_BYW = -FS_W - 15;
 FS_NARROW = FS && !drop_bay && fs2a([FS_X1, FS_BYW - 2, 0])[1] < 25;
 FS_BY0 = FS_NARROW ? min(FS_BYW, -(FS_O[1] + 1)/FS_EY[1]) : FS_BYW;

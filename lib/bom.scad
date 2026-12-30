@@ -16,7 +16,7 @@ module report_bom() {
         str("screwed into servo_cradle in the bay of body_tail's pod, shaft on the hinge axis, case top against the end wall behind the root face"));
     bom("servo horn", 2, str("the servo's stock horn, cut to the ", DR_NAME, "'s root: ", HS_H, " mm high at the hub, ", FSV_ARM[0], " mm arm, ", FSV_ARM[1], " mm thick"),
         str("on the spline (screw), glued into the slot in the ", DR_NAME, "'s inboard end"));
-    bom("servo cradle screw", 2, str("M2 x ", ST_L, " self-tapping"), str(ST_WG ? "servo_wedge" : "servo_cradle's ear", " -> socket in body_tail's cavity ", ST_UP ? "ceiling" : "floor"));
+    bom("servo cradle screw", 2, str("M2 x ", ST_L, " self-tapping"), str("servo_cradle's ", ST_FL ? "flange" : "ear", " -> socket in body_tail's cavity ", ST_UP ? "ceiling" : "floor"));
   }
   if (WS) {
     bom("wing servo", 2, str(servo_size[0], " x ", servo_size[1], " x ", servo_size[2], " mm, ", servo_mass, " g"), "in the flap section's bay, drives the elevon");

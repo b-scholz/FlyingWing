@@ -53,7 +53,7 @@ function cav_side_strip(X, d, i, sg) = let(r = cav_ring(X, d, i), M = 36, a = r[
   concat([for (y = ys) [y, b_mid(X, y) - h]], [for (k = [N:-1:0]) [ys[k], b_mid(X, ys[k]) + h]]);
 module cav_zone_loft(xa, xb, d, tail) let(cs = x_seq(xa, xb, 3, CAV_BP), Xc = function(X) min(max(X, CAV_X0), tail_x),
                                           D = function(X) d + (tail ? gr_p(X) : 0)) {
-  ring_loft(cs, function(X) cav_zone_ring(Xc(X), D(X), cav_i(X, tail)));
+  ring_loft(cs, function(X) cav_zone_ring(Xc(X), D(X), cav_i(X, tail)), true);
   for (sg = [-1, 1]) ring_loft(cs, function(X) let(R = cav_side_strip(Xc(X), D(X), cav_i(X, tail), sg)) sg > 0 ? R : [for (k = [len(R) - 1:-1:0]) R[k]]);
 }
 function b_band_ring_st(X, sg) = let(ye = b_ye(X) + 2, ys = [for (j = [0:OM]) ye*cos(180*j/OM)],

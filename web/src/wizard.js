@@ -394,13 +394,15 @@ async function repair(r, evaluate, front) {
   const bay = /^servo (box|bay)/;
   if (fail(e, bay) && Array.isArray(e.values.SV_ROOM)) {
     const o = {}, tip0 = e.values.tip_thickness_scale;
-    const n0 = count(e);
+    // (the fuselage servos' height and way in are seen to at the end: late())
+    const other = (x) => x.fails.filter((l) => !/^(stability|fuselage servos|fitting the second)/.test(l)).length, n0 = other(e);
     let q = e;
     for (let k = 0; k < 6 && fail(q, bay); k++) {
       const w = q.values, [ms, mh, fit, h, post, mr] = w.SV_ROOM, mf = Math.min(mh, mr), pc = 100 / w.root_chord, grow = Math.ceil(Math.max(0, -fit * 4 + (fit < 0 ? 0.5 : 0), -post * 5)) / 2;
       if (grow) o.ribgrid = String(w.ribgrid + grow);                                   // (half of it on each side)
       const front = ms - grow / 2 - 0.65, rear = (mf > 90 ? 20 : mf) - grow / 2 - 0.65, room = front + rear;
-      const want = room < 0 ? 1.25 * (0.4 - room) * pc : 0, aft = Math.max(0, Math.min((!r.fuselageServos ? 80 : k ? 78.5 : 77.5) - w.hinge_pos, want));
+      // (with fuselage servos the hinge no further aft than their pod and the hinge seats allow, as long as the main rod can go forward)
+      const want = room < 0 ? 1.25 * (0.4 - room) * pc : 0, aft = Math.max(0, Math.min((!r.fuselageServos ? 80 : k && w.main_spar_pos - want < 18.5 ? 78.5 : 77.5) - w.hinge_pos, want));
       if (aft > 0) o.hinge_pos = String(+(w.hinge_pos + aft).toFixed(2));
       const fwd = Math.min(want - aft, w.main_spar_pos - 18.5);                            // (the rest: the main rod further forward)
       if (want > 0 && fwd > 0.05) o.main_spar_pos = String(+(w.main_spar_pos - fwd).toFixed(2));
@@ -409,7 +411,7 @@ async function repair(r, evaluate, front) {
       if (h < 0) o.tip_thickness_scale = String(+Math.min(1.4 * tip0, w.tip_thickness_scale + (0.15 - h) / 7).toFixed(3));
       try { q = await evaluate(r.base, { ...ov, ...o }, true); } catch { break; }
     }
-    if (!fail(q, bay) && count(q) < n0) {
+    if (!fail(q, bay) && other(q) < n0) {
       Object.assign(ov, o); e = q;
       notes.push(`wing servo: ${Object.entries(o).map(([n, x]) => `${n} ${x}`).join(", ")}, so its pocket fits between the spar and the hinge`);
     }
