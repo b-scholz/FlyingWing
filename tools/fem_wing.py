@@ -76,7 +76,8 @@ MAT = {
 material.load(MAT["lwpla"])      # E, G, st_z, tau measured by the bending-shear test (printtest/material.json), if there
 # carbon rod / tube catalogue: (label, outer d, inner d)
 RODS_MAIN = [("3 rod", 3, 0), ("4x3 tube", 4, 3), ("4 rod", 4, 0), ("5x3 tube", 5, 3), ("5 rod", 5, 0), ("6x4 tube", 6, 4),
-             ("8x6 tube", 8, 6), ("10x8 tube", 10, 8), ("12x10 tube", 12, 10), ("14x12 tube", 14, 12), ("16x14 tube", 16, 14)]
+             ("8x6 tube", 8, 6), ("10x8 tube", 10, 8), ("12x10 tube", 12, 10), ("14x12 tube", 14, 12), ("14x10 tube", 14, 10), ("16x14 tube", 16, 14), ("16x12 tube", 16, 12),
+             ("18x16 tube", 18, 16), ("18x14 tube", 18, 14), ("20x18 tube", 20, 18), ("20x16 tube", 20, 16)]
 RODS_REAR = [("1.5 rod", 1.5, 0), ("2 rod", 2, 0), ("3x2 tube", 3, 2), ("3 rod", 3, 0), ("4x2 tube", 4, 2), ("5x3 tube", 5, 3),
              ("6x4 tube", 6, 4), ("8x6 tube", 8, 6)]
 

@@ -113,7 +113,7 @@ module br_slits(xa, xb, tail) if (body_ribs) difference() {
   else if (rf_on(k))                                         // the flange pockets (a bridge round them)
     channel_zone([rc_pt(k, rf_y0(k) - BR_B), rc_pt(k, bw + 2), rf_R(k) + BR_B], k, true);
   hatch_pocket_zones();
-  drop_pocket_zones();
+  drop_pocket_wall_zones();
   ar_zone(xa, xb);                                           // the alignment rods' channels and slits
   st_zones();                                                // the servo cradles' sockets
   if (tail == true && fin) fin_groove_zone(xa, xb);                  // the fin's pocket

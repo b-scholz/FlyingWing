@@ -14,7 +14,7 @@ import { fileURLToPath } from "url";
 import { loadDesign } from "../src/scad/engine.js";
 import { reportData } from "../src/report_data.js";
 import { cleanLines, isFail } from "../src/checks.js";
-import { gather, placeHinges, sizeRods, optimizeStructure, section } from "../src/structure.js";
+import { gather, gatherOwn, SNIPPET, placeHinges, rodModel, sizeRods, optimizeStructure, section } from "../src/structure.js";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const files = {};
@@ -56,6 +56,13 @@ cases.push(async () => {
   const r = await optimizeStructure({ ...d, want: { rods: true, hinges: true } }), h = r.hinges.find((q) => q.name === "flaperon");
   yes(`clustered flap hinges: ${r.ov.flaperon_hinge_stations}, utilisation ${h.uCur.toFixed(2)} -> ${h.u.toFixed(2)}, s ${h.best}`, r.ov.flaperon_hinge_stations && h.best[0] < 70 && h.best[h.best.length - 1] > 330 && h.u < 1.2 * 0.93);
   yes("no new failure in the design report", (await d.failures(r.ov)).length <= (await d.failures({})).length);
+});
+// roll reversal against tools/aeroelastic.py (m/s): rather below it than above; deeper airfoils raise it
+for (const [name, extra, ref] of [["wing1000_fin", {}, 71.7], ["wing1500_fin_motor", {}, 72.0], ["wing1860_fin_motor", {}, 52.7], ["wing2200_winglet_motor_sar", {}, 40.4], ["wing2500_winglet_motor_flaperon", {}, 30.0]]) cases.push(async () => {
+  const rev = async (ov) => { const d = design(name, { ...extra, ...ov }), M = rodModel(gatherOwn(await d.evalText(d.designOf({}) + SNIPPET), await d.numbers({}))); return M.reversal(M.cur); };
+  const v = await rev({}), deep = await rev({ root_thickness_scale: "1.3", tip_thickness_scale: "1.3" });
+  yes(`${name}: roll reversal ${v.toFixed(1)} against ${ref}`, v > 0.74 * ref && v < 1.05 * ref);
+  yes(`${name}: 30 % deeper ${v.toFixed(1)} -> ${deep.toFixed(1)}`, deep > 1.12 * v);
 });
 // a rod recommendation is buildable: with 2 wing sections both rods reach into the outer one
 cases.push(async () => {

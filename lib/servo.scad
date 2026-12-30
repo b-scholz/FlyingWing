@@ -418,7 +418,20 @@ module horn_pad_slits(n = 24, sa = -1e9, sb = 1e9) let(a = max(HP_S0, sa), b = m
 }
 HP_DA = hinge_gap/2 + 0.3;                                         // zone: from just behind the apex
 HP_DB = max(HP_DS) + HP_P + slit_w;                               // ribs >= one web pitch aft of the last web
-module horn_pad_zone()
+// (its edges are wall_stops - lib/planform.scad: a rib leaving the zone starts at the skins)
+module horn_pad_zone() {
   rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
     polygon([[hinge_x_mm(HP_S0) + HP_DA, HP_S0], [hinge_x_mm(HP_S0) + HP_DB, HP_S0],
              [hinge_x_mm(HP_S1) + HP_DB, HP_S1], [hinge_x_mm(HP_S1) + HP_DA, HP_S1]]);
+  intersection() {
+    wall_stop(function(s) hinge_x_mm(s) + HP_DA, HP_S0, HP_S1, 0.01, side = 1);
+    rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
+      polygon([[hinge_x_mm(HP_S0) - 30, HP_S0], [hinge_x_mm(HP_S0) + HP_DB, HP_S0], [hinge_x_mm(HP_S1) + HP_DB, HP_S1], [hinge_x_mm(HP_S1) - 30, HP_S1]]);
+  }
+  intersection() {
+    wall_stop(function(s) hinge_x_mm(s) + HP_DB, HP_S0, HP_S1, 0.01, side = -1);
+    rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
+      polygon([[hinge_x_mm(HP_S0) + HP_DA, HP_S0], [hinge_x_mm(HP_S0) + HP_DB + 30, HP_S0], [hinge_x_mm(HP_S1) + HP_DB + 30, HP_S1], [hinge_x_mm(HP_S1) + HP_DA, HP_S1]]);
+  }
+  zone_hat(function(s) hinge_x_mm(s) + HP_DA, function(s) hinge_x_mm(s) + HP_DB, HP_S1);
+}

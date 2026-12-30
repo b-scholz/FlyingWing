@@ -50,7 +50,7 @@ main_spar_end = 340;    // ends in the outer section, where the airfoil still ho
 rear_spar_end = 240;    // just inside the outer section (s 228 .. 455): the hinge slots (72 % chord) lie right behind the
                         // rear spar (65 %), so it ends inboard of the first hinge; also where the airfoil is deep enough for it
 rear_spar_root_pos = 67;   // further aft than on the default: room for the servo bay cell between the spars
-rear_spar_end_pos  = 65;
+rear_spar_end_pos  = 64;
 main_spar_gpm = 10;
 rear_spar_gpm = 5;
 

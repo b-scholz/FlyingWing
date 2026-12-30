@@ -66,7 +66,11 @@ function hs_skin_ok(side, i, D) =
 // (every wing joint with a hinge face: the section above it starts with the inset neck)
 function hs_neck(s) = max(concat([0], [for (sj = WJ) if (sl_kind(sj) == "face" && sj < S && s >= sj && s <= sj + SL_H) sl_n(s, sj)]));
 function hs_depth_skin(side, i) =
-  hs_skin_ok(side, i, hinge_slot[1]) >= 0 ? hinge_slot[1] : bisect(function(D) hs_skin_ok(side, i, D), 1, hinge_slot[1], false, 16);
+  let(d = hs_skin_ok(side, i, hinge_slot[1]) >= 0 ? hinge_slot[1] : bisect(function(D) hs_skin_ok(side, i, D), 1, hinge_slot[1], false, 16))
+  // (a thin wing: rather a lip of one line than a leaf too short for its glue holes)
+  d >= HS_DMIN ? d : max(d, hs_skin_ok(side, i, HS_DMIN) + HS_LIP >= 0 ? HS_DMIN : bisect(function(D) hs_skin_ok(side, i, D) + HS_LIP, 1, HS_DMIN, false, 16));
+HS_DMIN = min(hinge_slot[1], hinge_tpu[2]/2 + 1.5 + hinge_tpu[3] + 1.5 + 0.6);  // depth behind the axis for one row of glue holes
+HS_LIP = HS_P - 1.2*line_width;
 function hs_depth(side, i) =
   let(ds = hs_depth_skin(side, i))
   side == "elevon" ? ds :
@@ -158,9 +162,12 @@ module hinge_slot_zones(side)
         hat_taper(sp[3]);
       }
     }
-    else rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
+    else { rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
       polygon([[hs_ref(side, sp[0]) - d, sp[0]], [hs_ref(side, sp[0]) + d*b, sp[0]],
                [hs_ref(side, sp[3]) + d*b, sp[3]], [hs_ref(side, sp[3]) - d, sp[3]]]);
+      wall_stop(function(s) hs_ref(side, s) + b, sp[0], sp[3], 0.01, side = -1);           // (its aft edge: as the wing side's forward one)
+      zone_hat(function(s) hs_ref(side, s) - d, function(s) hs_ref(side, s) + d*b, sp[3]);
+    }
 
 // span station where slot i starts (its sheared low end runs chordwise at constant s)
 function hs_s0(i) = (hinge_pt(hs_s(i)) - HS_W/2*HS_AX)[2];
@@ -195,8 +202,10 @@ module hinge_slot_cuts(side, n = 16)
         // where the slot or its fan comes within 2 lines of a skin (an axis near a flat skin, a thin nose) the cut goes
         // on through it: the sliver of skin left there would be thinner than a line - a separate loop in those layers
         // (each side by itself: grown on the thick side too, the cut would leave a crack inside that lip)
+        // (a lip that is too thin only ahead of the axis, beside the fan, is cut there alone: the leaf behind it keeps both lips)
         if (hs_thin(i)) difference() {
-          hs_el_cut(sc, F, D, [for (k = [1, -1]) hs_gap(i, k) < line_width ? 2*line_width : 0]);
+          let(aft = hs_gap(i, 0, 0) < line_width)
+            hs_el_cut(sc, F, aft ? D : 0, [for (k = [1, -1]) hs_gap(i, k) < line_width ? 2*line_width : 0]);
           hs_fan_room(sp[0] - 1, sp[3] + 1);
         }
       }
@@ -204,9 +213,9 @@ module hinge_slot_cuts(side, n = 16)
   }
 // the least material between the elevon's slot (+ fan) and either skin, from half the nose radius ahead of the axis to the
 // slot's deep end (closer to the nose the fan opens through the nose's front anyway); side 1: upper, -1: lower skin, 0: the
-// less of both; thin: less than a line
-function hs_gap(i, side = 0) = let(sc = hs_s(i), D = hs_depth("elevon", i))
-  min([for (k = [0:4], m = [0:8]) let(s = lerp(sc - HS_W/2, sc + HS_W/2, k/4), dx = lerp(-el_r(s)/2, D, m/8),
+// less of both; from 0: only behind the axis; thin: less than a line
+function hs_gap(i, side = 0, from = undef) = let(sc = hs_s(i), D = hs_depth("elevon", i))
+  min([for (k = [0:4], m = [0:8]) let(s = lerp(sc - HS_W/2, sc + HS_W/2, k/4), dx = lerp(from == 0 ? 0 : -el_r(s)/2, D, m/8),
                                      x = hinge_x_mm(s) + dx, yp = hinge_pt(s)[1], h = hs_half("elevon", dx))
          min(side < 0 ? 99 : surf_pt(x, s, 1)[1] - (yp + h), side > 0 ? 99 : (yp - h) - surf_pt(x, s, -1)[1])]);
 function hs_thin(i) = hs_gap(i) < line_width;

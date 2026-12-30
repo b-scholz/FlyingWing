@@ -23,10 +23,12 @@ optimiser's result is in the design, all its parts are exported.
   expressions; an airfoil-station editor for `airfoils`; settings that need each other change together (`flaperon`, `elevon_root`, `servo_place`: `controlPartners`), with a note above the list.
   The work is kept in the browser's local storage; **File** saves it as a `.scad` file and opens one.
 * **Repair wizard…** (`src/repair.js`, `src/repair_ui.js`) lists what the analysis finds wrong with the design: tip stall, adverse yaw, too little roll, yaw or pitch stability, a wing that does
-  not trim, a poorly damped Dutch roll, a quick spiral, weak or soft carbon rods and flutter, overloaded hinges, parts that do not fit or print, servos and climb. Each finding has one or more
-  procedures (larger or additional fin, winglets, sweep, twist, battery and nose, rods, hinges ...); take the best one, choose one, or leave the finding as it is. Every candidate is a full analysis of the
+  not trim, a poorly damped Dutch roll, a quick spiral, roll control that reverses at speed, weak or soft carbon rods and flutter, a tip landing the wing does not survive, overloaded hinges, parts that do not fit or print, servos and climb. Each finding has one or more
+  procedures (larger or additional fin, winglets, sweep, twist, battery and nose, rods, a deeper wing with stiffer rods, hinges ...); take the best one, choose one, or leave the finding as it is. Every candidate is a full analysis of the
   design; a repair that causes another weak point or a failed check is not used. The result shows the figures before and after, what was tried, and what is left to do by hand. The design
   changes only with *Use these changes*, and *Undo* takes it back. The findings also appear below the verdict on their own.
+  Large wings flutter and lose their roll control first: where no rod that fits is stiff enough, *Deeper wing, stiffer rods* thickens the airfoils (`root_thickness_scale`, `tip_thickness_scale`) in
+  steps and sizes the rods again at each. The polars stay those of the unscaled airfoils with a drag factor for the thickness: *Optimise* afterwards designs airfoils for the new depth.
   Dutch roll and spiral come from a vortex lattice (`src/lateral.js`, a port of `tools/vlm_lat.py`), the rest from the estimates of the report: *Thorough* checks them with VLM and FEM.
 * **See**: the aircraft, the exploded view or the exploded flap section in 3D (3D, top and side; more views,
   orthographic, wireframe and PNG in the … menu). The figures on the right update about 2–4 s after each change: the verdict of the

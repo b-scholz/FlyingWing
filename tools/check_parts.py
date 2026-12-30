@@ -236,9 +236,15 @@ def support(g, gp, lw, step, deg=None, amin=None, bmax=None):
     r = support_raw(g, gp, lw, step, deg, amin, bmax)
     if r[0] > 0:
         from shapely import set_precision
-        q = support_raw(set_precision(g, 1e-4), set_precision(gp, 1e-4), lw, step, deg, amin, bmax)
-        if q[0] < r[0]:
-            r = q
+        from shapely.errors import GEOSException
+        for grid in (1e-4, 1e-3):                             # (GEOS can fail on one grid: then the next; on both: the overhang stands)
+            try:
+                q = support_raw(set_precision(g, grid), set_precision(gp, grid), lw, step, deg, amin, bmax)
+            except GEOSException:
+                continue
+            if q[0] < r[0]:
+                r = q
+            break
     return r
 
 
