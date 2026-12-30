@@ -449,10 +449,14 @@ async function repair(r, evaluate, front) {
   // (with the wing servo's pocket and the main rod by the same way, so the room between them stays)
   const late = async (x) => {
     e = x;
-    if (fail(e, /^fitting the second/)) for (const d of [4, 8, 12, 16, 24]) {
-      const o = wider(e.values, d);
-      let q; try { q = await evaluate(r.base, { ...ov, ...o }, true); } catch { continue; }
-      if (!fail(q, /^fitting the second/) && count(q) <= count(e)) { Object.assign(ov, o); e = q; notes.push(`body_width: ${o.body_width}, a wider fuselage: the second servo in its cradle gets past the first`); break; }
+    // (nothing else may fail for it but the servos' height, seen to below; the wing gets a little shorter: a slightly thicker tip keeps the hinge seats)
+    if (fail(e, /^fitting the second/)) {
+      const rest = (x) => x.fails.filter((l) => !/^(stability|fuselage servos|fitting the second)/.test(l)).length, n0 = rest(e), v = e.values;
+      for (const [d, t] of [4, 8, 12, 16, 24].flatMap((w) => [1, 1.02, 1.05].map((k) => [w, k]))) {
+        const o = { ...wider(v, d), ...(t > 1 ? { tip_thickness_scale: String(+(v.tip_thickness_scale * t).toFixed(3)) } : {}) };
+        let q; try { q = await evaluate(r.base, { ...ov, ...o }, true); } catch { continue; }
+        if (!fail(q, /^fitting the second/) && rest(q) <= n0) { Object.assign(ov, o); e = q; notes.push(`body_width: ${o.body_width}, a wider fuselage: the second servo in its cradle gets past the first`); break; }
+      }
     }
     for (const d of [0.4, 0.8, 1.5, 2.5, 4]) {
       if (!fail(e, /^fuselage servos/)) break;
