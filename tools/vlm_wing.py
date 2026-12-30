@@ -560,20 +560,51 @@ def stall_untrimmed(m, xcg):
 
 
 # ---------------------------------------------------------------- flight envelope / elevon range
+def el_limit(sc):
+    """the elevon deflection the trim may use (deg): the mechanical throw, at most the range of the elevon polars"""
+    return min(float(sc["throw"]), float(DEFL[-1]))
+
+
+def flies(P, CL, lim):
+    """what keeps the wing from flying the trimmed state P at CL: "" (nothing), "stall" (a strip at its cl_max) or "elevon"
+    (more than +-lim deg, or no trim at all: the solution did not converge and its figures mean nothing)"""
+    if not (np.isfinite(P["de"]) and abs(P["CL"] - CL) < 0.01 and abs(P["de"]) <= lim and abs(P["alpha"]) < 30): return "elevon"
+    return "" if P["stall"] < 1 else "stall"
+
+
+def highest_cl(check, lo=0.1, hi=1.6, step=0.05):
+    """the highest CL up to which check(CL) finds nothing in the way, and what ends it: a scan upward (beyond the first limit the
+    linear trim diverges and may look sound again), then a bisection"""
+    gov = check(lo)
+    if gov: return lo, gov
+    while True:
+        if lo + step > hi: return lo, ""
+        gov = check(lo + step)
+        if gov: break
+        lo += step
+    top = lo + step
+    while top - lo > 0.004:
+        mid = (lo + top)/2; g = check(mid)
+        if g: top, gov = mid, g
+        else: lo = mid
+    return lo, gov
+
+
+def trimmed_limit(m, xcg):
+    """the highest CL the wing flies trimmed in 1 g flight, and what ends it"""
+    lim = el_limit(m.sc)
+    return highest_cl(lambda CL: flies(m.perf(CL, xcg), CL, lim))
+
+
 def envelope(m, xcg, D):
-    sc = m.sc
-    lo, hi = 0.4, 1.4                                      # trimmed stall: first strip at its cl_max (bisection)
-    if m.perf(hi, xcg)["stall"] < 1: lo = hi
-    while hi - lo > 0.005:
-        mid = (lo + hi)/2
-        lo, hi = (mid, hi) if m.perf(mid, xcg)["stall"] < 1 else (lo, mid)
-    clmax = lo
+    sc = m.sc; lim = el_limit(sc)
+    clmax, gov = trimmed_limit(m, xcg)                     # trimmed stall, or the elevon's end before it
     vs = m.V(clmax)
     Vs = sorted(set([round(vs, 1), round(1.15*vs, 1), round(1.3*vs, 1)] + [v for v in [10, 12, 14, 17, 20, 25] if v > 1.3*vs]))
     rows = []
     c, b = sc["MAC"]/1000, sc["span"]/1000
     for V in Vs:
-        CL = 2*m.W/(RHO*V*V*sc["AREA"]/1e6)
+        CL = min(clmax, 2*m.W/(RHO*V*V*sc["AREA"]/1e6))    # (the first speed is rounded)
         P = m.perf(CL, xcg, V=V)
         # 2 g pull-up at the same speed: CL x 2 and the pitch rate g/V
         P2 = m.perf(2*CL, xcg, V=V, n=2, qh=G0/V*c/(2*V))
@@ -583,8 +614,10 @@ def envelope(m, xcg, D):
             return -D["CLDA_V"]*np.radians(dv)/D["CLP"]
         das = np.linspace(0, 25, 51); ph = np.array([phat(x) for x in das])
         da07 = float(np.interp(0.07, ph, das)) if ph[-1] >= 0.07 else float("nan")
+        why2 = flies(P2, 2*CL, lim)
+        if why2 and 2*CL > clmax: why2 = gov or why2                 # (what comes first on the way up to that CL)
         rows.append(dict(V=V, CL=CL, alpha=P["alpha"], de=P["de"], LD=P["LD"], sink=V/P["LD"],
-                         de2=P2["de"] if P2["stall"] < 1 else float("nan"), da07=da07,
+                         de2=float("nan") if why2 else P2["de"], why2=why2, da07=da07,
                          pmax=np.degrees(phat(10.0)*2*V/b), stall=P["stall"]))
     return vs, clmax, rows
 
@@ -733,13 +766,15 @@ def main():
         # ---- flight envelope and elevon range
         for lbl, x in ((f"CG for SM {sm:g} %", cg), (f"as built (SM {(xnp - sc['CG_BUILT'])/sc['MAC']*100:.1f} %)", sc["CG_BUILT"])):
             vs, clm, rows = envelope(m, x, D)
-            print(f"\nflight envelope, {lbl}, CG X {x:.1f}: trimmed stall CL {clm:.2f} -> {vs:.1f} m/s")
+            by_el = trimmed_limit(m, x)[1] == "elevon"
+            print(f"\nflight envelope, {lbl}, CG X {x:.1f}: trimmed stall CL {clm:.2f} -> {vs:.1f} m/s"
+                  + (f" (elevon limited: the up-elevon ends at {el_limit(sc):g} deg before the wing stalls)" if by_el else ""))
             print(f"  {'V m/s':>6}{'CL':>6}{'alpha':>7}{'trim':>7}{'L/D':>7}{'sink':>7}{'2g pull':>9}{'ail pb/2V .07':>15}{'max |d|':>9}{'roll@10':>9}")
             amax = []
             for r in rows:
                 tot = np.nanmax([abs(r["de"]) + r["da07"], abs(r["de2"])])
                 amax.append(tot)
-                d2 = f"{r['de2']:+9.1f}" if np.isfinite(r["de2"]) else f"{'stall':>9}"
+                d2 = f"{r['de2']:+9.1f}" if np.isfinite(r["de2"]) else f"{r['why2']:>9}"
                 print(f"  {r['V']:6.1f}{r['CL']:6.2f}{r['alpha']:7.1f} {r['de']:+6.1f} {r['LD']:6.1f} {r['sink']:6.2f} "
                       f"{d2.strip():>8}{r['da07']:15.1f}{tot:9.1f}{r['pmax']:9.0f}")
             de_all = [r["de"] for r in rows] + [r["de2"] for r in rows if np.isfinite(r["de2"])]

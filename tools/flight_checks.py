@@ -208,6 +208,7 @@ def cg_envelope(m, a, D0, sae_np_shift):
     da = float(np.nanmax([r["da07"] for r in rows[:2]]))
     def fwd_res(x):
         P = m.perf(0.97*clmax, x)
+        if VW.flies(P, 0.97*clmax, 90) == "elevon": return -1.0        # (no trim there)
         return P["de"] + th - da                                     # >= 0: the up-elevon left for roll
     lo, hi = xnp - 0.45*c, xnp
     if fwd_res(lo) >= 0:
@@ -270,17 +271,14 @@ def stall_ratio(m, xcg, CL, V=None, bank=0.0):
 def stall_prog(m, xcg):
     sc = m.sc; hs = sc["span"]/2
     def onset(bank):
-        lo, hi = 0.4, 1.5
-        f = lambda CL: float(np.max(stall_ratio(m, xcg, CL, bank=bank)[0]))
-        if f(hi) < 1:
-            return hi
-        for _ in range(12):
-            mid = (lo + hi)/2
-            lo, hi = (mid, hi) if f(mid) < 1 else (lo, mid)
-        return lo
+        lim = VW.el_limit(sc)
+        def check(CL):
+            r, _, P, _ = stall_ratio(m, xcg, CL, bank=bank)
+            return "elevon" if not (np.isfinite(P["de"]) and abs(P["de"]) <= lim and abs(P["alpha"]) < 30) else "stall" if np.max(r) >= 1 else ""
+        return VW.highest_cl(check)
     out = {}
     for bank in (0.0, 45.0):
-        CLs = onset(bank)
+        CLs, gov = onset(bank)
         r, y, P, da = stall_ratio(m, xcg, CLs, bank=bank)
         k = int(np.argmax(r)); eta = np.abs(y)/hs
         tip = float(np.max(r[np.abs(eta) > 0.75])) if (np.abs(eta) > 0.75).any() else float("nan")
@@ -288,7 +286,7 @@ def stall_prog(m, xcg):
         for f in ((0.6, 0.8, 0.9, 1.0) if bank == 0 else (1.0,)):
             rr, yy, _, _ = stall_ratio(m, xcg, f*CLs, bank=bank)
             curves.append((f, yy/hs, rr))
-        out[bank] = dict(CL=CLs, eta=float(eta[k]), side="right" if y[k] > 0 else "left", tip=tip, V=P["V"], curves=curves,
+        out[bank] = dict(gov=gov, CL=CLs, eta=float(eta[k]), side="right" if y[k] > 0 else "left", tip=tip, V=P["V"], curves=curves,
                          de=P["de"], da=da)
     return out
 
@@ -326,7 +324,7 @@ def circling(m, xcg, clmax):
                 P = m.perf(CL, xcg, V=V, n=n, qh=qh)
             except Exception:
                 continue
-            if P["stall"] >= 1:
+            if VW.flies(P, CL, VW.el_limit(sc)):
                 continue
             w = V*P["CD"]/P["CL"]/math.cos(ph)
             R = V*V/(G0*math.tan(ph))
@@ -519,9 +517,9 @@ def write(a, D, m, env, T, SV, CG, ST, RY, CI, glider, TU=None, GU=None):
              f"{CG['built']:.0f} | " + ("as built inside" if CG["fwd"] <= CG["built"] <= CG["aft"] else "**as built outside**") + " |")
     s0, s45 = ST[0.0], ST[45.0]
     L.append(f"| stall onset (trimmed) | η {s0['eta']:.2f} at CL {s0['CL']:.2f}; the outer wing (η > 0.75) at {s0['tip']*100:.0f} % of its cl_max | "
-             + ("root first: benign" if s0["eta"] < 0.6 and s0["tip"] < 0.95 else "**tip stall**: more washout or a less cambered tip") + " |")
+             + ("**the up-elevon ends first**: too nose-heavy" if s0["gov"] == "elevon" else "root first: benign" if s0["eta"] < 0.6 and s0["tip"] < 0.95 else "**tip stall**: more washout or a less cambered tip") + " |")
     L.append(f"| stall onset, 45° turn | η {s45['eta']:.2f} of the {('inner' if s45['side'] == 'right' else 'outer')} wing at CL {s45['CL']:.2f} "
-             f"({s45['V']:.1f} m/s) | " + ("benign" if s45["eta"] < 0.6 else "**the inner tip stalls first: spin entry**") + " |")
+             f"({s45['V']:.1f} m/s) | " + ("the up-elevon ends first" if s45["gov"] == "elevon" else "benign" if s45["eta"] < 0.6 else "**the inner tip stalls first: spin entry**") + " |")
     k0 = [zero_cross(R["rows"], "Cn_roll") for R in RY]
     L.append(f"| adverse yaw in a roll | Cn {RY[0]['rows'][0]['Cn_roll']*1e3:+.2f} ×10⁻³ (cruise), {RY[1]['rows'][0]['Cn_roll']*1e3:+.2f} (slow) without differential | "
              + (f"vanishes with **{(1 - min(x for x in k0 if x is not None))*100:.0f} % differential**" if any(x is not None for x in k0) and RY[0]["rows"][0]["Cn_roll"] < 0

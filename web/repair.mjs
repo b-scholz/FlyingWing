@@ -12,7 +12,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { Worker, isMainThread, parentPort, workerData } from "worker_threads";
 import { loadDesign, NullBuilder } from "./src/scad/engine.js";
-import { lateral } from "./src/lateral.js";
+import { LAT_SNIPPET, lateral } from "./src/lateral.js";
 import { reportData } from "./src/report_data.js";
 import { cleanLines, isFail } from "./src/checks.js";
 import { REPAIR_VALUES, REPAIR_SNIPPET, measure, findings, figures, repairDesign } from "./src/repair.js";
@@ -45,7 +45,7 @@ if (!isMainThread) {
   const assign = (ov) => Object.entries(ov).map(([k, v]) => `${k} = ${v};`).join("\n"), text = (ov) => `include <${name}>\n${assign({ ...set, ...ov })}\n`;
   const REPORT = fs.readFileSync(path.join(ROOT, "tools/report_data.scad"), "utf8"), SN = REPAIR_SNIPPET(REPORT);
   const analyse = (ov) => run(text(ov) + SN, [...REPAIR_VALUES, "RD_TXT", "STR_TXT"], { report: true, lat: true }).then((r) => measure({ ...r, RD_TXT: r.values.RD_TXT, STR_TXT: r.values.STR_TXT }));
-  const evaluate = (ov) => run(text(ov), REPAIR_VALUES, { report: true }).then((r) => ({ values: r.values, fails: cleanLines(r.lines).filter(isFail) }));
+  const evaluate = (ov) => run(text(ov) + LAT_SNIPPET, REPAIR_VALUES, { report: true, lat: true }).then((r) => ({ np: r.lat.NP, values: r.values, fails: cleanLines(r.lines).filter(isFail) }));
   const structure = { designOf: text, batch: n, evalText: (t, k = "STR_TXT") => run(t, [k]).then((r) => r.values[k]), failures: (ov) => evaluate(ov).then((r) => r.fails), numbers: (ov) => run(`${text(ov)}${REPORT}\nRD_TXT = str(RD);`, ["RD_TXT"]).then((r) => reportData(r.values.RD_TXT, name)) };
   const say = (...a) => { if (!has("--json")) console.log(...a); };
   const t0 = Date.now(), m = await analyse({}), found = findings(m), list = (f) => `  ${f.level === "fail" ? "✕" : "!"} ${f.title} [${f.id}]: ${f.value} (needed: ${f.need})` + (f.advice ? `\n      ${f.advice}` : "") + (f.procedures.length ? `\n      procedures: ${f.procedures.map((p) => `${p.name} [${p.id}]`).join(", ")}` : "") + f.lines.map((l) => `\n      ${l.slice(0, 220)}`).join("");

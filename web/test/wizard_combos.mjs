@@ -11,6 +11,7 @@ import os from "os";
 import { fork } from "child_process";
 import { readFiles } from "./engine_vs_native.mjs";
 import { loadDesign, NullBuilder } from "../src/scad/engine.js";
+import { LAT_SNIPPET, lateral } from "../src/lateral.js";
 import { designFeatures, templates, resolveConfig, combos, balance, BALANCE_VALUES, PRINTERS } from "../src/wizard.js";
 import { designParams, generateDesign, airfoilCatalog } from "../src/model.js";
 import { DEFAULTS, snippet, optimize, startState, stateOverrides } from "../src/optimizer.js";
@@ -43,10 +44,10 @@ async function one(c) {
   const res = { tag: tag(c), base: r.base.replace(/^designs\/|\.scad$/g, "") };
   try {
     const b = await balance(r, c.motor, async (base, ov) => {
-      const out = run(design(ov));
+      const out = run(`${design(ov)}\n${LAT_SNIPPET}`);
       const unknown = out.warnings.find((w) => /unknown (function|variable|module)/.test(w));
       if (unknown) throw new Error(unknown);
-      return { fails: out.echo.filter((l) => REPORT_FAIL.test(l)).map((l) => l.replace(/^ECHO: "?|"$/g, "")), values: Object.fromEntries(BALANCE_VALUES.map((n) => [n, out.G[n]])) };
+      return { np: lateral(out.G.LAT_TXT).NP, fails: out.echo.filter((l) => REPORT_FAIL.test(l)).map((l) => l.replace(/^ECHO: "?|"$/g, "")), values: Object.fromEntries(BALANCE_VALUES.map((n) => [n, out.G[n]])) };
     });
     Object.assign(res, { fails: b.fails, notes: b.notes });
     const full = optRe !== undefined && new RegExp(optRe).test(tag(c));

@@ -57,6 +57,10 @@ def watch(steps, out):
     b = note.get("refit") or (note.get("balance") if not any(s.name == "refit" and s.state == "done" for s in steps) else None)
     if b:
         w.append(f"Balance: {b}.")
+    sc = json.loads(txt("data.json") or "{}").get("sc")
+    if sc:
+        import make_report as MR
+        w += [s[0].upper() + s[1:] + "." for _, s in MR.balance_flags(sc, txt("vlm.txt"))]
     if "shape" in note:
         w.append(f"Wing shape kept: {note['shape']}.")
     return w

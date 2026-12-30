@@ -49,7 +49,7 @@ def analyse(design, out, vd):
             P = m.perf(CL, xcg)
         except Exception:
             continue
-        if P["stall"] >= 1:
+        if VW.flies(P, CL, VW.el_limit(sc)):
             continue
         V = float(m.V(CL)); pol.append(dict(CL=CL, CD=P["CD"], LD=P["LD"], V=V, sink=V/P["LD"], alpha=P["alpha"], de=P["de"]))
     best = max(pol, key=lambda r: r["LD"]); mins = min(pol, key=lambda r: r["sink"])

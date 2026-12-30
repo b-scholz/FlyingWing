@@ -13,10 +13,12 @@ const files = readFiles();
 let bad = 0, n = 0;
 const yes = (what, v) => { n++; if (!v) { bad++; console.log("FAIL " + what); } };
 const JOBS = 4, job = process.argv[2] === undefined ? -1 : Number(process.argv[2]);      // (job: a child process with its share of the designs)
+// (a short tail: the fin's groove runs across the joint of body_tail and body_end; with the 0.58 m design's own long tail it is all in body_end)
+const SHORT = "\ncone_len = 43;\nfin_chord = [100, 47.5];\n";
 if (job < 0) for (const d of ["wing580_fin_motor_bodyservo", "wing1000_fin_motor"]) for (const part of ["body_tail", "body_end"]) {
   const path = `designs/${d}.scad`, gb = new CaptureBuilder({ cuts: true });
   // the groove halfway along its flat floor in this part: X, the skin and the floor there, the bed (parts print nose up: z = bed - X)
-  const G = loadDesign({ ...files, [path]: files[path] + "\nPV = let(X = part == \"body_tail\" ? (FIN_XF + tail_x)/2 : (tail_x + FIN_XR)/2) [X, fin_top(X), fg_z(X), fin_sw(X), part == \"body_tail\" ? tail_x : CONE_X2, cav_mid(0)];\n" },
+  const G = loadDesign({ ...files, [path]: files[path] + SHORT + "\nPV = let(X = part == \"body_tail\" ? (FIN_XF + tail_x)/2 : (tail_x + FIN_XR)/2) [X, fin_top(X), fg_z(X), fin_sw(X), part == \"body_tail\" ? tail_x : CONE_X2, cav_mid(0)];\n" },
     path, { part: JSON.stringify(part), side: '"left"' }).run({}, gb).G;
   const [X, top, floor, w, bed] = G.PV, z = bed - X + 0.0137, hits = [];
   // the surface met by the line down the middle (x = 0.0071) of the print layer z: only the groove's floor and the belly, no skin over it

@@ -159,10 +159,30 @@ def parse_vlm(txt):
             if len(f) >= 6 and re.match(r"^[\d.]+$", f[0]):
                 rows.append(dict(V=float(f[0]), CL=float(f[1]), trim=float(f[3]), LD=float(f[4]), sink=float(f[5])))
         out["env"]["built" if m.group(1).startswith("as built") else "target"] = dict(
-            label=m.group(1), cg=float(m.group(2)), cl_stall=float(m.group(3)), v_stall=float(m.group(4)), rows=rows)
+            label=m.group(1), by_elevon="(elevon limited" in blk.split("\n", 1)[0], cg=float(m.group(2)), cl_stall=float(m.group(3)), v_stall=float(m.group(4)), rows=rows)
     m = re.search(r"^(=== .*?)\n(.*?)\n\(lifting line at its own NP", txt, re.S | re.M)
     out["compare"] = (m.group(1) + "\n" + m.group(2)) if m else ""
     out["modes"] = "\n".join(re.findall(r"^(dynamic modes.*?(?:\n  .*)+)", txt, re.M))
+    return out
+
+
+NP_TOL = 2.5          # % MAC: the design's neutral point and the VLM's may differ by that much (np_shift; web/src/wizard.js: the same)
+
+
+def balance_flags(sc, txt):
+    """what the VLM's figures (vlm.txt) say against the balance as built: [(topic, sentence)]"""
+    out = []
+    m = re.search(r"neutral point X \(mm\)\s+(-?[\d.]+)\s+(-?[\d.]+)", txt or "")
+    if m:
+        off = (float(m.group(2)) - float(m.group(1)) - sc.get("np_shift", 0))/sc["MAC"]*100
+        if abs(off) > NP_TOL:
+            out.append(("neutral point", f"the design counts on a static margin of {sc['SM_BUILT']:.1f} % as built, by the vortex lattice it is {sc['SM_BUILT'] + off:.1f} % "
+                        f"(target {sc['target_sm']:g} %): np_shift = {sc.get('np_shift', 0):g} belongs to another wing, this one needs {float(m.group(2)) - float(m.group(1)):.1f}. "
+                        "Repair (web page) or an optimisation sets it and balances the design again"))
+    env = (parse_vlm(txt).get("env") or {}).get("built")
+    if env and env["by_elevon"]:
+        out.append(("slow flight", f"as built the up-elevon ends before the wing stalls (at {env['v_stall']:.1f} m/s, CL {env['cl_stall']:.2f}): too nose-heavy to fly slower, "
+                    "and nothing is left there to roll with"))
     return out
 
 
@@ -328,6 +348,7 @@ def main():
 
     # ---- notes
     warn = []
+    warn += [f"**{t}**: {s}." for t, s in balance_flags(sc, read(os.path.join(out, "vlm.txt")))]
     if gtxt and not g_ok:
         warn.append("the geometry check failed: see [Parts and checks](#8-parts-and-checks)")
     if vtxt and not v_ok:
