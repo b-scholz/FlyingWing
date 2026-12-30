@@ -100,6 +100,9 @@ HS_AF = unit(cross([0, 1, 0], HS_AX));
 // the local direction (1, 0, HS_K) maps to a panel vector without a span component
 HS_K  = -HS_AF[2]/HS_AX[2];
 HS_SH = [[1, 0, 0, 0], [0, 1, 0, 0], [HS_K, 0, 1, 0], [0, 0, 0, 1]];
+// (the slots': their thickness too without a span component - else a slot's floor, tilted by the axis' slope, opens as a hair along
+// one side first)
+HS_SHS = [[1, 0, 0, 0], [0, 1, 0, 0], [HS_K, -cross(HS_AX, HS_AF)[2]/HS_AX[2], 1, 0], [0, 0, 0, 1]];
 function hs_frame(s) = let(o = hinge_pt(s), u = HS_AF, v = cross(HS_AX, HS_AF), w = HS_AX)
   [[u[0], v[0], w[0], o[0]], [u[1], v[1], w[1], o[1]], [u[2], v[2], w[2], o[2]], [0, 0, 0, 1]];
 // flat hinge length across the axis: as long as both slots allow (0.3 mm short of each slot bottom)
@@ -193,7 +196,7 @@ module hinge_slot_cuts(side, n = 16)
     // spanwise ends run chordwise: no closed pocket in any print layer); in the elevon plus the
     // fan relief ahead of the axis (the fixed wing-side leaf turned by up to +-HS_TM)
     let(sc = hs_s(i), R = face_r(sc), r = el_r(sc), F = r + hinge_gap) {
-      multmatrix(hs_frame(sc)) multmatrix(HS_SH) {
+      multmatrix(hs_frame(sc)) multmatrix(HS_SHS) {
         if (side == "wing") translate([-(R + D), -HS_T/2, -HS_W/2]) cube([D + hinge_gap/2, HS_T, HS_W]);
         else translate([-F, -HS_T/2, -HS_W/2]) cube([F + D, HS_T, HS_W]);
       }
@@ -220,7 +223,7 @@ function hs_gap(i, side = 0, from = undef) = let(sc = hs_s(i), D = hs_depth("ele
          min(side < 0 ? 99 : surf_pt(x, s, 1)[1] - (yp + h), side > 0 ? 99 : (yp - h) - surf_pt(x, s, -1)[1])]);
 function hs_thin(i) = hs_gap(i) < line_width;
 // the elevon's fan relief (grown by g = [up, down] across the slot plane)
-module hs_el_cut(sc, F, D, g) multmatrix(hs_frame(sc)) multmatrix(HS_SH) translate([0, 0, -HS_W/2]) linear_extrude(height = HS_W)
+module hs_el_cut(sc, F, D, g) multmatrix(hs_frame(sc)) multmatrix(HS_SHS) translate([0, 0, -HS_W/2]) linear_extrude(height = HS_W)
   polygon([[D, -HS_T/2 - g[1]], [D, HS_T/2 + g[0]], [0, HS_T/2 + g[0]], [-F, HS_T/2 + g[0] + F*tan(HS_TM)], [-F, -HS_T/2 - g[1] - F*tan(HS_TM)], [0, -HS_T/2 - g[1]]]);
 module hs_fan_room(sa, sb) let(n = max(2, ceil((sb - sa)/3)))
   loft([for (i = [0:n]) let(s = lerp(sa, sb, i/n)) ring3d(el_eroded_ring(s, 2*line_width), s)]);

@@ -184,8 +184,8 @@ module report_controls() {
            " mm; printed TPU, ", hinge_tpu[0], " mm leaf, ", hinge_tpu[1], " mm flex zone ", hinge_tpu[2], " mm wide, glue key holes ", [for (i = [0:HS_N - 1]) len(hs_holes(i))], " x ", HS_NZ, ", ", 2*hs_mass(), " g per aircraft"));
   // (a slot that comes out through a skin leaves the hinge one lip or none to be glued to: the layers print, the hinge does not hold)
   echo(str("hinge seats: lips beside the hinges in the elevon at least ", HS_SEAT[0], " mm, leaves at least ", min(HS_SEAT[1], HS_SEAT[2]), " mm deep -> ",
-           ok(min(HS_SEAT - HS_NEED) >= 0, "TOO THIN FOR THE HINGES (",
-              HS_SEAT[2] < HS_NEED[2] ? "move the rear rod forward: rear_spar_end_pos" : "move hinge_pos forward or raise tip_thickness_scale", ")")));
+           ok(min(HS_SEAT - HS_NEED) >= 0, str("TOO THIN FOR THE HINGES (",
+              HS_SEAT[2] < HS_NEED[2] ? "move the rear rod forward: rear_spar_end_pos" : "move hinge_pos forward or raise tip_thickness_scale", ")"))));
   if (flaperon) let(ss = [for (k = [0:6]) lerp(FP_S0 + 2, FP_S1 - elevon_cap - 1, k/6)], c = [for (sg = [-1, 1], s = ss) el_face_clear(s, sg*elevon_throw)])
     echo(str("flaperon: s = ", FP_S0, " .. ", FP_S1, " (", FP_S1 - FP_S0, " mm, ", FP_N, " parts joined by sleeves at s = ", [for (j = [1:FP_N - 1]) FP_J[j]],
              ") on the elevon's hinge axis, ", flap_end_gap, " mm gap to the elevon at s = ", s2, "; chord aft of the axis ", xte(FP_S0) - hinge_x_mm(FP_S0), " .. ",

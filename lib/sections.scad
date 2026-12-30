@@ -65,9 +65,10 @@ function ch_mid(k) = let(a = mid_s(k), b = mid_s(k + 1))
 CH_MID  = MIDN < 1 ? [] : ch_mid(0);
 // 2 sections: the "flap" section is the whole outer section (s2 .. S) with the closed wingtip
 FL_END  = two_sec ? S - TCAP : s3;                // end of the flap section's ribs
-CH_FLAP = two_sec ? [spar_channel(0, s2, FL_END, main_spar_end), spar_channel(1, s2, FL_END, rear_spar_end), face_channel(s2, EL_S1 - 2)]
+FACE_S1 = max(EL_S1 - 2, S - TCAP - 3);        // (the hinge face runs on beyond a short elevon: no rib across its lips up to where the ribs end)
+CH_FLAP = two_sec ? [spar_channel(0, s2, FL_END, main_spar_end), spar_channel(1, s2, FL_END, rear_spar_end), face_channel(s2, FACE_S1)]
                   : [spar_channel(0, s2, s3), spar_channel(1, s2, s3, rear_spar_end), face_channel(s2, s3)];
-CH_TIP  = two_sec ? [] : [spar_channel(0, s3, S - TCAP, main_spar_end), face_channel(s3, EL_S1 - 2)];
+CH_TIP  = two_sec ? [] : [spar_channel(0, s3, S - TCAP, main_spar_end), face_channel(s3, FACE_S1)];
 
 HOLES_ROOT = one_sec ? [] : hole_list(0,  s1, [0, 0], CH_ROOT, undef, sec_face(0), cable = true);
 HOLES_MIDS = [for (k = [0:1:MIDN - 1]) hole_list(mid_s(k), mid_s(k + 1), [0, 0], ch_mid(k), undef, sec_face(k + 1), cable = true)];

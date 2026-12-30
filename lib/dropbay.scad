@@ -89,7 +89,7 @@ module drop_pocket_wall_zones() if (DR_ON) for (m = DR_MAGS) let(r = HM_R + 1.5,
   for (sg = [-1, 1]) let(f = function(y) let(yy = min(y, cav_a(ap) - 0.5)) (b_lo(ap, y) + cav_floor(ap, yy))/2, D = min(12, max(1, (cav_floor(ap, min(DM_Y, cav_a(ap) - 0.5)) - b_lo(ap, DM_Y))/2 + 1)))
     hull() {
       translate([ap - 0.05, sg*DM_Y, f(DM_Y)]) cube([1, 1, 2*D], center = true);
-      for (e = [-1, 1]) let(y = DM_Y + e*(D + 0.5), X = ap - 2*D) translate([X, sg*y, cav_floor(X, min(y, cav_a(X) - 0.5))]) cube([0.05, 0.1, 0.4], center = true);
+      for (e = [-1, 1]) let(d = 2*D + 0.5, g = function(y) cav_floor(ap, min(y, cav_a(ap) - 0.5))) translate([ap - 2*D, sg*(DM_Y + e*d), g(DM_Y) + e*(f(DM_Y + 2) - f(DM_Y - 2))/4*d]) cube([0.05, 0.1, 0.4], center = true);
     }
 }
 
