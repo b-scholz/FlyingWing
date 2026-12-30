@@ -29,6 +29,15 @@ module servo_pocket(cell, s0, s1_) {
   }
 }
 
+// Where the pocket's rear corner reaches the web ahead of the hinge face (small wings), the web's slit ends line_width + 0.1
+// from the pocket, whose wall stands in for it: run on, it would cut the thin roof over the pocket, the only link there
+// between the wing and the strip along the hinge face (the lower skin is open). The cell's own ribs, servo_inset away, stay.
+module servo_web_stop(cell) {
+  hd = servo_hd() + min(line_width + 0.1, servo_inset - 0.05)*sqrt(2);
+  rotate([90, 0, 0]) linear_extrude(height = 400, center = true)
+    polygon([[cell[0], cell[1] - hd], [cell[0] + hd, cell[1]], [cell[0], cell[1] + hd]]);
+}
+
 // Cut guide: a slit-thin groove from the outside into the lower skin, tracing
 // the servo opening cut_guide_inset inside the cell's rib lines.
 function cut_hd() = ribgrid/2 - (cut_guide_inset + slit_w/2)*sqrt(2);

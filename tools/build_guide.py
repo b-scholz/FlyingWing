@@ -21,7 +21,7 @@ import design_io as D
 
 VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "battery_cells", "battery_size", "CG_TGT",
                        "CG_BUILT", "X_NOSE", "X_BATT_BUILT", "target_sm", "elevon_throw", "line_width", "body_lw",
-                       "layer_height", "slit_w", "one_sec", "two_sec", "MIDN", "BM_ON", "FS", "ST_UP",
+                       "layer_height", "slit_w", "one_sec", "two_sec", "MIDN", "BM_ON", "FS", "ST_UP", "ST_WG",
                        "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "drop_bay", "RL_ON", "JB_FLOOR", "JP_ON", "cam_mount", "AR_ON",
                        "ALL_PARTS", "HS_N", "cg_mark", "tail_ballast", "DE_BUILT", "servo_place", "build_notes",
                        "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed")}
@@ -43,7 +43,8 @@ PART_INFO = {
     "servo_box": ("PLA", "normal", "flat", "-", "wing servo tray"),
     "servo_cover": ("PLA", "normal", "flat (a pod cover: rim down, supports)", "-", "flush servo cover with arm fairing"),
     "servo_horn": ("PLA", "normal", "flat", "-", "elevon horn"),
-    "servo_cradle": ("PLA", "normal, 20 % infill", "as placed by the STL", "-", "the fuselage servo is screwed into it, it is screwed into `body_tail`"),
+    "servo_cradle": ("PLA", "normal, 20 % infill", "as placed by the STL", "-", "the fuselage servo is screwed into it, it slides into the pod's bay in `body_tail`"),
+    "servo_wedge": ("PLA", "normal, 20 % infill", "flat top down", "-", "between the two servo cradles, screwed to the cavity floor: holds both in their bays"),
     "body_nose": ("LW-PLA", "vase", "joint face down, nose up", "3", "front fuselage"),
     "body_mid": ("LW-PLA", "vase", "aft joint face down, ledge up", "3", "fuselage section between nose and tail"),
     "body_tail": ("LW-PLA", "vase", "base down", "3", "centre fuselage with the wing root faces"),
@@ -220,9 +221,12 @@ def main():
         srf = v["dr_name"] or "elevon"
         st.append(("Fuselage servos", "Lay each servo into its `servo_cradle` (the lead into the channel) and screw it on by its mounting tabs "
                    "with its own two screws. Slide servo and cradle together into the pod bay in `body_tail`, shaft on the hinge axis, "
-                   "until the servo's case top meets the end wall, and drive the cradle's M2 screw (length in the bill of materials) "
-                   + ("up into the socket in the cavity's ceiling, from below through the drop slot. " if T("ST_UP")
-                      else "down into the socket in the cavity floor, through the hatch slot. Do this before the joiner goes in. ")
+                   "until the servo's case top meets the end wall"
+                   + ("; when both are in, lower `servo_wedge` through the hatch slot between them, push it aft until it bears on both cradles, and drive its two "
+                      "M2 screws (length in the bill of materials) down into the sockets in the cavity floor. Do this before the joiner goes in. " if T("ST_WG") else
+                      ", and drive the cradle's M2 screw (length in the bill of materials) "
+                      + ("up into the socket in the cavity's ceiling, from below through the drop slot. " if T("ST_UP")
+                      else "down into the socket in the cavity floor, through the hatch slot. Do this before the joiner goes in. "))
                    + f"Centre the servos, cut each stock horn to the {srf} root's profile (sizes in the bill of materials), "
                    f"screw it on the spline; the horn is glued into the slot in the {srf}'s inboard end when the wings go on."))
     if T("WS"):

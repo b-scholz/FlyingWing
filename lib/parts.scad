@@ -23,7 +23,7 @@ function part_ring(kind, s) = kind == "c" ? elevon_ring(s) : kind == "w" ? wing_
 // every printable part of the design: [name, sided]
 ALL_PARTS = concat([for (w = WING_PARTS) [w[0], true]],
                    winglet ? [["winglet_root", true], ["winglet", true]] : [],
-                   FS ? [["servo_cradle", true]] : [], WS ? [["servo_box", true], ["servo_cover", true], ["servo_horn", true]] : [],
+                   FS ? [["servo_cradle", true]] : [], ST_WG ? [["servo_wedge", false]] : [], WS ? [["servo_box", true], ["servo_cover", true], ["servo_horn", true]] : [],
                    [["hinges", false], ["body_nose", false], each BM_ON ? [["body_mid", false]] : [], ["body_tail", false], ["body_end", false], ["hatch_nose", false], ["hatch_tail", false]],
                    drop_bay ? [["drop_door", false]] : [], RL_ON ? [["release_mount", false], ["drop_latch", false]] : [], cam_mount ? [["cam_mount", true]] : [],
                    motor ? [["motor_mount", false]] : [], fin ? [["fin", false]] : [], [["joiner", true], ["joiner_base", false]], len(JC_K) ? [["joiner_collar", true]] : []);
@@ -76,7 +76,8 @@ module print_part(p) {
   else if (p == "joiner")      translate([0, 0, JOINER_T]) rotate([180, 0, 0]) joiner_half(side == "left" ? -1 : 1);   // flat top down
   else if (p == "joiner_collar") joiner_collars_print(side == "left" ? -1 : 1);                                  // standing on the mouth faces
   else if (p == "joiner_base") translate([0, 0, JB_ZT]) rotate([180, 0, 0]) joiner_base();                      // flat top down
-  else if (p == "servo_cradle" && ST_ON) st_cradle_print(side == "left" ? -1 : 1);   // flat on the side away from the ear (support under the ear)
+  else if (p == "servo_cradle" && ST_ON) st_cradle_print(side == "left" ? -1 : 1);   // flat on the side away from the ear, if it has one (support under the ear)
+  else if (p == "servo_wedge") st_wedge_print();                                   // flat top down
   else if (p == "servo_box")   chiral() servo_box_local();
   else if (p == "servo_cover") chiral() translate([0, 0, servo_diag && servo_bulge > 0 ? SV_PZ1 : 0]) rotate([180, 0, 0]) servo_cover_local();   // pod: rim down
   else if (p == "servo_horn")  chiral() translate([0, 0, -(SV_YA - 0.8)]) rotate([90, 0, 0]) servo_horn_local();

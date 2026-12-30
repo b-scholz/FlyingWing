@@ -96,8 +96,11 @@ function fs_pod_h(X, y) = !FS ? 0 : let(q = [X - FS_O[0], y - FS_O[1], 0], x0 = 
 function fs_pod_zc(X, y) = FS_O[2] + ((X - FS_O[0])*FS_EY[0] + (y - FS_O[1])*FS_EY[1])*FS_EY[2];      // axis height there
 function fs_pod_up(X, y) = let(h = fs_pod_h(X, y)) h > 0 ? fs_pod_zc(X, y) + h : -1e9;
 function fs_pod_lo(X, y) = let(h = fs_pod_h(X, y)) h > 0 ? fs_pod_zc(X, y) - h : 1e9;
-// Bay (fs_bay: lib/fservo_mount.scad): it starts in the cavity, FS_BY0 along the axis
-FS_BY0 = -FS_W - 15;
+// Bay (fs_bay: lib/fservo_mount.scad): it starts in the cavity, FS_BY0 along the axis. In a narrow fuselage the two bays run on into each other
+// at the centre line: the second servo in its cradle is pushed in past it (servo_wedge), over the cavity's step toward the tail
+FS_BYW = -FS_W - 15;
+FS_NARROW = FS && !drop_bay && fs2a([FS_X1, FS_BYW - 2, 0])[1] < 25;
+FS_BY0 = FS_NARROW ? min(FS_BYW, -(FS_O[1] + 1)/FS_EY[1]) : FS_BYW;
 // Horn slot (elevon, panel frame): the cut horn's outline - the elevon's root profile eroded by HS_SKIN, out to the arm's
 // length - in the plate's plane (square to the axis, from the plate's inner face HS_A on the axis), FSV_ARM[1] + 0.3 thick,
 // and swept along -s through the inboard end (the horn slides in as the wing goes onto the spar rods, the elevon at neutral);

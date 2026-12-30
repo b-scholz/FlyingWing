@@ -31,8 +31,8 @@ for (const f of Object.keys(files)) if (/\/_/.test(f)) delete files[f];
 const catalog = airfoilCatalog(files);
 const designs = templates(files, Object.keys(files).filter((f) => f.startsWith("designs/")));
 const feats = designs.map((d) => designFeatures(files, d));
-// (any span in the wizard's range; default: the repository designs' own)
-const all = (spans.length ? spans : [...new Set(feats.map((f) => f.span))]).sort((a, b) => a - b)
+// (any span in the wizard's range; default: the repository designs' own, and 580 mm, the smallest of them, which is no template)
+const all = (spans.length ? spans : [...new Set([580, ...feats.map((f) => f.span)])]).sort((a, b) => a - b)
   .flatMap((s) => combos(feats, s, PRINTERS[0][1])).filter((c) => only.test(tag(c)));
 
 async function one(c) {

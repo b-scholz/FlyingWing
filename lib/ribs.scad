@@ -110,12 +110,13 @@ module tube_slits(c) {
   dir = (c[7] - c[6])/norm(c[7] - c[6]);
   // (from the channel's flat start c[2] on: the ring's end is square to the swept axis, so below c[2] it would begin as a
   // loose arc before the skin slits reach it - a tube starting inside a part, e.g. the elevon joint pin)
+  // (... and up to its flat end c[10], where the webs end: a rod ending inside a part would leave the leading arc loose above)
   intersection() {
     difference() {
       tube_contour(c[6], c[7], c[8], 0);
       cyl_between(c[6] - dir, c[7] + dir, 2*c[8] - tube_slit_w, $fn = 64);
     }
-    translate([-2000, -2000, c[2]]) cube([4000, 4000, 4000]);
+    translate([-2000, -2000, c[2]]) cube([4000, 4000, c[10] - c[2]]);
   }
 }
 

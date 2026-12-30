@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Bernhard Scholz
 """The fuselage servo screwed into its servo_cradle (lib/fservo_mount.scad) can be brought into its bay with the other side's already
-fitted: a search over small steps (along the hinge axis, forward, up, turned in plan) from the seat to a place under the hatch."""
+fitted: a search over small steps (along the hinge axis, forward, up, turned in plan) from the seat to a place under the hatch, turned by 3 deg at most."""
 import json
 import os
 import re
@@ -17,20 +17,20 @@ TOL = 0.35                # mm: boxes stand for the parts' rounded or bevelled c
 ECHO = """
 for (X = [max(-20, CAV_X0 + 1):1:tail_x - 1]) echo(str("G|", [X, [for (y = [0:1:bw]) y >= cav_a(X) - 0.02 ? [1, 0] : [cav_floor(X, y), cav_ceil(X, y)]]]));
 echo(str("P|", [FS_O, [FS_EX, FS_EY, FS_EZ], [FS_X0, FS_X1, FS_BH, FS_BY0, FS_DR], HT_X1,
-  [ // the servo with its tabs, dome; the cradle: block, posts, ear, foot
+  [ // the servo with its tabs, dome; the cradle: block, posts, ear (a narrow fuselage: none)
    [[FS_CX - FSV_SIZE[0]/2, -FS_W, -FS_T/2], [FS_CX + FSV_SIZE[0]/2, 0, FS_T/2]],
    [[FS_CX - FS_TB[0]/2, -FS_TB[2] - FS_TB[1], -FS_T/2], [FS_CX + FS_TB[0]/2, -FS_TB[2], FS_T/2]],
    [[-servo_dome[0]/2, 0, -servo_dome[0]/2], [servo_dome[0]/2, servo_dome[1], servo_dome[0]/2]],
    [[ST_PX[0], ST_PY[0], ST_PZ[0]], [ST_PX[1], ST_YB, ST_PZ[1]]],
    [[ST_PX[0], ST_YB, ST_PZ[0]], [FS_CX - FS_LC/2, ST_PY[1], ST_PZ[1]]],
    [[FS_CX + FS_LC/2, ST_YB, ST_PZ[0]], [ST_PX[1], ST_PY[1], ST_PZ[1]]],
-   [[ST_XE - ST_ER, ST_YE - ST_ER, st_z(ST_XE, ST_YE)], [ST_XE + ST_ER, ST_YE + ST_ER, st_z(ST_XE, ST_YE) + ST_T]]]]));
+   each ST_WG ? [] : [[[ST_XE - ST_ER, ST_YE - ST_ER, st_z(ST_XE, ST_YE)], [ST_XE + ST_ER, ST_YE + ST_ER, st_z(ST_XE, ST_YE) + ST_T]]]], [ST_WG, FS_ROOM, FS_SCR, ST_BV]]));
 """
 
 
-def geometry(design, tmp_path):
+def geometry(design, tmp_path, width=None):
     f = tmp_path/"t.scad"
-    f.write_text(f"include <{ROOT}/designs/{design}.scad>\n{ECHO}")
+    f.write_text(f"include <{ROOT}/designs/{design}.scad>\n" + (f"body_width = {width};\n" if width else "") + ECHO)
     out = tmp_path/"t.echo"
     subprocess.run(["node", os.path.join(ROOT, "web", "cli.mjs"), str(f), "-o", str(out), "-D", 'part="none"'], check=True, capture_output=True, timeout=300)
     t = out.read_text()
@@ -46,9 +46,11 @@ def surface(a, c):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
-@pytest.mark.parametrize("design", ["wing1000_fin_motor_bodyservo", "wing1000_fin_winglet_rod3", "wing580_fin_motor_bodyservo"])
-def test_second_cradle_goes_in(design, tmp_path):
-    G, (O, M, (x0, x1, bh, by0, dr), hatch_end, boxes) = geometry(design, tmp_path)
+@pytest.mark.parametrize("design, width", [("wing1000_fin_motor_bodyservo", None), ("wing1000_fin_winglet_rod3", None), ("wing580_fin_motor_bodyservo", None),
+                                           ("wing580_fin_motor_bodyservo", 80), ("wing580_fin_motor_bodyservo", 100)])
+def test_second_cradle_goes_in(design, width, tmp_path):
+    G, (O, M, (x0, x1, bh, by0, dr), hatch_end, boxes, (wedge, room, scrape, bev)) = geometry(design, tmp_path, width)
+    assert wedge and room >= 1 and scrape >= -TOL                      # (the design report's own check agrees with the search)
     O, M, gx, H = np.array(O), np.array(M), np.array([g[0] for g in G]), np.array([g[1] for g in G], float)
 
     def free(p):                      # inside the cavity, one of the two bays or the gear dome's bore
@@ -70,7 +72,9 @@ def test_second_cradle_goes_in(design, tmp_path):
         q = (p - O) @ M.T
         return any(np.all((q > np.array(a) + 0.2) & (q < np.array(c) - 0.2), axis=1).any() for a, c in boxes)
 
-    S = np.concatenate([surface(a, c) for a, c in boxes]) @ M + O
+    S = np.concatenate([surface(a, c) for a, c in boxes])
+    edge = (S[:, 0] - x1 + 0.15 + bev) + (np.abs(S[:, 2]) - bh + 0.15 + bev) > bev + 0.01       # (the cradle's bevelled aft edges)
+    S = S[~(edge & (S[:, 0] > x1 - 0.2))] @ M + O
     S = S[free(S)]                    # (corners the real parts do not have)
     other, cen = S*[1, -1, 1], S.mean(0)
 
@@ -95,7 +99,7 @@ def test_second_cradle_goes_in(design, tmp_path):
             return
         for d in moves:
             u = tuple(a + b for a, b in zip(s, d))
-            if u in seen or abs(u[3]) > 12 or abs(u[2]) > 8 or u[1] > 60 or u[0] < -5:
+            if u in seen or abs(u[3]) > 1 or abs(u[2]) > 8 or u[1] > 60 or u[0] < -5:
                 continue
             seen.add(u)
             if clear(u):

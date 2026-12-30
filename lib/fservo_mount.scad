@@ -23,11 +23,15 @@ function fs_joiner_gap() = min([for (y = [-FS_W, -FS_W/2, 0], z = [-FS_T/2, FS_T
 function fs_floor_z1(x, y, z) = let(p = fs2a([x, y, z])) z + (cav_floor(p[0], p[1]) - p[2])/FS_EZ[2];
 function fs_floor_z(x, y) = let(z = fs_floor_z1(x, y, 0)) drop_bay ? fs_floor_z1(x, y, fs_floor_z1(x, y, z)) : z;
 function fs_mount_m() = !FS ? 0 : 1.24*0.6*(((ST_PX[1] - ST_PX[0])*(ST_PY[1] - ST_PY[0]) - FS_LC*(ST_PY[1] - ST_YB))*(ST_PZ[1] - ST_PZ[0])
-                             + (ST_UP ? 2*ST_ER : 10)*(ST_PY[0] - ST_YE + ST_ER)*4)/1000;   // cradle (g, PLA ~60 % solid)
-// both sides in the aircraft frame (ex: pull the servo and the cradle apart, for the exploded view)
+                             + (ST_WG ? 0 : (ST_UP ? 2*ST_ER : 10)*(ST_PY[0] - ST_YE + ST_ER)*4))/1000   // cradle (g, PLA ~60 % solid)
+                             + (ST_WG ? st_wedge_m()/2 : 0);                                              // ... and half the wedge
+// both sides in the aircraft frame; ex: the exploded view - the servos outboard out of their cradles, the cradles inboard, each on its own
+// side of the centre line
 module fs_parts(ex = 0) if (FS) {
-  both_sides() multmatrix(M_FS) translate([0, -ex*25, 0]) fs_servo_local();
-  for (sg = [-1, 1]) translate(-ex*40*[FS_EY[0], sg*FS_EY[1], FS_EY[2]]) color("SeaGreen") st_cradle_ac(sg);
+  kc = ex*max(0, min(40, fs2a([ST_PX[1], ST_PY[0], 0])[1] - 4));
+  both_sides() multmatrix(M_FS) translate([0, ex*22, 0]) fs_servo_local();
+  for (sg = [-1, 1]) translate(-kc*[FS_EY[0], sg*FS_EY[1], FS_EY[2]]) color("SeaGreen") st_cradle_ac(sg);
+  translate([-ex*45, 0, 0]) color("MediumSeaGreen") st_wedge_ac();
 }
 module fs_report() { fs_report0(); st_report(); fs_slot_report(); }
 
@@ -114,6 +118,9 @@ module fs_report0() if (FS) {
 //  slides outboard along the axis into the bay until the case top meets the end wall, and one M2 screw holds it:
 //    * its foot on the cavity floor reaches forward to an ear ahead of the bay, beside the centre line under the hatch slot (screw
 //      from above, through the hatch),
+//    * in a narrow fuselage (ST_WG) such ears would meet at the centre line before the second servo is out of the other one's way
+//      (it goes in ~20 mm further inboard, then slides outboard): there the cradles have none, and one servo_wedge between their
+//      blocks, put in last through the hatch and pushed aft, keeps both out in their bays - on the floor with two screws,
 //    * with a drop bay (no floor there) the ear is inboard of the block under the cavity's ceiling (screw from below, through
 //      the open door).
 //  servo_cradle_screw = [pilot d, clearance d, ear thickness]: an M2 self-tapping screw into a blind socket in the cavity wall - a
@@ -135,15 +142,18 @@ ST_RB  = ST_RP + 3*ST_PI + body_lw;
 // reaches out to the servos): the block is ST_BLK thick - the servo in its cradle must still pass the other side's, fitted before
 // it (it slides ~15 mm inboard out of the pod, then forward under the hatch); a wide one (a waist between cavity and pod): the block
 // fills the bay to 2 mm inboard of its mouth, so that the foot starts in the cavity
-ST_BLK = 4;
+ST_BLK = 3;
+ST_BV  = 1.2;                                                     // bevel of its aft edges
 ST_PX = [FS_X0 + 0.15, FS_X1 - 0.15];
 ST_PZ = [-FS_BH + 0.15, FS_BH - 0.15];
-ST_LONG = fs2a([ST_PX[1], FS_BY0 - 2, 0])[1] >= 25;
+ST_LONG = !FS_NARROW && fs2a([ST_PX[1], FS_BYW - 2, 0])[1] >= 25;
 ST_PY = [ST_LONG ? FS_BY0 - 2 : -FS_W - 0.3 - ST_BLK, -FS_TB[2] - FS_TB[1]];
 // the cradle's section in the cavity where it leaves the bay (long block), or at its inboard end (short: its front part - from there it goes forward, out of the bay)
 FS_IN_FIT = FS ? min([for (x = ST_LONG ? [FS_X0 + 0.15, FS_CX, FS_X1 - 0.15] : [FS_X0 + 0.15, FS_CX], z = [-1, 1]*(FS_BH - 0.15)) fs_clr([x, ST_LONG ? FS_BY0 + 0.5 : ST_PY[0], z])]) : 0;
 ST_FY = ST_LONG ? FS_BY0 - 0.2 : -FS_W - 0.3;                      // the foot reaches under the block to here
 ST_YB = -FS_W - 0.3;                                              // the block's face behind the case
+// a wedge between the cradles instead of an ear on each: up to this width of the fuselage (mm; the Makefile's SERVO_PARTS has the same rule)
+ST_WG = FS && !drop_bay && body_width < 180;
 ST_LX = (FS_CX < 0 ? 1 : -1);                                     // the lead leaves the case at the shaft's end
 ST_LC = [3.4, 4, 7];                                              // its channel: depth off the case's end, below the top (to z = 6.1 - 4 - ...), length over the case's bottom
 ST_POST = (ST_PX[1] - ST_PX[0] - FS_LC)/2;                        // post thickness
@@ -151,7 +161,7 @@ ST_PWALL = min(FS_TB[3]/2 - FS_LC/2, (ST_PX[1] - ST_PX[0])/2 - FS_TB[3]/2) - fse
 ST_PLEN = ST_PY[1] + FS_W - ST_LC[2];                             // length of the full post behind the tabs, at the lead's end
 // the ear (local x, y): ahead of the body beside the centre line, or inboard of it (drop bay); its point on the cavity wall (aircraft)
 ST_EY  = max(ST_ER + 0.5, hatch_w/2 - 2.3);                       // |Y|: the driver (d 4) passes the hatch slot's edge; clear of the other side's
-ST_XE  = ST_UP ? FS_CX : ST_LONG ? FS_X0 - ST_ER - 1 : FS_X0 + 1;   // (behind a short block nothing is in the driver's way)
+ST_XE  = ST_UP ? FS_CX : ST_LONG && !ST_WG ? FS_X0 - ST_ER - 1 : FS_X0 + 1;   // (behind a short block nothing is in the driver's way)
 ST_YE  = ST_UP ? ST_PY[0] - ST_ER - 0.5 : (ST_EY - FS_O[1] - ST_XE*FS_EX[1])/FS_EY[1];
 function fs_ceil_z(x, y) = let(f = function(z) let(p = fs2a([x, y, z])) z + (cav_ceil(p[0], p[1]) - p[2])/FS_EZ[2]) f(f(0));
 function st_wall(X, y) = ST_UP ? cav_ceil(X, abs(y)) : cav_floor(X, abs(y));
@@ -163,12 +173,14 @@ function st_ear_fit() = min([for (dx = [-1, 1], dy = [-1, 1]) let(x = ST_XE + dx
 function st_joiner_gap() = ST_UP || !JB_FLOOR ? 99 : fs2a([ST_XE - ST_ER, ST_YE, 0])[0] - JB_X[1];
 function st_reach() = ST_UP ? 0 : min(HT_X1 - ST_PT[0], hatch_w/2 - ST_PT[1]) - 2;            // (room for the driver, d 4)
 module st_body() difference() {
-  translate([ST_PX[0], ST_PY[0], ST_PZ[0]]) cube([ST_PX[1] - ST_PX[0], ST_PY[1] - ST_PY[0], ST_PZ[1] - ST_PZ[0]]);
+  // (the aft end's long edges bevelled: pulled inboard past the centre line it moves over the floor's rise toward the tail)
+  translate([0, ST_PY[1], 0]) rotate([90, 0, 0]) linear_extrude(height = ST_PY[1] - ST_PY[0]) let(c = ST_BV)
+    polygon([[ST_PX[0], ST_PZ[0]], [ST_PX[1] - c, ST_PZ[0]], [ST_PX[1], ST_PZ[0] + c], [ST_PX[1], ST_PZ[1] - c], [ST_PX[1] - c, ST_PZ[1]], [ST_PX[0], ST_PZ[1]]]);
   translate([FS_CX - FS_LC/2, ST_YB, -50]) cube([FS_LC, 100, 100]);                                             // the case
   translate([ST_LX > 0 ? FS_CX + FS_LC/2 - 0.5 : FS_CX - FS_LC/2 - ST_LC[0], ST_PY[0] - 1, ST_PZ[1] - ST_LC[1] - 4]) cube([ST_LC[0] + 0.5, ST_LC[2] - FS_W - ST_PY[0] + 1, 50]);   // the lead
   for (sg = [-1, 1]) translate([FS_CX + sg*FS_TB[3]/2, ST_PY[1] + 1, 0]) rotate([90, 0, 0]) cylinder(d = fservo_tab_screw[0], h = fservo_tab_screw[1] + 1, $fn = 16);
 }
-module st_cradle_local() difference() {
+module st_cradle_local() if (ST_WG) st_body(); else difference() {
   union() {
     st_body();
     let(xa = ST_XE - ST_ER, xb = ST_UP ? ST_XE + ST_ER : ST_PX[0] + 14, ya = ST_YE, yb = ST_FY,
@@ -187,6 +199,47 @@ module st_cradle_local() difference() {
   // room for the screw's head and the driver
   let(zz = st_z(ST_XE, ST_YE)) translate([ST_XE, ST_YE, ST_UP ? zz - ST_T - 60 : zz + ST_T + 0.3]) cylinder(r = 2.3, h = 60 - 0.3, $fn = 24);
 }
+// The wedge (aircraft frame): its sides bear on the front of the two blocks' inboard faces, which close in toward the tail (the axes are
+// swept); it stands on the cavity floor and takes the two screws, sunk to ST_T above the floor, at the ears' places under the hatch.
+ST_WC = 0.15;                                                     // gap to each block
+ST_WX = let(a = ST_PX[0] + (ST_LX < 0 ? ST_LC[0] + 2 : 0.5)) [a, a + 11];                 // the sides' stretch along the blocks (local x; clear of a lead at the front end)
+function st_wedge_y(X) = let(a = fs2a([ST_WX[0], ST_PY[0] - ST_WC, 0]), b = fs2a([ST_WX[1], ST_PY[0] - ST_WC, 0])) a[1] + (X - a[0])*(b[1] - a[1])/(b[0] - a[0]);
+ST_WA = !ST_WG ? [0, 0] : [fs2a([ST_WX[0], ST_PY[0] - ST_WC, 0])[0], fs2a([ST_WX[1], ST_PY[0] - ST_WC, 0])[0]];     // the sides' ends, X
+ST_WL = !ST_WG ? [0, 0] : [min(ST_WA[0], ST_PT[0] - ST_ER), max(ST_WA[1], ST_PT[0] + ST_ER)];                        // the whole length, X
+ST_WA_Y = !ST_WG ? 0 : st_wedge_y(ST_WA[0]);
+ST_WZ = !ST_WG ? 0 : max([for (x = ST_WX) fs2a([x, ST_PY[0], ST_PZ[0]])[2]]) + 5;                                    // flat top: 5 mm up the blocks' faces
+function st_wedge_h() = ST_WZ - ST_PT[2] - 0.2;                                                                         // thickness at the screws
+function st_wedge_m() = 1.24*0.5*((ST_WL[1] - ST_WL[0])*1.7*ST_WA_Y - 2*PI*2.3*2.3)*(st_wedge_h() - 0.5)/1000;
+module st_wedge_ac() if (ST_WG) difference() {
+  let(w = ST_WA_Y + 1) intersection() {
+    height_slab(ST_WL[0] - 1, ST_WL[1] + 1, -w, w, 10, 16, function(x, y) ST_WZ, function(x, y) cav_floor(x, abs(y)) + 0.2);
+    translate([0, 0, -500]) linear_extrude(height = 1000) hull() for (sg = [-1, 1]) {
+      translate([ST_PT[0], sg*ST_PT[1]]) circle(r = ST_ER, $fn = 32);
+      polygon([[ST_WA[0], sg*st_wedge_y(ST_WA[0])], [ST_WA[1], sg*st_wedge_y(ST_WA[1])], [ST_WA[0], 0]]);
+    }
+  }
+  both_sides() translate([ST_PT[0], ST_PT[1], ST_PT[2] - 50]) cylinder(d = servo_cradle_screw[1], h = 100, $fn = 16);
+  both_sides() translate([ST_PT[0], ST_PT[1], ST_PT[2] + 0.2 + ST_T]) cylinder(r = 2.3, h = 60, $fn = 24);                   // the screws' heads
+}
+// print: on its flat top
+module st_wedge_print() translate([0, 0, ST_WZ]) rotate([180, 0, 0]) st_wedge_ac();
+// The way in: the second servo in its cradle goes in under the hatch, aft beside the first, and outboard into its bay. Taken out: f mm
+// further forward its outboard corners - tabs, case top, dome - must be clear of the pod, FS_WAY[k][1] mm inboard along the axis; the two
+// blocks must not have met there (FS_ROOM: the least gap on the way; their faces open forward as the axes are swept). 0.35 mm of touching
+// allowed: rounded corners, and it can be moved up or down by 2 mm.
+FS_OUT = [for (x = [FS_X0, FS_X1], z = [-1, 1]) [x, -FS_TB[2], z*FS_T/2], for (x = [-1, 1], z = [-1, 1]) [FS_CX + x*FSV_SIZE[0]/2, 0, z*FS_T/2],
+          for (z = [-1, 1]) [ST_PX[0], ST_PY[0], z*ST_PZ[1]],
+          for (a = [0:45:315]) [servo_dome[0]/2*cos(a), servo_dome[1], servo_dome[0]/2*sin(a)]];
+function fs_free(p, f, up) = min([for (q = FS_OUT) let(P = fs2a(q - [0, p, 0]) + [-f, 0, up])
+  min(cav_ceil(P[0], abs(P[1])) - P[2], P[2] - cav_floor(P[0], abs(P[1])), cav_a(P[0]) - abs(P[1]))]) >= -0.35;
+function fs_pull(f, p) = p >= 45 || max([for (u = [0, 1, -1, 2, -2]) fs_free(p, f, u) ? 1 : 0]) > 0 ? p : fs_pull(f, p + 0.5);
+function fs_way(f = 2, p = 8) = f > 26 ? [] : let(q = fs_pull(f, p)) concat([[f, q]], fs_way(f + 3, q));
+FS_WAY = ST_WG ? fs_way() : [];
+FS_ROOM = !ST_WG ? 99 : let(y = fs2a([ST_PX[1], ST_PY[0], 0])[1]) min([for (w = FS_WAY) 2*y - w[1]*FS_EY[1] + (w[0] + w[1]*FS_EY[0])*abs(FS_EX[1]/FS_EX[0])]);
+// and the bevelled aft edges between the cavity's floor and ceiling where the bays do not reach in to the centre line (FS_BY0): the clearance, < 0: they touch
+FS_SCR = !ST_WG ? 99 : min([99, for (p = [0:1:FS_WAY[0][1]], y = [ST_PY[0], ST_YB], e = [[0, ST_BV], [ST_BV, 0]], sg = [-1, 1]) if (fs2a([0, y - p, 0])[1] > 0 && y - p < FS_BY0)
+  let(P = fs2a([ST_PX[1] - e[0], y - p, sg*(ST_PZ[1] - e[1])])) sg > 0 ? cav_ceil(P[0], P[1]) - P[2] : P[2] - cav_floor(P[0], P[1])]);
+function st_wedge_slot() = !ST_WG ? 99 : hatch_w - min(ST_WL[1] - ST_WL[0], 2*ST_WA_Y);        // it goes in through the slot lengthwise or across
 // in place (aircraft): sg = 1 right, -1 left (mirrored)
 module st_cradle_ac(sg = 1) if (ST_ON) mirror([0, sg < 0 ? 1 : 0, 0]) multmatrix(M_FS) st_cradle_local();
 // print: flat on the side away from the ear (support under the ear)
@@ -216,10 +269,15 @@ module fs_slot_report() if (FS && DR_ON)
   echo(str("fuselage servos beside the drop bay: servo_cradles ", FS_SLOT, " mm clear of the slot (the payload falls between them)",
            FS_SLOT >= 1 ? " -> OK" : " -> DOES NOT FIT: OVERLAPS THE SLOT",
            "; reach the servos through the open door, without the payload"));
-module st_report() if (ST_ON)
+module st_report() if (ST_ON) {
   echo(str("servo_cradle (2, PLA): the servo keeps its mounting tabs and is screwed into the cradle with its own two screws (pilot holes ", fservo_tab_screw[0], " x ", fservo_tab_screw[1],
-           " mm in the ", ST_POST, " mm posts, ", ST_PWALL, " mm of wall beside them, ", ST_PLEN, " mm of post behind the tabs); the cradle fills the pod's bay (0.15 mm clearance) and is screwed to ",
-           ST_UP ? "the cavity's ceiling (from below, through the open door)" : "the cavity floor (from above, through the hatch)", " with 1 M2 x ", ST_L, " self-tapping screw at X ", ST_PT[0], ", |Y| ", ST_PT[1],
-           " (clearance ", servo_cradle_screw[1], " mm, pilot ", servo_cradle_screw[0], " mm, ", ST_SD, " mm deep, 2 reinforcing ring slits); ear ", ST_T, " mm, its clearance in the cavity ", st_ear_fit(), " mm",
+           " mm in the ", ST_POST, " mm posts, ", ST_PWALL, " mm of wall beside them, ", ST_PLEN, " mm of post behind the tabs); the cradle fills the pod's bay (0.15 mm clearance) and is ",
+           ST_WG ? "held in it by servo_wedge, between the two cradles, screwed to the cavity floor (from above, through the hatch) with 2" :
+           ST_UP ? "screwed to the cavity's ceiling (from below, through the open door) with 1" : "screwed to the cavity floor (from above, through the hatch) with 1",
+           " M2 x ", ST_L, " self-tapping screw", ST_WG ? "s" : "", " at X ", ST_PT[0], ", |Y| ", ST_PT[1],
+           " (clearance ", servo_cradle_screw[1], " mm, pilot ", servo_cradle_screw[0], " mm, ", ST_SD, " mm deep, 2 reinforcing ring slits); ", ST_WG ? "plate " : "ear ", ST_T, " mm, its clearance in the cavity ", st_ear_fit(), " mm",
            ST_UP ? "" : str(", ", st_reach(), " mm of room beside the driver in the hatch slot, ", st_joiner_gap(), " mm behind joiner_base"), " -> ",
-           ok(st_ear_fit() >= 0 && ST_SD >= 2 && ST_PWALL >= 1 && ST_PLEN >= fservo_tab_screw[1] && st_reach() >= 0 && st_joiner_gap() >= 0.5, "TIGHT")));
+           ok(st_ear_fit() >= 0 && ST_SD >= 2 && ST_PWALL >= 1 && ST_PLEN >= fservo_tab_screw[1] && st_reach() >= 0 && st_joiner_gap() >= 0.5 && st_wedge_slot() >= 0, "TIGHT")));
+  if (ST_WG) echo(str("fitting the second fuselage servo: in its cradle it passes the first ", FS_WAY[len(FS_WAY) - 1][1], " mm inboard of its seat, the cradles at least ", FS_ROOM, " mm apart on the way", FS_SCR < 99 ? str(", ", FS_SCR, " mm off the cavity's floor and ceiling") : "", " -> ",
+           FS_ROOM < 1 ? "DOES NOT FIT: widen the fuselage (body_width)" : ok(FS_SCR >= -0.35)));
+}
