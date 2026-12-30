@@ -82,14 +82,14 @@ module dm_footprint(m, r) for (sg = [-1, 1])
 module drop_pocket_zones() if (DR_ON) for (m = DR_MAGS) translate([0, 0, -200]) linear_extrude(height = 400) dm_footprint(m, HM_R + 1.5);
 
 // the same in the fuselage's floor wall only (up to the section's mid line, inside the cavity there), and ahead of each pocket's point - print-upward -
-// shrinking to the middle of the wall as it widens at 45 deg: the two ribs that part there grow in from the skin and from the cavity instead of
-// standing over the point at the wall's full height in one layer
+// shrinking toward the cavity's line at 45 deg: the rib that ends there grows in from the skin instead of standing over the point at the wall's full
+// height in one layer (shrinking to the middle of the wall, it left a piece of slit closed off beside the cavity, which a vase print leaves out)
 module drop_pocket_wall_zones() if (DR_ON) for (m = DR_MAGS) let(r = HM_R + 1.5, ap = m - r*sqrt(2), zt = b_mid(m, DM_Y)) {
   intersection() { translate([0, 0, zt - 400]) linear_extrude(height = 400) dm_footprint(m, r); translate([m - 100, -200, -400]) cube([200, 400, 400 + zt]); }
   for (sg = [-1, 1]) let(f = function(y) let(yy = min(y, cav_a(ap) - 0.5)) (b_lo(ap, y) + cav_floor(ap, yy))/2, D = min(12, max(1, (cav_floor(ap, min(DM_Y, cav_a(ap) - 0.5)) - b_lo(ap, DM_Y))/2 + 1)))
     hull() {
       translate([ap - 0.05, sg*DM_Y, f(DM_Y)]) cube([1, 1, 2*D], center = true);
-      for (e = [-1, 1]) let(y = DM_Y + e*(D + 0.5)) translate([ap - D, sg*y, f(DM_Y) + e*(f(DM_Y + 2) - f(DM_Y - 2))/4*(D + 0.5)]) cube([0.05, 0.1, 0.4], center = true);
+      for (e = [-1, 1]) let(d = 2*D + 0.5, g = function(y) cav_floor(ap, min(y, cav_a(ap) - 0.5))) translate([ap - 2*D, sg*(DM_Y + e*d), g(DM_Y) + e*(f(DM_Y + 2) - f(DM_Y - 2))/4*d]) cube([0.05, 0.1, 0.4], center = true);
     }
 }
 

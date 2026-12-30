@@ -28,7 +28,7 @@ HS_AZ = HS_W/2 + (hinge_slot[1] + 8)*abs(HAX_U[0]);                // half a slo
 HS_AP = WS ? [HP_S0, max(HP_S1, SV_CC[1] + servo_size[0]/2 + 2)] : [0, 0];
 HS_DR = FS ? max(8, FSV_ARM[1] + FSV_ARM[0]*abs(HAX_U[0]) + 5) : 8;  // the driven end: the horn's slot + 3 mm
 HS_FREE = [for (j = [0:EL_N - 1]) [EL_J[j] + (j > 0 ? elevon_pin[1] + 3 : flaperon ? 8 : HS_DR),
-                                   EL_J[j + 1] - (j == EL_N - 1 ? elevon_cap + 4 : elevon_pin[1] + 3)]];
+                                   j == EL_N - 1 ? min(EL_S1 - elevon_cap - 4, HA_OUT + HS_AZ + 2) : EL_J[j + 1] - elevon_pin[1] - 3]];
 HS_FREEF = !flaperon ? [] : [for (j = [0:FP_N - 1]) [FP_J[j] + (j > 0 ? SL_H + 1 : HS_DR), FP_J[j + 1] - (j == FP_N - 1 ? elevon_cap + 4 : 3)]];
 function hs_auto(free, ap, m = 9) = [for (j = [0:1:len(free) - 1]) let(f = free[j], l0 = f[0] + HS_AZ + (j > 0 ? m : 9), h = f[1] - HS_AZ - 2, w = h - l0,
                                                  l = ap[1] > f[0] && ap[0] < f[1] ? max(l0, ap[1] + HS_AZ + 9) : l0)
@@ -100,6 +100,9 @@ HS_AF = unit(cross([0, 1, 0], HS_AX));
 // the local direction (1, 0, HS_K) maps to a panel vector without a span component
 HS_K  = -HS_AF[2]/HS_AX[2];
 HS_SH = [[1, 0, 0, 0], [0, 1, 0, 0], [HS_K, 0, 1, 0], [0, 0, 0, 1]];
+// (the slots': their thickness too without a span component - else a slot's floor, tilted by the axis' slope, opens as a hair along
+// one side first)
+HS_SHS = [[1, 0, 0, 0], [0, 1, 0, 0], [HS_K, -cross(HS_AX, HS_AF)[2]/HS_AX[2], 1, 0], [0, 0, 0, 1]];
 function hs_frame(s) = let(o = hinge_pt(s), u = HS_AF, v = cross(HS_AX, HS_AF), w = HS_AX)
   [[u[0], v[0], w[0], o[0]], [u[1], v[1], w[1], o[1]], [u[2], v[2], w[2], o[2]], [0, 0, 0, 1]];
 // flat hinge length across the axis: as long as both slots allow (0.3 mm short of each slot bottom)
@@ -193,7 +196,7 @@ module hinge_slot_cuts(side, n = 16)
     // spanwise ends run chordwise: no closed pocket in any print layer); in the elevon plus the
     // fan relief ahead of the axis (the fixed wing-side leaf turned by up to +-HS_TM)
     let(sc = hs_s(i), R = face_r(sc), r = el_r(sc), F = r + hinge_gap) {
-      multmatrix(hs_frame(sc)) multmatrix(HS_SH) {
+      multmatrix(hs_frame(sc)) multmatrix(HS_SHS) {
         if (side == "wing") translate([-(R + D), -HS_T/2, -HS_W/2]) cube([D + hinge_gap/2, HS_T, HS_W]);
         else translate([-F, -HS_T/2, -HS_W/2]) cube([F + D, HS_T, HS_W]);
       }
@@ -220,7 +223,11 @@ function hs_gap(i, side = 0, from = undef) = let(sc = hs_s(i), D = hs_depth("ele
          min(side < 0 ? 99 : surf_pt(x, s, 1)[1] - (yp + h), side > 0 ? 99 : (yp - h) - surf_pt(x, s, -1)[1])]);
 function hs_thin(i) = hs_gap(i) < line_width;
 // the elevon's fan relief (grown by g = [up, down] across the slot plane)
-module hs_el_cut(sc, F, D, g) multmatrix(hs_frame(sc)) multmatrix(HS_SH) translate([0, 0, -HS_W/2]) linear_extrude(height = HS_W)
+module hs_el_cut(sc, F, D, g) multmatrix(hs_frame(sc)) multmatrix(HS_SHS) translate([0, 0, -HS_W/2]) linear_extrude(height = HS_W)
   polygon([[D, -HS_T/2 - g[1]], [D, HS_T/2 + g[0]], [0, HS_T/2 + g[0]], [-F, HS_T/2 + g[0] + F*tan(HS_TM)], [-F, -HS_T/2 - g[1] - F*tan(HS_TM)], [0, -HS_T/2 - g[1]]]);
 module hs_fan_room(sa, sb) let(n = max(2, ceil((sb - sa)/3)))
   loft([for (i = [0:n]) let(s = lerp(sa, sb, i/n)) ring3d(el_eroded_ring(s, 2*line_width), s)]);
+// how the hinges sit (lib/report.scad: hinge seats; web/src/wizard.js): [least lip beside a hinge in the elevon, least leaf
+// depth in the elevon, least leaf depth in the wing] (mm), and what they need
+HS_SEAT = [min([for (i = [0:HS_N - 1]) hs_gap(i, 0, 0)]), min([for (i = [0:HS_N - 1]) hs_depth("elevon", i)]), min([for (i = [0:HS_N - 1]) hs_depth("wing", i)])];
+HS_NEED = [line_width, 2.5, 2.5];

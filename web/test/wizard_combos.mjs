@@ -19,7 +19,7 @@ class SkipReport extends NullBuilder { user(name, bg, fn) { if (name !== "report
 const args = process.argv.slice(2);
 const opt = (n) => { const i = args.indexOf(n); return i < 0 ? undefined : args.splice(i, 2)[1]; };
 const jobs = +(opt("--jobs") ?? Math.max(1, Math.min(8, os.cpus().length - 2)));
-const PASS = /^2200 /;               // the search-and-rescue wing: every control layout, stability and drive fits
+const PASS = /./;                    // every combination on the repository designs' own spans: controls, stability, drive, hinge seats
 const optRe = opt("--opt"), only = new RegExp(opt("--only") ?? "");
 const tag = (c) => `${c.span} ${c.mission} ${c.motor ? "motor" : "glider"} ${c.stab} ${c.control}`;
 const verbose = args.includes("--verbose");

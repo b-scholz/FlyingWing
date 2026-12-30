@@ -43,7 +43,10 @@ function cz_w(X, a, t, b) = let(m = b_mid(X, a), h = cz_h(X, a), w = max(0.3, WA
     g = b_ye(X) - a - w, g0 = 1.5*body_lw) g > g0 && g < 2.5*body_lw ? w + g - g0 : w;
 function cav_zone_ring(X, d, i) = let(r = cav_ring(X, d, i), M = 36, a = r[0][0], m = b_mid(X, a), h = cz_h(X, a),
     wl = cz_w(X, a, r[M][1], r[M + 1][1]), wr = cz_w(X, a, r[0][1], r[2*M + 1][1]))
-  concat([for (j = [0:M]) r[j]], [[-a - wl, m + h], [-a - wl, m - h]], [for (j = [M + 1:2*M + 1]) r[j]], [[a + wr, m - h], [a + wr, m + h]]);
+  concat([for (j = [0:M]) cz_pt(X, r[j], 1)], [[-a - wl, m + h], [-a - wl, m - h]], [for (j = [M + 1:2*M + 1]) cz_pt(X, r[j], -1)], [[a + wr, m - h], [a + wr, m + h]]);
+// where the cavity's floor (sg = -1) lies above the band, or its ceiling below it (the leaning sides of a deep belly), the zone
+// reaches on to the band: a slit between the two would be closed off at both ends, and a vase print leaves it out
+function cz_pt(X, p, sg) = let(e = b_mid(X, p[0]) + sg*(b_stg_a(X, p[0]) - BR_B/2 + 0.05)) [p[0], sg > 0 ? max(p[1], e) : min(p[1], e)];
 function cav_side_strip(X, d, i, sg) = let(r = cav_ring(X, d, i), M = 36, a = r[0][0], h = cz_h(X, a), N = 12,
     w = sg > 0 ? cz_w(X, a, r[0][1], r[2*M + 1][1]) : cz_w(X, a, r[M][1], r[M + 1][1]),
     ys = [for (k = [0:N]) sg*(a - 2 + (w + 2)*k/N)])
@@ -411,6 +414,7 @@ module body_tail() let(xa = body_split) union() {
         cg_marker();
         fs_bay();
         br_slits(xa - 1, tail_x + 1, true);
+        fs_bay_webs();
         if (fin && FG_X0 < tail_x) fin_slot();                // (a fin root that reaches ahead of the cone)
         jb_groove();
         st_sockets();                                      // (the servo cradles' screws)

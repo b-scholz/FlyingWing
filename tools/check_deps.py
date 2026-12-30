@@ -32,6 +32,7 @@ ALLOWED.update({
                                  "the body part modules only",
     ("joiners.scad", "rl_pilots"): "release_mount's screws in the joiner base (release.scad needs the base); used inside the part module only",
     ("body.scad", "st_zones"): "the servo cradles' slit-free zones; used inside the body part modules only",
+    ("body.scad", "fs_bay_webs"): "the webs under that bay's floor (fservo_mount.scad); used only inside body_tail()",
     ("body.scad", "fs_bay"): "the fuselage servos' bay (fservo_mount.scad: its aft end needs the cavity and the skin over it); "
                               "used inside the body part modules only",
     ("fuselage.scad", "FIN_XE"): "the keel stops beside the fin (tailcone.scad); keel_a() is called only from the keel "

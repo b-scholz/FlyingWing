@@ -105,10 +105,14 @@ module cn_keel() let(cs = x_seq(tail_x - 1, CN_XC, 0, fg_kb()))
   if (keel_stagger <= 0) ring_loft(cs, function(X) cn_keel_ring(0, X));
   else loft(stair_rings(cs, [for (X = cs) [for (p = cn_keel_ring(keel_a(X), X)) [X, p[0], p[1]]]],
                             [for (X = cs) [for (p = cn_keel_ring(-keel_a(X), X)) [X, p[0], p[1]]]], CONE_X2, -1));
+// the rib-free zone round the cavity: beside a cavity that lies above or below the band there (a deep pod's leaning sides) it reaches on to the
+// band, so no piece of slit is closed off between the two (as cz_pt, lib/body.scad)
+function cn_zone(X) = let(q = cone_cav(X, CZ_D), e = BR_B/2 - 0.05)
+  [for (i = [0:len(q) - 1]) let(m = cn_mid(X, q[i][0])) [q[i][0], i <= CN_M ? max(q[i][1], m - e) : min(q[i][1], m + e)]];
 module cn_slits() difference() {
   br_grid(tail_x, CONE_X1 + 1);
   ring_loft(x_seq(tail_x - 1, CONE_X1 + 1, 0, CN_BP), function(X) cn_band(X));
-  ring_loft(x_seq(tail_x - 1, CONE_X1 + 1, 0, CN_BP), function(X) cone_cav(X, CZ_D));
+  ring_loft(x_seq(tail_x - 1, CONE_X1 + 1, 0, CN_BP), function(X) cn_zone(X));
   if (fin) fin_groove_zone(tail_x - 1, CONE_X1 + 1);
   ar_zone(tail_x, CONE_X1 + 1);
   ar_end(1, BR_B);

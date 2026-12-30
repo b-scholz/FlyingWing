@@ -251,11 +251,21 @@ module winglet_root() if (winglet) union() {
 // The sleeve's cavity starts at the joint plane, tilted by WL_AL in the print (root face down): there it would begin as a
 // sliver along one skin whose floor line runs through the hollow section. Below the joint it runs on (the same 2-line
 // wall) down to a level floor through the plane's lowest point instead, where it starts all at once beside the skins'
-// lines (air over the hollow section, no floor line); the ribs of the first arc end under it.
-WL_ZF = min([for (p = wl_ring3(wl_eroded(WL_L1, SL_W), WL_L1)) p[2]]);
+// lines (air over the hollow section, no floor line); the ribs of the first arc end under it. Its wall grows from one
+// line at that floor to the two lines WL_ZR higher (level steps, < 45 deg): the wall's inner line starts on the skin's
+// line and moves inward layer by layer, never lying beside it on nothing.
+WL_ZR = 0.8;
+WL_ZN = 8;
+WL_ZF = min([for (p = wl_ring3(wl_eroded(WL_L1, SL_W), WL_L1)) p[2]]) - WL_ZR;
+module wl_cav_loft(d) loft([for (l = wl_uniq(concat(wl_stations(WL_L0, WL_L1 - 0.1), [WL_L1 - 0.1, WL_L1 + 0.2]))) wl_ring3(wl_eroded(l, d), l)]);
 module wl_cav_ext() intersection() {
-  loft([for (l = wl_uniq(concat(wl_stations(WL_L0, WL_L1 - 0.1), [WL_L1 - 0.1, WL_L1 + 0.2]))) wl_ring3(wl_eroded(l, SL_W), l)]);
-  translate([-1000, -1000, WL_ZF]) cube([2000, 2000, 1000]);
+  union() {
+    intersection() { wl_cav_loft(SL_W); translate([-1000, -1000, WL_ZF + WL_ZR - 0.01]) cube([2000, 2000, 1000]); }
+    for (k = [0:WL_ZN - 1]) intersection() {
+      wl_cav_loft(lerp(line_width + 0.05, SL_W, k/WL_ZN));
+      translate([-1000, -1000, WL_ZF + WL_ZR*k/WL_ZN]) cube([2000, 2000, WL_ZR/WL_ZN + (k < WL_ZN - 1 ? 0.01 : 0)]);
+    }
+  }
   wl_box(WL_L0, WL_L1 + 0.2, 2*joint_gap + 0.5);
 }
 // winglet: the straight winglet's diagonal grid from the tip (its print base) through the second arc to the joint
