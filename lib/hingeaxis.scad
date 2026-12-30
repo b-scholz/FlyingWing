@@ -118,7 +118,13 @@ function el_name(j) = j == 0 ? "elevon" : j == EL_N - 1 ? "elevon_tip" : str("el
 // and with HAX_END of extra room at the surfaces' ends, where no hinge is
 HAX_END = 1.4;
 function ha_ends(J) = [for (j = [0:1:len(J) - 2]) let(m = min(hinge_slot[0]/2 + 20, 0.25*(J[j + 1] - J[j]))) each [J[j] + m, J[j + 1] - m]];
-HAS = concat(len(hinge_stations) ? [for (f = hinge_stations) lerp(EL_S0, EL_S1 - elevon_cap, f)] : ha_ends(EL_J),
+// HA_OUT: the outermost station where the section is still thick enough for a hinge slot with a lip on both sides (HA_SEAT):
+// hinges placed automatically stay inside it - the thin end beyond has no hinge, and does not pull the axis toward it either
+HA_SEAT = hinge_slot[2] + 2*1.2*line_width + 0.6;
+HA_OUT = let(e = EL_S1 - elevon_cap, a = (EL_J[EL_N - 1] + e)/2, w = hinge_slot[0]/2,
+             ok = [for (k = [0:40]) let(s = lerp(a, e, k/40), r = ha_room(s + w, 0, min(hinge_slot[1], 4.5))) if (s + w <= EL_S1 && r[1] - r[2] >= HA_SEAT) s])
+  len(ok) ? max(ok) : a;
+HAS = concat(len(hinge_stations) ? [for (f = hinge_stations) lerp(EL_S0, EL_S1 - elevon_cap, f)] : [for (s = ha_ends(EL_J)) min(s, HA_OUT)],
              !flaperon ? [] : len(flaperon_hinge_stations) ? [for (f = flaperon_hinge_stations) lerp(FP_S0, FP_S1 - elevon_cap, f)] : ha_ends(FP_J));
 function ha_room(s, e, d) = let(q = [for (m = [0:4]) let(x = hinge_x_mm(s) + lerp(-hinge_tpu[2]/2, d, m/4)) [surf_pt(x, s, 1)[1], surf_pt(x, s, -1)[1]]])
   [(s - HA0)/HAX_L, min([for (a = q) a[0]]) + e, max([for (a = q) a[1]]) - e];

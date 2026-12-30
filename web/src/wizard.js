@@ -317,7 +317,7 @@ export function resolveConfig(feats, c) {
 
 // ---------------------------------------------------------------- balance
 // The values the balance needs from an evaluation of the design.
-export const BALANCE_VALUES = ["main_spar_end", "rear_spar_end", "rear_spar_root_pos", "rear_spar_end_pos", "s2", "S", "root_fillet", "servo_span_pos", "servo_chord_pos", "SV_ROOM", "SV_BAY_S", "root_chord", "ribgrid", "hinge_pos", "main_spar_pos", "tip_thickness_scale", "hinge_gap", "CAM_FIT", "CAM_XA", "X_BATT_TGT", "X_BATT_BUILT", "CG_TGT", "battery_size", "BAY", "X_NOSE", "body_split", "bed", "target_sm", "SM_BUILT", "battery_mass", "nose_ext", "body_mid_len", "ledge_len", "hatch_split", "HATCH_XS", "BM_ROOM"];
+export const BALANCE_VALUES = ["HS_SEAT", "HS_NEED", "main_spar_end", "rear_spar_end", "rear_spar_root_pos", "rear_spar_end_pos", "s2", "S", "root_fillet", "servo_span_pos", "servo_chord_pos", "SV_ROOM", "SV_BAY_S", "root_chord", "ribgrid", "hinge_pos", "main_spar_pos", "tip_thickness_scale", "hinge_gap", "CAM_FIT", "CAM_XA", "X_BATT_TGT", "X_BATT_BUILT", "CG_TGT", "battery_size", "BAY", "X_NOSE", "body_split", "bed", "target_sm", "SM_BUILT", "battery_mass", "nose_ext", "body_mid_len", "ledge_len", "hatch_split", "HATCH_XS", "BM_ROOM"];
 // batteries for a glider (typical LiPo packs: they feed the receiver and servos and balance the design): [name, g, cells, [length, width, height] mm]
 const PACKS = [["3S 2200", 185, 3, [107, 34, 24]], ["3S 1800", 150, 3, [105, 34, 19]], ["2S 2200", 125, 2, [106, 34, 16]], ["2S 1800", 100, 2, [100, 34, 14]],
   ["2S 1300", 80, 2, [73, 34, 15]], ["2S 850", 50, 2, [58, 30, 14]], ["2S 450", 28, 2, [57, 17, 14]], ["2S 300", 19, 2, [54, 17, 12]]];
@@ -414,6 +414,27 @@ async function repair(r, evaluate, front) {
   }
   await rods(true);                                     // (the thicker tip may hold them now)
   await loop(/clearance to the hinge face.*TOUCHES/, "hinge_gap", (v) => [0.1, 0.2].map((d) => r1(v.hinge_gap + d)), "the elevon turns freely in the hinge face");
+  // the hinges' seats: a leaf cut short by the rear rod in the wing: the rod further forward; the elevon too thin for them: the hinge
+  // axis forward (with the wing servo's pocket and the main rod by the same way), then a thicker tip
+  if (fail(e, /^hinge seats/) && Array.isArray(e.values.HS_SEAT)) {
+    const v = e.values, short = (k) => v.HS_SEAT[k] < v.HS_NEED[k], tries = [];
+    if (short(2)) for (const d of [1, 2, 3.5, 5]) tries.push({ rear_spar_end_pos: r1(v.rear_spar_end_pos - d) });
+    const aft = (d) => ({ hinge_pos: String(+(v.hinge_pos - d).toFixed(2)), ...(Array.isArray(v.SV_ROOM) ? { servo_chord_pos: String(+(v.servo_chord_pos - d).toFixed(2)), main_spar_pos: String(+(v.main_spar_pos - d).toFixed(2)) } : {}) });
+    for (const d of [0.7, 1.5, 2.5, 4]) tries.push(aft(d), ...(d > 1 ? [{ ...aft(d), rear_spar_end_pos: r1(v.rear_spar_end_pos - d) }] : []));
+    for (const t of [1.08, 1.16, 1.25, 1.35]) tries.push({ tip_thickness_scale: String(+(v.tip_thickness_scale * t).toFixed(3)) });
+    // (both, for a thin wing with full-span elevons; the pocket and the main rod by a little more, so the pocket keeps its room on both sides)
+    const both = (d, t) => ({ ...aft(d), tip_thickness_scale: String(+(v.tip_thickness_scale * t).toFixed(3)),
+      ...(Array.isArray(v.SV_ROOM) ? { servo_chord_pos: String(+(v.servo_chord_pos - 1.375 * d).toFixed(2)), main_spar_pos: String(+Math.max(18.5, v.main_spar_pos - 1.45 * d).toFixed(2)) } : {}) });
+    tries.push({ ...aft(4.5), tip_thickness_scale: String(+(v.tip_thickness_scale * 1.12).toFixed(3)) }, both(2, 1.2));
+    for (const o of tries) {
+      let q; try { q = await evaluate(r.base, { ...ov, ...o }, true); } catch { continue; }
+      if (!fail(q, /^hinge seats/) && count(q) < count(e)) {
+        Object.assign(ov, o); e = q;
+        notes.push(`${Object.entries(o).map(([n, x]) => `${n} ${x}`).join(", ")}: every hinge has material on both sides to be glued to`);
+        break;
+      }
+    }
+  }
   // the elevon's joint pin through a hinge slot (short sections): a shorter pin leaves the room for the hinges
   await loop(/^elevon joint pin/, "elevon_pin", () => ["[2, 19]", "[2, 15]", "[2, 11]"], "a shorter pin across the elevon's joint, clear of the hinges");
   // (after the balance: the longer nose moves the cavity's walls a little) the fuselage servos where the fuselage is higher

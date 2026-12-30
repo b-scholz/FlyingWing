@@ -28,7 +28,7 @@ HS_AZ = HS_W/2 + (hinge_slot[1] + 8)*abs(HAX_U[0]);                // half a slo
 HS_AP = WS ? [HP_S0, max(HP_S1, SV_CC[1] + servo_size[0]/2 + 2)] : [0, 0];
 HS_DR = FS ? max(8, FSV_ARM[1] + FSV_ARM[0]*abs(HAX_U[0]) + 5) : 8;  // the driven end: the horn's slot + 3 mm
 HS_FREE = [for (j = [0:EL_N - 1]) [EL_J[j] + (j > 0 ? elevon_pin[1] + 3 : flaperon ? 8 : HS_DR),
-                                   EL_J[j + 1] - (j == EL_N - 1 ? elevon_cap + 4 : elevon_pin[1] + 3)]];
+                                   j == EL_N - 1 ? min(EL_S1 - elevon_cap - 4, HA_OUT + HS_AZ + 2) : EL_J[j + 1] - elevon_pin[1] - 3]];
 HS_FREEF = !flaperon ? [] : [for (j = [0:FP_N - 1]) [FP_J[j] + (j > 0 ? SL_H + 1 : HS_DR), FP_J[j + 1] - (j == FP_N - 1 ? elevon_cap + 4 : 3)]];
 function hs_auto(free, ap, m = 9) = [for (j = [0:1:len(free) - 1]) let(f = free[j], l0 = f[0] + HS_AZ + (j > 0 ? m : 9), h = f[1] - HS_AZ - 2, w = h - l0,
                                                  l = ap[1] > f[0] && ap[0] < f[1] ? max(l0, ap[1] + HS_AZ + 9) : l0)
@@ -224,3 +224,7 @@ module hs_el_cut(sc, F, D, g) multmatrix(hs_frame(sc)) multmatrix(HS_SH) transla
   polygon([[D, -HS_T/2 - g[1]], [D, HS_T/2 + g[0]], [0, HS_T/2 + g[0]], [-F, HS_T/2 + g[0] + F*tan(HS_TM)], [-F, -HS_T/2 - g[1] - F*tan(HS_TM)], [0, -HS_T/2 - g[1]]]);
 module hs_fan_room(sa, sb) let(n = max(2, ceil((sb - sa)/3)))
   loft([for (i = [0:n]) let(s = lerp(sa, sb, i/n)) ring3d(el_eroded_ring(s, 2*line_width), s)]);
+// how the hinges sit (lib/report.scad: hinge seats; web/src/wizard.js): [least lip beside a hinge in the elevon, least leaf
+// depth in the elevon, least leaf depth in the wing] (mm), and what they need
+HS_SEAT = [min([for (i = [0:HS_N - 1]) hs_gap(i, 0, 0)]), min([for (i = [0:HS_N - 1]) hs_depth("elevon", i)]), min([for (i = [0:HS_N - 1]) hs_depth("wing", i)])];
+HS_NEED = [line_width, 2.5, 2.5];

@@ -62,6 +62,9 @@ function fs_bt() = let(w = [for (w = [4:FS_W]) if (fs_bt_ok(w)) w], n = [for (w 
 module fs_bay_local(g = 0) hull() {
   translate([FS_X0 - g, FS_BY0, -FS_BH - g]) cube([FS_L + 2*g, -FS_BY0 + g, 2*(FS_BH + g)]);
   translate([FS_X0 - FS_BH - 2*g, FS_BY0, -0.01]) cube([0.01, -FS_BY0 + g, 0.02]);
+  // (on webs, FS_FY: a level floor from the bay's outboard corner to inside the cavity - it opens in one layer, on the webs below it)
+  if (len(FS_FY)) let(y = max(FS_BY0, (FS_FC - 1 - fs2a([FS_X1, 0, 0])[1])/FS_EY[1]))
+    translate([FS_X1 + g - y*max(0, FS_EY[0]/FS_EX[0]) - 0.02, y, -FS_BH - g]) cube([0.02, 0.02, 2*(FS_BH + g)]);
   let(d = fs_bt()) if (d != undef) translate(d + g*fs_a2([1, -1, 0]) + [FS_X1 + g, 0, 0]) cube(0.02, center = true);
 }
 // (the bay is square to the swept axis: its forward end comes close to the root face, the void itself stops a skin short of it)
@@ -69,6 +72,18 @@ module fs_bay(g = 0) if (FS) both_sides() intersection() {
   multmatrix(M_FS) fs_bay_local(g);
   if (g == 0) translate([-1000, -bw, -500]) cube([2000, 2*bw - FS_PS, 1000]);
   else cube(4000, center = true);
+}
+// Webs under a level floor: near the base there may be no room for the point, and the bay's wall line would span more than a bridge
+// from the cavity to the bay's outboard end. Rib slits from both skins to the band, from the print bed up to the floor: one under
+// the bay's outboard wall, the others FS_WEB apart at most, carry it.
+FS_WEB = 7.5;
+FS_BRG = 8;                                                      // (a shorter stretch of wall line is a bridge: no webs)
+FS_FC = !FS ? 0 : let(p = fs2a([FS_X1, 0, 0])) min(ar_cw(1, p[0], p[2]), cav_a(p[0]));    // the cavity's side at the floor's X
+FS_FY = !FS ? [] : let(y1 = fs2a([FS_X1, 0, 0])[1] + slit_w, w = y1 - FS_FC, n = ceil(w/FS_WEB))
+  fs_bt() != undef || w <= FS_BRG ? [] : [for (k = [0:n - 1]) y1 - k*w/n];
+module fs_bay_webs() if (len(FS_FY)) let(x0 = fs2a([FS_X1, 0, 0])[0]) difference() {
+  both_sides() for (y = FS_FY) translate([x0, y - slit_w/2, -500]) cube([tail_x - x0 + 1, slit_w, 1000]);
+  b_band(x0 - 1, tail_x + 1, true);
 }
 module fs_report0() if (FS) {
   echo(str("fuselage servos (servo ", FSV_SIZE, ", ", FSV_MASS, " g): in its cradle in a bay of body_tail's pod, output shaft ON the hinge axis, case ",
