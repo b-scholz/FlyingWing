@@ -12,7 +12,7 @@ import { loadDesign } from "../src/scad/engine.js";
 import { LAT_SNIPPET, lateral } from "../src/lateral.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const AVL = { wing580_fin_motor_bodyservo: 0.0409, wing1000_fin: 0.0857, wing1000_fin_motor: 0.0897, wing1000_fin_motor_bodyservo: 0.0833, wing1000_fin_winglet: 0.0821, wing1000_fin_winglet_motor_fpv: 0.0791, wing1000_fin_winglet_rod3: 0.0801,
+const AVL = { wing580_fin_motor_bodyservo: 0.0804, wing1000_fin: 0.0857, wing1000_fin_motor: 0.0897, wing1000_fin_motor_bodyservo: 0.0833, wing1000_fin_winglet: 0.0821, wing1000_fin_winglet_motor_fpv: 0.0791, wing1000_fin_winglet_rod3: 0.0801,
   wing1500_fin_motor: 0.0465, wing1860_fin_motor: 0.0711, wing1860_fin_motor_opt: 0.1431, wing2200_winglet_motor_sar: 0.0786, wing2500_winglet_motor_flaperon: 0.0737 };
 // [design, values that break it, the finding, "gone" | "better", findings not to repair here]
 const CASES = [["wing1000_fin_motor", {}, null, "", ""], ["wing1860_fin_motor", { fin: "false" }, "dutch", "gone", ""], ["wing1000_fin_motor", { tail_ballast: "[25, 330]" }, "pitch", "gone", ""], ["wing1000_fin", { load_shape: "[0]" }, "stall", "gone", "rods"],
@@ -35,7 +35,7 @@ if (one.startsWith("lattice ")) {
   const d = one.slice(8), p = "designs/zz_lat.scad", G = loadDesign({ ...readFiles(), [p]: `include <${d}.scad>\n${LAT_SNIPPET}` }, p, { part: '"none"' }).run({}).G;
   const r = lateral(G.LAT_TXT, { cg: G.CG_TGT, dihedral: G.dihedral });
   if (!(Math.abs(r.zeta - AVL[d]) < 0.012)) fail(`Dutch roll damping ${r.zeta.toFixed(4)}, AVL ${AVL[d]}`);
-  if (!(Math.abs(r.NP - r.NP_EFF) < 0.05 * G.MAC)) fail(`neutral point ${r.NP.toFixed(1)}, the design's ${r.NP_EFF.toFixed(1)} mm`);
+  if (!(Math.abs(r.NP - r.NP_EFF) < 0.025 * G.MAC)) fail(`neutral point ${r.NP.toFixed(1)}, the design's ${r.NP_EFF.toFixed(1)} mm`);
 } else {
   const [d, set, id, want, skip] = CASES[all.indexOf(one) - Object.keys(AVL).length];
   const out = await new Promise((done) => { let t = ""; const c = spawn(process.execPath, [path.join(HERE, "../repair.mjs"), `designs/${d}.scad`, "--json", ...(id ? ["--fix", "--skip", skip] : []), ...Object.entries(set).flatMap(([k, v]) => ["--set", `${k}=${v}`])], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, FW_JOBS: process.env.FW_JOBS || "3" } }); c.stdout.on("data", (b) => (t += b)); c.on("close", () => done(t)); });

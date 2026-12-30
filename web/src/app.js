@@ -24,6 +24,7 @@ import { circleFig, windFig, enduranceFig, weightFig, rangeFig, loadsFig, servoF
 import { reportHtml, reportPdf, reportText } from "./report_doc.js";
 import { tiles, handling, balanceFig, marginFig, speedFig, polarFig, glideFig, stallFig, massFig, printFitFig } from "./dashboard.js";
 import { CHECK_GROUPS, cleanLines, isFail, isWarn, parseChecks, printFit } from "./checks.js";
+import { LAT_SNIPPET } from "./lateral.js";
 import { BALANCE_VALUES, balance as balanceDesign, controlPartners, openWizard } from "./wizard.js";
 import { initServer } from "./server.js";
 import { initPanes } from "./panes.js";
@@ -420,7 +421,7 @@ function startRepair() {
       enginePool(); running = true;
       return repairFindings({ motor: m.v.motor === true, fuselageServos: m.v.servo_place === "fuselage",
         analyse: (o) => run(o, REPAIR_SCAD, { values: REPAIR_RUN.values, lat: true }).then(measured),
-        evaluate: (o) => run(o, "").then((r) => ({ values: r.values, fails: cleanLines(r.echo).filter(isFail) })), structure: structureHost() }, { choice, start: m, log, stopped }).finally(() => { running = false; });
+        evaluate: (o) => run(o, LAT_SNIPPET, { lat: true }).then((r) => ({ np: r.lat.NP, values: r.values, fails: cleanLines(r.echo).filter(isFail) })), structure: structureHost() }, { choice, start: m, log, stopped }).finally(() => { running = false; });
     },
     onClose: () => { if (running) optPool?.cancel(); },     // (closed in the middle: its waiting jobs are not needed)
     onApply: (r) => {
@@ -634,7 +635,7 @@ async function optBalance(ov) {
 function repairDesign(ov) {
   const value = (n) => ov[n] ?? state.overrides[n] ?? param(n)?.expr;
   return balanceDesign({ base: state.base, overrides: {}, notes: [], fuselageServos: /fuselage/.test(value("servo_place")) }, value("motor") === "true",
-    (_, v) => optPool.run({ type: "eval", path: WORK_PATH, text: designText({ ...ov, ...v }), part: "none", mode: "report", values: BALANCE_VALUES }).then((r) => ({ values: r.values, fails: cleanLines(r.echo).filter(isFail) })), false, 1.5);
+    (_, v) => optPool.run({ type: "eval", path: WORK_PATH, text: `${designText({ ...ov, ...v })}\n${LAT_SNIPPET}`, part: "none", mode: "report", values: BALANCE_VALUES, lat: true }).then((r) => ({ np: r.lat.NP, values: r.values, fails: cleanLines(r.echo).filter(isFail) })), false, 1.5);
 }
 const enginePool = () => { if (!optPool || optPool.n < 2) { optPool?.terminate(); optPool = new Pool(ENGINE_SRC, Math.max(2, CORES - 1), initFiles); } return optPool; };
 async function startOpt() {
@@ -921,8 +922,8 @@ function init() {
     enginePool();
     const params = designParams(FILES, base).params;
     const text = generateDesign({ name: "wizard", base, title: "", overrides, params, files: FILES, catalog });
-    const r = await optPool.run({ type: "eval", path: WORK_PATH, text, part: "none", mode: "report", values: BALANCE_VALUES }, [], front);
-    return { values: r.values, fails: cleanLines(r.echo.filter(isFail)) };
+    const r = await optPool.run({ type: "eval", path: WORK_PATH, text: `${text}\n${LAT_SNIPPET}`, part: "none", mode: "report", values: BALANCE_VALUES, lat: true }, [], front);
+    return { np: r.lat.NP, values: r.values, fails: cleanLines(r.echo.filter(isFail)) };
   };
   $("#wizardBtn").onclick = () => openWizard({ files: FILES, designs, el, evaluate: wizardEval, current: { name: state.name, span: parseFloat(state.overrides.span ?? state.params.find((p) => p.name === "span")?.expr) },
     onClose: () => { if (!optRun) optPool?.cancel(); },        // (its remaining checks: the optimiser would wait behind them)

@@ -29,4 +29,9 @@ rear_spar_end = 129;  // must end inside the flap section, its tube wall >= 1 mm
 servo_span_pos= 0.5627;  // fraction of flap section length (inboard where airfoil is thickest)
 
 /* [Fuselage (NACA 5-digit sections, two upright vase parts around an electronics cavity)] */
-nose_ext      = 65;  // the nose this much longer (mm): the centre sections' LE, the hatch front and the camera move forward,
+nose_ext      = 80;  // the nose this much longer (mm): the centre sections' LE, the hatch front and the camera move forward,
+np_shift = 17.4;   // the VLM's neutral point (tools/vlm_wing.py) behind the lifting line's
+cone_len = 118;   // the fin further aft: Dutch roll damping 0.08 (43 mm cone: 0.02)
+fin_chord = [78, 42];   // the fin further aft: Dutch roll damping 0.08 (43 mm cone: 0.02)
+fin_h = 115;   // the fin further aft: Dutch roll damping 0.08 (43 mm cone: 0.02)
+fin_sweep = 17.4;   // the fin further aft: Dutch roll damping 0.08 (43 mm cone: 0.02)

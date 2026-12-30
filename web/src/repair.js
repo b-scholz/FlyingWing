@@ -17,7 +17,7 @@ import { estimates, ASSUME } from "./flight.js";
 import { gatherOwn, rodModel, surfaceLoads, utilisation, optimizeStructure, VREQ, DEFL, VTIP, SNIPPET } from "./structure.js";
 import { LAT_SNIPPET } from "./lateral.js";
 import { cleanLines, isFail, isWarn } from "./checks.js";
-import { balance as balanceDesign, BALANCE_VALUES } from "./wizard.js";
+import { balance as balanceDesign, BALANCE_VALUES, NP_TOL, npOff } from "./wizard.js";
 
 export const DR_GOAL = 0.08, DR_WARN = 0.07, DR_FAIL = 0.02;    // Dutch roll damping: level 1; what is reported (the lattice is within 0.01 of AVL); level 2
 const SPIRAL = [12, 8], YAW_MIN = 0.003, ROLL_MIN = -0.02, ADVERSE = -0.055, STALL_ETA = 0.5, TRIM_MIN = 0, SM_MIN = 5, CLIMB = 1.5;
@@ -67,6 +67,8 @@ const PROC = {
 // miss(m) > 0: something to repair. aim(m) > 0 while a candidate has not got there (default: miss)
 const cnb = (m) => m.lat.CNB, over = (x) => (Number.isFinite(x) ? Math.max(0, x) : 1);
 const RULES = [
+  { id: "np", title: "Balanced on the wrong neutral point", procs: ["battery"], miss: (m) => over(Math.abs(npOff(m.lat.NP, m.v)) - NP_TOL), level: (m) => (Math.abs(npOff(m.lat.NP, m.v)) > 2 * NP_TOL ? "fail" : "warn"),
+    value: (m) => `really ${fx(m.sc.SM_BUILT + npOff(m.lat.NP, m.v), 1)} % static margin, not ${fx(m.sc.SM_BUILT, 1)} %`, need: (m) => `the target, ${m.v.target_sm} %`, why: "np_shift belongs to a wing of another size, sweep or winglet: the balance point in the report is not the one this wing needs." },
   { id: "stall", title: "The wing tips stall first", procs: ["twistMore"], miss: (m) => over((m.sc.ETA_STALL - STALL_ETA) / 0.1), level: () => "warn",
     value: (m) => `the stall starts at ${fx(m.sc.ETA_STALL * 100)} % of the half span`, need: `inboard of ${STALL_ETA * 100} %`, why: "A tip stall drops a wing, and the elevons stop working just when they are needed." },
   { id: "adverse", title: "Strong adverse yaw", procs: ["twistMore", "finBigger"], miss: (m) => over((ADVERSE - m.sc.CN_ROLL) / 0.01), level: () => "warn",
@@ -105,7 +107,7 @@ const RULES = [
   { id: "climb", title: "Weak climb", procs: [], miss: (m) => (m.P.motor ? over(CLIMB - 0.1 - m.P.climb_max) : 0), level: () => "warn", value: (m) => `${fx(m.P.climb_max, 1)} m/s`, need: `${CLIMB} m/s`, why: "The motor barely lifts the aircraft.", advice: () => "Fit a stronger motor or a larger propeller, or save weight." },
 ];
 // what is left to do by hand where no procedure gets there
-const HAND = { stall: "Choose airfoils with more lift for the outer wing (Optimise › Quick), or a wider tip.", adverse: "Roll gently into turns, or let Optimise › Quick shape the lift.", roll: "Start again with more sweep or winglets.", yaw: "Start again with fin and winglets.",
+const HAND = { np: "Set np_shift to the vortex lattice's value (make vlm).", stall: "Choose airfoils with more lift for the outer wing (Optimise › Quick), or a wider tip.", adverse: "Roll gently into turns, or let Optimise › Quick shape the lift.", roll: "Start again with more sweep or winglets.", yaw: "Start again with fin and winglets.",
   dutch: "It stays controllable, but keeps wagging in gusts: fly it in calm air, or let a flight controller damp the yaw and roll rates.", spiral: "Watch the bank angle, or use a stabilising flight controller.", trim: "Use airfoils with more reflex (Optimise › Quick).", reversal: "Keep the top speed well below the reversal speed, or choose a shorter span or more chord.", tip: "Land with level wings, on grass.", rods: "Fly slower than the flutter estimate, choose a shorter span or more chord, or ask Optimise › Thorough for rods checked with FEM.",
   hinges: "Use a stiffer TPU or wider hinges (expert settings hinge_slot, hinge_tpu), or keep the top speed down.", pitch: "Move equipment forward, or use a heavier battery.", nose: "Move equipment aft, or use a lighter battery.", fits: "Change the settings named in the check." };
 const RULE = Object.fromEntries(RULES.map((r) => [r.id, r]));
@@ -167,7 +169,7 @@ export async function repairDesign({ analyse, evaluate, structure, motor, fusela
       Object.assign(add, b.overrides); notes.push(...b.notes);
     } else { const s = await optimizeStructure({ ov, want: { [kind]: true, strict: true }, stopped, ...structure }); Object.assign(add, s.ov); notes.push(...s.notes); }
     if (!Object.keys(add).length || same(add)) return { id, notes, fail: notes };
-    const n = await analyse({ ...ov, ...add }), r = RULE[f.id], h = harm(m, n, f.id, false);
+    const n = await analyse({ ...ov, ...add }), r = RULE[f.id], h = f.id === "np" ? [] : harm(m, n, f.id, false);   // (np: the other findings were judged at the wrong balance point)
     return !h.length && (r.miss(n) < r.miss(m) - 0.05) ? { id, o: add, n, notes, full: r.miss(n) <= 0 } : { id, notes, fail: h.length ? h : ["no better than before"] };
   };
   const done = new Set();

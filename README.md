@@ -197,7 +197,7 @@ flowchart LR
     F --> G["7 Balance and fly"]
 ```
 
-1. **Design.** *New design…* asks on two pages for the wingspan (50 cm to 3 m; the wing is cut into as few printed sections as the printer's height allows: one per wing up to about 58 cm, two up to 1 m, three up to 1.5 m, then four or more), mission (sport, FPV, payload drop), motor or glider, fin or winglets, control surfaces and printer. It lengthens the nose where the battery needs a longer arm to balance the design; if the nose then becomes taller than the printer, the fuselage gets a third section (`body_mid`). Then adjust the settings; the figures and checks follow, and the **Repair wizard** shows what the analysis finds wrong (stability, balance, strength, flutter, fits) and repairs what it can: it tries larger fins, sweep, twist, other rods, hinge places and battery positions, and shows the figures before and after.
+1. **Design.** *New design…* asks on two pages for the wingspan (50 cm to 3 m; the wing is cut into as few printed sections as the printer's height allows: one per wing up to about 58 cm, two up to 1 m, three up to 1.5 m, then four or more), mission (sport, FPV, payload drop), motor or glider, fin or winglets, control surfaces and printer. It lengthens the nose where the battery needs a longer arm to balance the design; if the nose then becomes taller than the printer, the fuselage gets a third section (`body_mid`). Then adjust the settings; the figures and checks follow, and the **Repair wizard** shows what the analysis finds wrong (stability, balance, strength, flutter, fits) and repairs what it can: it tries larger fins, sweep, twist, other rods, hinge places and battery positions, and shows the figures before and after. A design whose neutral point (`np_shift`) was taken over from a wing of another size or sweep gets its own, and is balanced again.
 2. **Optimise.** Improve airfoils, sweep, twist and span loading: roughly with *Quick* in the browser, more accurately with *Thorough* (local server).
 3. **Analyse.** The same run analyses the result: read the report, first *Before and after*. Change the design until strength, flutter speed and stability are satisfactory.
 4. **Print test.** Print the [test pieces](#print-test-temperature-flow-line-width-layer-height) once per filament and printer. They give the temperature, flow and line width, and the stiffness and strength for the FEM. Enter the values and repeat step 3.
@@ -219,7 +219,7 @@ Mass is ready to fly; glide ratio is the lifting-line estimate of the design rep
 
 | design | span | mass | glide ratio | description |
 |---|---|---|---|---|
-| [`wing580_fin_motor_bodyservo`](designs/wing580_fin_motor_bodyservo.scad) | 0.58 m | 253 g | 13 | motor, servos in the fuselage; each wing is printed in one part |
+| [`wing580_fin_motor_bodyservo`](designs/wing580_fin_motor_bodyservo.scad) | 0.58 m | 263 g | 13 | motor, servos in the fuselage; each wing is printed in one part |
 | [`wing1000_fin_motor`](designs/wing1000_fin_motor.scad) | 1.00 m | 277 g | 13 | motor, servos in the wing |
 | [`wing1000_fin_motor_bodyservo`](designs/wing1000_fin_motor_bodyservo.scad) | 1.00 m | 283 g | 15 | motor, servos in the fuselage, elevons over the whole span |
 | [`wing1000_fin`](designs/wing1000_fin.scad) | 1.00 m | 253 g | 15 | glider, servos in the fuselage, elevons over the whole span |

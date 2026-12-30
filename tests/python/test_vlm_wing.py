@@ -105,3 +105,23 @@ def test_pol_clmax_and_sec_blend():
     Q = polar(); Q[6] = [1.3, 1.4, 1.5]
     assert VW.sec([P, Q], 0, 0.25, VW.pol_clmax, 100e3) == pytest.approx(0.75*1.0 + 0.25*1.4)
     assert VW.sec([P, Q], 1, 0.7, VW.pol_clmax, 100e3) == pytest.approx(1.4)   # (the last station: no next one)
+
+
+def test_highest_cl_stops_at_the_first_limit():
+    """beyond the first limit the linear trim diverges and may look sound again: a bisection from the top would miss the stall"""
+    check = lambda CL: "stall" if 0.63 <= CL < 1.3 else ""
+    CL, gov = VW.highest_cl(check)
+    assert gov == "stall" and 0.62 < CL < 0.63
+    assert VW.highest_cl(lambda CL: "")[1] == ""
+    assert VW.highest_cl(lambda CL: "elevon") == (0.1, "elevon")
+    assert VW.highest_cl(lambda CL: "" if CL < 0.3 else "elevon" if CL < 0.32 else "stall")[1] == "elevon"
+
+
+def test_flies_rejects_a_trim_that_does_not_exist():
+    P = dict(CL=0.5, de=-6.0, alpha=8.0, stall=0.8)
+    assert VW.flies(P, 0.5, 20) == ""
+    assert VW.flies(dict(P, stall=1.01), 0.5, 20) == "stall"
+    assert VW.flies(dict(P, de=-1084.0), 0.5, 20) == "elevon"
+    assert VW.flies(dict(P, CL=0.7), 0.5, 20) == "elevon"
+    assert VW.flies(dict(P, de=float("nan")), 0.5, 20) == "elevon"
+    assert VW.el_limit(dict(throw=30)) == 20 and VW.el_limit(dict(throw=15)) == 15
