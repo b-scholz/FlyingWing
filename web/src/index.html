@@ -157,22 +157,23 @@
     <div class="tab" id="t-export" hidden>
       <div class="exphead">
         <div class="bar">
-          <button id="expRun" class="primary big">Download all parts (ZIP)</button>
+          <label id="expFormatRow" hidden>Download <select id="expFormat" title="a project for your printer's slicer, or the STL files for any slicer"><option value="project">Slicer project</option><option value="stl">ZIP with STL files</option></select></label>
+          <label id="expPrinterRow" hidden>for <select id="expPrinter" aria-label="Printer model" title="the models that hold this design; another brand or bed: set Printer in the design's settings"></select></label>
+          <button id="expRun" class="primary big">Download all parts</button>
           <label><input type="checkbox" id="expAll" checked> all parts</label>
-          <span class="slicer"><button id="expBambu" class="big" title="a project for Bambu Studio: every part on a print plate with its print settings, ready to slice">Bambu Studio project</button>
-            <label>for <select id="expPrinter" aria-label="Bambu Lab printer"></select></label></span>
-          <span class="slicer"><button id="expPrusa" class="big" title="projects for PrusaSlicer 2.9 or later, one per material: every part on a bed with its print settings, ready to slice">PrusaSlicer project</button>
-            <label>for <select id="expPrusaPrinter" aria-label="Prusa printer"></select></label></span>
           <span id="expProg"></span>
         </div>
+        <p class="hint" id="expWhat"></p>
         <details class="hint"><summary>Options and how it works</summary>
+          <p>What you download goes with the <i>Printer</i> in the settings on the left (the parts are cut to its height, too). For a Bambu Lab or Prusa printer choose here between the project for the exact model and the ZIP with STL files.</p>
           <p><b>Bambu Studio project:</b> a .3mf file to open in Bambu Studio and slice. Every LW-PLA part stands on a plate of its own in spiral vase mode, with a brim, a skirt, its line width and
             the bottom layers it needs; the PLA parts share plates; the TPU hinges and the PETG motor mount have their own. Filament 1 is set to Bambu PLA Aero: with another LW-PLA choose your own
             filament there (its temperature and flow). Look at the preview of a wing part before printing: its ribs and tubes must be there.</p>
           <p><b>PrusaSlicer project:</b> a ZIP with .3mf files to open in PrusaSlicer 2.9 or later. PrusaSlicer has one filament and one vase setting per project, so there is one for each material:
             the LW-PLA parts one per bed (at most 9 beds, then another file), the PLA parts together, the TPU hinges, the PETG motor mount. PrusaSlicer has no preset for LW-PLA: the project
             sets 220 °C and a flow of 0.6 as a start, set your filament's own values. The MK4S and CORE One entries are for the high-flow nozzle they come with, unless the name says otherwise.</p>
-          <p>The ZIP holds the STL files, the design and its report. The previews show each part as it stands on the print bed: first its outer shape, then the STL itself with its slits, ribs
+          <p><b>STL files:</b> the ZIP holds the STL files, the design and its report.</p>
+          <p>The previews show each part as it stands on the print bed: first its outer shape, then the STL itself with its slits, ribs
             and holes. Drag to turn, click to enlarge. Every part is evaluated to a CSG tree by the engine and rendered by OpenSCAD
             (WebAssembly, Manifold backend) in this browser - no server, nothing uploaded.</p>
           <div class="bar"><label>OpenSCAD workers <input id="expWorkers" type="number" min="1" max="8" style="width:3.5em"></label>
@@ -188,7 +189,7 @@
           settings and watch the aircraft and its key figures. If the analysis finds a weak point, the <b>Repair wizard</b> shows what is wrong and repairs what it can.</li>
         <li><b>Optimise:</b> <b>Quick</b> improves the wing in this browser. <b>Thorough</b> runs on your own computer with the free local server: it also
           checks strength, flutter and every printed part and writes the build instructions.</li>
-        <li><b>Print:</b> download all parts as STL files in one ZIP, or as a project for Bambu Studio with ready print plates.</li>
+        <li><b>Print:</b> download all parts. The <i>Printer</i> in the settings decides what you get: a Bambu Lab printer a ready project for Bambu Studio, a Prusa printer projects for PrusaSlicer, any other the STL files. With a Bambu Lab or Prusa printer you can choose the STL files, too.</li>
       </ol>
       <p>Before the first print: the <a href="https://b-scholz.github.io/FlyingWing/printtest.html" target="_blank" rel="noopener">print test</a> finds your slicer settings and
         measures the stiffness and strength of your LW-PLA (test pieces and instructions).</p>

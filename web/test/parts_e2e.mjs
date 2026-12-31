@@ -71,11 +71,19 @@ await js(`document.querySelector("#x-fin canvas").click(); true`); await sleep(3
 if (!(await js(`document.querySelector("#partDlg").open && document.querySelector("#partName").textContent === "fin" && document.querySelector("#partView canvas").clientWidth > 300`))) fail("enlarged part");
 await js(`document.querySelector("#partClose").click(); true`);
 
+// the design's printer decides the format: here a Bambu Lab one, with its models that hold the design
+const list = () => js(`(() => { const p = document.querySelector("#expPrinter"); return p.value + " | " + [...p.options].map((o) => o.value).join(",") + " | " + document.querySelector("#expFormatRow").hidden + " | " + document.querySelector("#expFormat").selectedOptions[0].textContent + " | " + document.querySelectorAll("#t-export .exphead > .bar button").length; })()`);
+const l1 = await list();
+if (l1 !== "bambu:X1 Carbon | bambu:A1,bambu:A2L,bambu:H2C,bambu:H2D,bambu:H2S,bambu:P1P,bambu:P1S,bambu:P2S,bambu:X1,bambu:X1 Carbon,bambu:X1E,bambu:X2D | false | Bambu Studio project | 1") fail("the printers: " + l1);
+const choose = (v) => js(`(() => { const pick = (s, v) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event("change")); };
+  pick("#expFormat", "${v}" === "stl" ? "stl" : "project"); if ("${v}" !== "stl") pick("#expPrinter", "${v}"); return document.querySelector("#expPrinterRow").hidden; })()`);
+if (!(await choose("stl"))) fail("the STL files need no printer model");
+
 // export two small parts: the ZIP comes by itself, with them only
 await js(`window.__zip = []; HTMLAnchorElement.prototype.click = function () { const n = this.download; fetch(this.href).then((r) => r.arrayBuffer()).then((b) => window.__zip.push(n + " " + new TextDecoder("latin1").decode(b).match(/stl\\/\\w+\\.stl/g))); }; true`);
 const h1 = await hash("motor_mount");
 await js(`document.querySelector("#expAll").click(); for (const n of ["hinges", "motor_mount"]) document.querySelector("#x-" + n + " input").click(); window.__label = document.querySelector("#expRun").textContent; document.querySelector("#expRun").click(); true`);
-if ((await js(`window.__label`)) !== "Download 2 parts (ZIP)") fail("the button: " + await js(`window.__label`));
+if ((await js(`window.__label`)) !== "Download 2 parts") fail("the button: " + await js(`window.__label`));
 await until(`!document.querySelector("#expRun").disabled`, "export", 120);
 const st = await js(`["hinges", "motor_mount", "fin"].map((n) => !document.querySelector("#x-" + n + " .dl").hidden).join() + " " + document.querySelector("#expProg").textContent`);
 await until(`window.__zip.length > 0`, "the ZIP", 60);
@@ -83,22 +91,39 @@ const zipped = await js(`window.__zip.join("; ")`);
 if (!zipped.startsWith("parts_test.zip") || !zipped.includes("stl/hinges.stl") || !zipped.includes("stl/motor_mount.stl") || zipped.includes("fin.stl")) fail("the ZIP: " + zipped);
 if (!/^true,true,false 2 parts in parts_test.zip/.test(st)) fail("export: " + st);
 if ((await hash("motor_mount")) === h1) fail("the preview does not show the exported STL");
-// the same parts as a Bambu Studio project (the STLs are there already): two plates, for the printer chosen
-await js(`window.__zip = []; const p = document.querySelector("#expPrinter"); window.__printers = p.options.length; p.value = "P1S"; p.dispatchEvent(new Event("change")); document.querySelector("#expBambu").click(); true`);
-await until(`window.__zip.length > 0 && !document.querySelector("#expBambu").disabled`, "the Bambu Studio project", 60);
-const bam = await js(`window.__zip.join("; ") + " | " + document.querySelector("#expProg").textContent + " | " + window.__printers + " " + localStorage.getItem("fw-printer")`);
-if (!/^parts_test_bambu\.3mf null \| 2 print plates for the P1S in parts_test_bambu\.3mf \| 1\d P1S$/.test(bam)) fail("the Bambu Studio project: " + bam);
-// and as PrusaSlicer projects: TPU and PETG are two files, in a ZIP
-await js(`window.__zip = []; const q = document.querySelector("#expPrusaPrinter"); window.__printers = q.options.length; q.value = "MK4S"; q.dispatchEvent(new Event("change")); document.querySelector("#expPrusa").click(); true`);
-await until(`window.__zip.length > 0 && !document.querySelector("#expPrusa").disabled`, "the PrusaSlicer project", 60);
-const pru = await js(`window.__zip.join("; ") + " | " + document.querySelector("#expProg").textContent + " | " + window.__printers + " " + localStorage.getItem("fw-prusa")`);
-if (!/^parts_test_prusa\.zip .*\| 2 PrusaSlicer projects \(2 beds\) for the MK4S in parts_test_prusa\.zip \| 11 MK4S$/.test(pru)) fail("the PrusaSlicer project: " + pru);
+// the same parts (the STLs are there already) as a Bambu Studio project: two plates
+const get = async (v, what) => {
+  await choose(v); await js(`window.__zip = []; document.querySelector("#expRun").click(); true`);
+  await until(`window.__zip.length > 0 && !document.querySelector("#expRun").disabled`, what, 60);
+  return js(`window.__zip.join("; ") + " | " + document.querySelector("#expProg").textContent + " | " + document.querySelector("#expWhat").textContent.slice(0, 32)`);
+};
+const bam = await get("bambu:P1S", "the Bambu Studio project");
+if (!/^parts_test_bambu\.3mf null \| 2 print plates for the P1S in parts_test_bambu\.3mf .*\| You get a Bambu Studio project /.test(bam)) fail("the Bambu Studio project: " + bam);
+// STL files only: again
+const stl = await get("stl", "the STL files");
+if (!/^parts_test\.zip .*\| You get a ZIP with one STL /.test(stl)) fail("the STL files: " + stl);
 
 // another design: the STLs go, the previews follow
 const d0 = await js(`document.querySelector("#x-fin .dims").textContent`);
 await setParam("fin_h", 60);
 await until(`document.querySelector("#x-fin .dims").textContent !== ${JSON.stringify(d0)} && ${drawn}`, "previews of the changed design", 120);
 if (!(await js(`document.querySelector("#x-hinges .dl").hidden`))) fail("STLs of the old design kept");
+
+// a Prusa printer: its models only, and its download; another brand: the STL files, no choice
+await choose("bambu:P1S");
+await setParam("bed", "[250, 210, 220]");
+await until(`document.querySelector("#expPrinter").value.startsWith("prusa:")`, "the Prusa printers", 60);
+const l2 = await list();
+if (!l2.startsWith("prusa:MK4S | ") || l2.includes("bambu") || !l2.includes("prusa:XL") || l2.includes("prusa:MINI") || !l2.endsWith(" | false | PrusaSlicer project | 1")) fail("the Prusa printers: " + l2);
+await js(`{ const a = document.querySelector("#expAll"); a.checked = false; a.dispatchEvent(new Event("change")); } for (const n of ["hinges", "motor_mount"]) document.querySelector("#x-" + n + " input").click(); true`);
+const pru = await get("prusa:MK4S", "the PrusaSlicer projects");
+if (!/^parts_test_prusa\.zip .*\| You get PrusaSlicer projects /.test(pru)) fail("the PrusaSlicer projects: " + pru);
+const stl2 = await get("stl", "the STL files for a Prusa printer");
+if (!/^parts_test\.zip .*\| You get a ZIP with one STL /.test(stl2)) fail("the STL files for a Prusa printer: " + stl2);
+await setParam("bed", "[220, 220, 250]");
+await until(`document.querySelector("#expFormatRow").hidden`, "another brand's printer", 60);
+const l3 = await js(`document.querySelector("#expPrinterRow").hidden + " " + document.querySelector("#expWhat").textContent.slice(0, 31)`);
+if (l3 !== "true You get a ZIP with one STL file") fail("another brand's printer: " + l3);
 
 console.log(`parts e2e: ok (${cards.length} previews)`);
 chrome.kill();

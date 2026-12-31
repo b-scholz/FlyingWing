@@ -110,7 +110,7 @@ for (const s of ["/Helvetica-Bold", "/Symbol"]) if (!ps.includes(s)) fail("pdf l
 for (const s of ["rep_test: design report", "1 Overview", "3 Weights and balance", "rep_test: performance", "1 / " + pages]) if (!words.includes(s)) fail("pdf lacks " + s);
 
 // the ZIP (of one small part) carries both too
-await js(`window.__dl = {}; document.querySelector('#tabs [data-tab="export"]').click(); document.querySelector("#expAll").click(); document.querySelector("#x-hinges input").click(); document.querySelector("#expRun").click(); true`);
+await js(`window.__dl = {}; document.querySelector('#tabs [data-tab="export"]').click(); { const p = document.querySelector("#expFormat"); p.value = "stl"; p.dispatchEvent(new Event("change")); } document.querySelector("#expAll").click(); document.querySelector("#x-hinges input").click(); document.querySelector("#expRun").click(); true`);
 await until(`Object.keys(window.__dl).length >= 1`, "zip", 180);
 const zipb = Buffer.from((await js(`window.__dl`))["rep_test.zip"] || "", "base64").toString("latin1");
 for (const s of ["rep_test/report.html", "rep_test/report.pdf", "rep_test/report.txt"]) if (!zipb.includes(s)) fail("zip lacks " + s);
