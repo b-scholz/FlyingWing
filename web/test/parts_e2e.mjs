@@ -88,6 +88,11 @@ await js(`window.__zip = []; const p = document.querySelector("#expPrinter"); wi
 await until(`window.__zip.length > 0 && !document.querySelector("#expBambu").disabled`, "the Bambu Studio project", 60);
 const bam = await js(`window.__zip.join("; ") + " | " + document.querySelector("#expProg").textContent + " | " + window.__printers + " " + localStorage.getItem("fw-printer")`);
 if (!/^parts_test_bambu\.3mf null \| 2 print plates for the P1S in parts_test_bambu\.3mf \| 1\d P1S$/.test(bam)) fail("the Bambu Studio project: " + bam);
+// and as PrusaSlicer projects: TPU and PETG are two files, in a ZIP
+await js(`window.__zip = []; const q = document.querySelector("#expPrusaPrinter"); window.__printers = q.options.length; q.value = "MK4S"; q.dispatchEvent(new Event("change")); document.querySelector("#expPrusa").click(); true`);
+await until(`window.__zip.length > 0 && !document.querySelector("#expPrusa").disabled`, "the PrusaSlicer project", 60);
+const pru = await js(`window.__zip.join("; ") + " | " + document.querySelector("#expProg").textContent + " | " + window.__printers + " " + localStorage.getItem("fw-prusa")`);
+if (!/^parts_test_prusa\.zip .*\| 2 PrusaSlicer projects \(2 beds\) for the MK4S in parts_test_prusa\.zip \| 11 MK4S$/.test(pru)) fail("the PrusaSlicer project: " + pru);
 
 // another design: the STLs go, the previews follow
 const d0 = await js(`document.querySelector("#x-fin .dims").textContent`);

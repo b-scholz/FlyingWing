@@ -161,12 +161,17 @@
           <label><input type="checkbox" id="expAll" checked> all parts</label>
           <span class="slicer"><button id="expBambu" class="big" title="a project for Bambu Studio: every part on a print plate with its print settings, ready to slice">Bambu Studio project</button>
             <label>for <select id="expPrinter" aria-label="Bambu Lab printer"></select></label></span>
+          <span class="slicer"><button id="expPrusa" class="big" title="projects for PrusaSlicer 2.9 or later, one per material: every part on a bed with its print settings, ready to slice">PrusaSlicer project</button>
+            <label>for <select id="expPrusaPrinter" aria-label="Prusa printer"></select></label></span>
           <span id="expProg"></span>
         </div>
         <details class="hint"><summary>Options and how it works</summary>
           <p><b>Bambu Studio project:</b> a .3mf file to open in Bambu Studio and slice. Every LW-PLA part stands on a plate of its own in spiral vase mode, with a brim, a skirt, its line width and
             the bottom layers it needs; the PLA parts share plates; the TPU hinges and the PETG motor mount have their own. Filament 1 is set to Bambu PLA Aero: with another LW-PLA choose your own
             filament there (its temperature and flow). Look at the preview of a wing part before printing: its ribs and tubes must be there.</p>
+          <p><b>PrusaSlicer project:</b> a ZIP with .3mf files to open in PrusaSlicer 2.9 or later. PrusaSlicer has one filament and one vase setting per project, so there is one for each material:
+            the LW-PLA parts one per bed (at most 9 beds, then another file), the PLA parts together, the TPU hinges, the PETG motor mount. PrusaSlicer has no preset for LW-PLA: the project
+            sets 220 °C and a flow of 0.6 as a start, set your filament's own values. The MK4S and CORE One entries are for the high-flow nozzle they come with, unless the name says otherwise.</p>
           <p>The ZIP holds the STL files, the design and its report. The previews show each part as it stands on the print bed: first its outer shape, then the STL itself with its slits, ribs
             and holes. Drag to turn, click to enlarge. Every part is evaluated to a CSG tree by the engine and rendered by OpenSCAD
             (WebAssembly, Manifold backend) in this browser - no server, nothing uploaded.</p>
