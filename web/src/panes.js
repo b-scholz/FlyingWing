@@ -1,5 +1,5 @@
 // =====================================================================
-//  The page's three panes: drag the splitters between them to set their widths (kept in this browser)
+//  The page's three panes: side by side on a wide screen, one or two at a time on a phone or tablet
 // =====================================================================
 //  main is a grid  params | splitter | 3D view | splitter | tabs ; the outer panes' widths are the CSS variables --pl and
 //  --pr, the view takes the rest. Arrow keys move a focused splitter, a double click brings the default width back.
@@ -7,7 +7,36 @@
 const KEY = "fw-panes";
 const MIN = { pl: 220, pr: 300 }, VIEW = 260;          // px: smallest panes, room left for the view
 
-export function initPanes(main) {
+// The layout by the size of the window (html[data-layout], style.css):
+//   three  all panes, with splitters
+//   two    tablets, a phone held sideways: the 3D view and one of the others - beside it (a rail of buttons at the left), or
+//          under it on an upright screen (html[data-stack], the buttons at the bottom)
+//   one    an upright phone: one pane, the buttons at the bottom
+// main[data-pane]: the pane chosen by the buttons: params, view (alone) or right
+const layoutOf = (w, h) => (w <= 640 ? "one" : w <= 1050 ? "two" : "three");
+let host = null, shown = () => {};
+export const layout = () => document.documentElement.dataset.layout;
+export function showPane(name) {
+  host.dataset.pane = name;
+  for (const b of host.querySelectorAll("#paneBar button")) { b.classList.toggle("on", b.dataset.show === name); b.setAttribute("aria-pressed", b.dataset.show === name); }
+  shown(name);
+}
+function initLayout(main, onShow) {
+  host = main;
+  const root = document.documentElement;
+  const lay = () => {
+    const old = root.dataset.layout, now = layoutOf(innerWidth, innerHeight), stack = now === "two" && innerHeight > innerWidth;
+    root.dataset.layout = now; root.toggleAttribute("data-stack", stack);
+    if (old !== now) shown(main.dataset.pane);
+  };
+  lay(); shown = onShow; addEventListener("resize", lay);
+  for (const b of main.querySelectorAll("#paneBar button")) b.addEventListener("click", () => showPane(b.dataset.show));
+  showPane(layout() === "one" ? "view" : "right");
+}
+
+// onShow(pane): after a pane was chosen, or the layout has changed
+export function initPanes(main, onShow = () => {}) {
+  initLayout(main, onShow);
   let w = {};
   try { w = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* the default widths */ }
   const pane = { pl: main.querySelector("#params"), pr: main.querySelector("#right") };
@@ -26,7 +55,7 @@ export function initPanes(main) {
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(w)); } catch { /* not kept */ } };
   // (a smaller window: the kept widths must still leave room for the view)
   function fit() {
-    if (wide()) return;
+    if (wide() || layout() !== "three") return;
     const over = (w.pl ?? width("pl")) + (w.pr ?? width("pr")) + VIEW + 12 - main.clientWidth;
     if (over > 0) {
       const pr = w.pr ?? width("pr"), a = Math.min(over, Math.max(0, pr - MIN.pr));

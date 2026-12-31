@@ -61,6 +61,9 @@ optimiser's result is in the design, all its parts are exported.
   *Advanced* has the single tools with their logs, opens any design file and reloads `lib/`, `designs/` and
   `airfoils/`. Open the page from the server or from disk (it finds the server there); the server refuses the page on github.io.
 * **Panes**: drag the bars beside the 3D view to change the widths of the settings and the figures (double click: default; kept in the browser; `src/panes.js`).
+* **Phones and tablets**: up to 1050 px of width a bar with three buttons (*Settings*, *3D view*, *Analysis*; the last one is named after the step) replaces the splitters. An upright phone
+  shows one pane at a time; a phone held sideways or a small tablet shows the 3D view beside the settings or the analysis, an upright tablet above them. One finger turns the aircraft, two move and zoom;
+  a tap on a figure shows its value; a tap on "checks failed" goes to the checks. The optimiser and the STL export run on the device itself, so a computer is faster for them.
 
 Without the server, the downloaded `.scad` goes into `designs/` of the repository: `make DESIGN=designs/<name>.scad
 report` then adds what needs Python (VLM, FEM, print checks, renders, the report documents).
@@ -76,6 +79,7 @@ make report-e2e   # the design report and its downloads (HTML, PDF, ZIP) in head
 make flight-check # the flight, load, carbon rod and hinge estimates against closed forms and the desktop tools' results; the openings (fin groove, hatch) in the part previews (CI)
 make parts-e2e    # the view menu and the part previews of the Print step (turn, enlarge, export as a ZIP, design change) in headless Chrome
 make ui-e2e       # the wizard's pages, the settings, menus and steps, the repair wizard and its Undo, in headless Chrome
+make mobile-e2e   # the page on emulated phones and tablets: which panes are there, nothing wider than the screen, taps, turning the device, in headless Chrome
 make wizard-e2e   # the wizard's balance (longer nose), the optimiser and Apply on its design, loading the file again, and "Rods and hinges only", in headless Chrome
 make report-parity # the report's text against tools/make_report.py on the same data, every design (CI)
 ```

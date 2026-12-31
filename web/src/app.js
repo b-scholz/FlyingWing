@@ -27,7 +27,7 @@ import { CHECK_GROUPS, cleanLines, isFail, isWarn, parseChecks, printFit } from 
 import { LAT_SNIPPET } from "./lateral.js";
 import { BALANCE_VALUES, balance as balanceDesign, controlPartners, openWizard } from "./wizard.js";
 import { initServer } from "./server.js";
-import { initPanes } from "./panes.js";
+import { initPanes, layout, showPane } from "./panes.js";
 import { settingRows } from "./settings.js";
 
 const $ = (s) => document.querySelector(s);
@@ -468,7 +468,10 @@ async function showFigures() {
 // hover texts of the figures (figSvg: data-tip)
 function initTips() {
   const tip = $("#tip");
-  document.addEventListener("pointermove", (e) => {
+  // (with a finger: a tap shows the text, a tap elsewhere or scrolling hides it)
+  document.addEventListener("scroll", () => { tip.hidden = true; }, true);
+  for (const ev of ["pointermove", "pointerdown"]) document.addEventListener(ev, (e) => {
+    if (e.pointerType === "touch" && ev === "pointermove") return;
     const t = e.target.dataset?.tip;
     tip.hidden = !t;
     if (!t) return;
@@ -903,6 +906,7 @@ function showTab(name) {
   for (const b of document.querySelectorAll("#tabs button")) { b.classList.toggle("on", b.dataset.tab === step); if (b.dataset.tab === step) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); }
   for (const t of document.querySelectorAll(".tab")) t.hidden = t.id !== `t-${name}`;
   document.querySelector("main").classList.toggle("wide", name === "report" || name === "export");      // these need the room of the 3D view
+  $("#paneRight").textContent = { summary: "Analysis", report: "Report", optimise: "Optimise", export: "Print", help: "Help" }[name];
   if (name === "optimise" && !$("#t-server").hidden) server?.renderTarget();
   if (name === "report") showReport();
   if (name === "summary") showFigures();
@@ -915,7 +919,10 @@ function initMenus() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") for (const m of menus) if (m.open) { m.open = false; m.querySelector("summary").focus(); } });
 }
 function init() {
-  initPanes(document.querySelector("main"));
+  // (a pane hidden on a phone has no size: its part previews are drawn when it is shown)
+  initPanes(document.querySelector("main"), (pane) => { $("#tip").hidden = true; if (pane === "right") for (const pv of previews.view.values()) pv.draw(); });
+  const toResults = () => { if ($("#status").className === "warn" || $("#status").className === "err") { showTab("summary"); showPane("right"); } };
+  $("#status").onclick = toResults;
   $("#buildInfo").textContent = BUILD_INFO;
   // the wizard checks each configuration: the design report in the optimiser's worker pool, no geometry
   const wizardEval = async (base, overrides, front = false) => {
@@ -932,7 +939,7 @@ function init() {
       state.base = r.base; state.overrides = r.overrides; state.name = r.name; state.title = r.title; state.blocks = "";
       $("#dname").value = state.name; $("#dtitle").value = state.title;
       state.stls.clear();
-      startHere(); loadBase(); renderParams(); renderOpt(); state.keepView = false; scheduleEval(0); showTab("summary");
+      startHere(); loadBase(); renderParams(); renderOpt(); state.keepView = false; scheduleEval(0); showTab("summary"); showPane(layout() === "one" ? "view" : "right");
     } });
   $("#dname").value = state.name;
   $("#dname").onchange = (e) => { state.name = e.target.value.replace(/[^\w-]/g, "_") || "my_wing"; e.target.value = state.name; persist(); $("#scadText").textContent = designText(); };
@@ -959,7 +966,7 @@ function init() {
   };
   $("#pfilter").oninput = () => renderParams();
   $("#pchanged").onchange = () => renderParams();
-  for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => showTab(b.dataset.tab);
+  for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => { showTab(b.dataset.tab); showPane("right"); };
   for (const b of document.querySelectorAll("[data-cam]")) b.onclick = () => viewer.view(b.dataset.cam);
   for (const [v, t] of VIEWS) $("#view").append(el("option", { value: v }, t));
   $("#view").value = state.view;
@@ -987,7 +994,7 @@ function init() {
   for (const b of document.querySelectorAll("[data-pcam]")) b.onclick = () => partViewer?.view(b.dataset.pcam);
   $("#partDlg").addEventListener("close", () => partViewer?.clear());
   initTips();
-  $("#expWorkers").value = Math.max(1, Math.min(4, Math.floor(CORES / 2)));
+  $("#expWorkers").value = Math.max(1, Math.min(matchMedia("(pointer: coarse)").matches ? 2 : 4, Math.floor(CORES / 2)));   // (a phone or tablet: little memory for a page)
   loadBase();
   renderParams();
   renderOpt();

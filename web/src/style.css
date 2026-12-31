@@ -202,3 +202,67 @@ button.big { font-size: 15px; font-weight: 600; padding: 7px 26px; }
 a.btn { display: inline-block; border: 1px solid var(--line); border-radius: 4px; padding: 3px 9px; color: var(--ink); text-decoration: none; background: #fff; } a.btn:hover { border-color: var(--accent); }
 #srvSetup li { margin: 6px 0; } #srvSetup pre { background: #f7f9fb; border: 1px solid var(--line); padding: 6px; white-space: pre-wrap; user-select: all; margin: 4px 0; }
 #srvLogBox, #srvExpert { margin-top: 10px; } #srvLogBox summary, #srvExpert summary { cursor: pointer; }
+
+/* ------------------------------------------------------------ phones and tablets (panes.js: html[data-layout], main[data-pane]) */
+#paneBar, .vhint .touch, .onphone { display: none; }
+html:not([data-layout=three]) { overflow: hidden; overscroll-behavior: none; }
+body { height: 100dvh; }
+html:not([data-layout=three]) :is(.split, .xl, header .brand) { display: none; }
+html:not([data-layout=three]) header { gap: 6px 8px; padding: calc(6px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 6px calc(10px + env(safe-area-inset-left)); }
+html:not([data-layout=three]) #dname { width: 100%; } html:not([data-layout=three]) header > label { flex: 1 1 70px; min-width: 0; max-width: 220px; }
+html:not([data-layout=three]) #status { min-width: 0; white-space: nowrap; } html:not([data-layout=three]) #status:is(.warn, .err) { text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+html:not([data-layout=three]) #paneBar { grid-area: bar; display: flex; background: #1d2733; }
+#paneBar button { flex: 1; min-width: 0; border: none; border-radius: 0; background: none; color: #9fb0c3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 2px; font-size: 11.5px; min-height: 50px; }
+#paneBar button.on { color: #fff; background: #2b3746; box-shadow: inset 0 3px 0 var(--accent); }
+#paneBar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+html:not([data-layout=three]) #params { grid-area: side; border: none; } html:not([data-layout=three]) #right { grid-area: side; border: none; } html:not([data-layout=three]) main #center { grid-area: view; }
+html:not([data-layout=three]) :is(#params, #right, main #center) { overflow: hidden; }
+/* which panes are there */
+html:not([data-layout=three]) main[data-pane=params] #right, html:not([data-layout=three]) main[data-pane=right] #params, html:not([data-layout=three]) main[data-pane=view] :is(#params, #right),
+html[data-layout=one] main:not([data-pane=view]) #center { display: none; }
+html:not([data-layout=three]) main:is([data-pane=view], [data-pane=params]) #center { display: flex; }
+html[data-layout=one] main[data-pane=params] #center { display: none; }
+/* one: an upright phone; also a pane that takes all the room in the layout of two */
+html:not([data-layout=three]) main { grid-template: "side" minmax(0, 1fr) "bar" auto / minmax(0, 1fr); }
+html:not([data-layout=three]) main[data-pane=view] { grid-template-areas: "view" "bar"; }
+html:not([data-layout=three]) #paneBar { padding-bottom: env(safe-area-inset-bottom); }
+/* two, upright: the view above the other pane */
+html[data-stack] main:is([data-pane=params], [data-pane=right]:not(.wide)) { grid-template: "view" minmax(0, 42fr) "side" minmax(0, 58fr) "bar" auto / minmax(0, 1fr); }
+html[data-stack] #settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } html[data-stack] #settings h4 { grid-column: 1 / -1; }
+html[data-stack] :is(#params, #right) { border-top: 1px solid var(--line); }
+/* two, sideways: the buttons at the left, the view, the other pane */
+html[data-layout=two]:not([data-stack]) main { grid-template: "bar side" minmax(0, 1fr) / auto minmax(0, 1fr); padding-right: env(safe-area-inset-right); }
+html[data-layout=two]:not([data-stack]) main[data-pane=view] { grid-template-areas: "bar view"; }
+html[data-layout=two]:not([data-stack]) main:is([data-pane=params], [data-pane=right]:not(.wide)) { grid-template: "bar view side" minmax(0, 1fr) / auto minmax(0, 1fr) clamp(290px, 46%, 440px); }
+html[data-layout=two]:not([data-stack]) #paneBar { flex-direction: column; justify-content: center; padding: 0 0 0 env(safe-area-inset-left); }
+html[data-layout=two]:not([data-stack]) #paneBar button { flex: 0 1 74px; width: 66px; } html[data-layout=two]:not([data-stack]) #paneBar button.on { box-shadow: inset 3px 0 0 var(--accent); }
+html[data-layout=two]:not([data-stack]) :is(#params, #right) { border-left: 1px solid var(--line); }
+html[data-layout=one] #tabs { order: 9; flex: 1 0 100%; margin: 0; justify-content: space-between; gap: 2px; }
+html[data-layout=one] #tabs .plain { margin-left: 0; }
+#viewer { overflow: hidden; }
+html:not([data-layout=three]) .menu .pop { max-width: calc(100vw - 24px); max-height: calc(100dvh - 110px); overflow: auto; } html:not([data-layout=three]) #viewMenu .pop { left: auto; right: 0; }
+html:not([data-layout=three]) #vtools { flex-wrap: nowrap; } html:not([data-layout=three]) #vtools .sep { display: none; } #vtools select { min-width: 0; } html:not([data-layout=three]) #vtools select { flex: 0 1 260px; } html:not([data-layout=three]) #viewMenu { margin-left: auto; }
+html[data-layout=one] :is(dialog.wizard, #partDlg) { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; padding: calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom)); }
+html[data-layout=one] .wzbody { flex: 1; } html[data-layout=one] :is(.wzcards, .wzcards:has(> :nth-child(4))) { grid-template-columns: minmax(0, 1fr); }
+html[data-layout=one] .wzfoot #wzVerdict { order: -1; flex: 1 0 100%; }
+html[data-layout=one] .srvcard, html[data-layout=one] #srvOut { overflow-x: auto; }
+/* a phone held sideways: little height */
+@media (max-height: 480px) {
+  html[data-layout=two] header { padding-top: calc(3px + env(safe-area-inset-top)); padding-bottom: 3px; flex-wrap: nowrap; } html[data-layout=two] header > label { max-width: 110px; }
+  html[data-layout=two] #tabs { gap: 0; } html[data-layout=two] #tabs span, html[data-layout=two] #tabs button:not(.done) i { display: none; } html[data-layout=two] #tabs button { padding: 4px 9px; gap: 4px; } html[data-layout=two] #tabs .plain { margin-left: 0; }
+  .vhint { display: none; } dialog.wizard { max-height: 100dvh; padding: 10px 16px; }
+}
+/* fingers: larger targets; 16 px in the fields, or Safari zooms into the page */
+@media (pointer: coarse) {
+  body { font-size: 14px; -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+  button, a.btn, .menu > summary, .pfoot .dl { min-height: 36px; padding-left: 11px; padding-right: 11px; } #tabs button { min-height: 34px; }
+  input:not([type=checkbox], [type=radio], [type=range]), select, textarea, .pin > input[type=text], .pin > input[type=number], .pin > select, .pin > textarea { font-size: 16px; min-height: 36px; }
+  input[type=checkbox], input[type=radio] { width: 20px; height: 20px; flex: none; } .choice input { width: auto; height: auto; }
+  .menu > summary { display: flex; align-items: center; white-space: pre; padding-top: 0; padding-bottom: 0; }
+  details:not(.menu) > summary { padding-top: 8px; padding-bottom: 8px; } .afgrid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; } .form { gap: 8px; }
+  .prow label small { -webkit-line-clamp: none; }
+  .split::before { content: ""; position: absolute; inset: 0 -10px; z-index: 4; }
+  .onphone { display: block; } .vhint .mouse { display: none; } .vhint .touch { display: inline; }
+  .pcard canvas { touch-action: pan-y; }                                 /* (a finger up or down scrolls the list, sideways turns the part) */
+  .tab, #plist, .wzbody { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+}
