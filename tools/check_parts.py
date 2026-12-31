@@ -7,9 +7,10 @@ geometry   every STL: not empty, closed and consistently oriented (each edge in 
            once in each direction; pairs of the same triangle facing both ways cancel), positive volume, lying on the bed (z min = 0), print height and
            footprint within the bed (straight or turned 45 deg); plus every fit / print check of the
            design report (TOO TALL, DOES NOT FIT, TOO THIN, TOO SMALL, UNSTABLE, FAIL; OUTSIDE = warning)
-vase       every vase-mode part: sliced every --step mm over its print height; each layer, shrunk by half
-           the part's extrusion width (as the slicer places its perimeter, like tools/vase_check.py), must
-           be ONE island, otherwise spiral mode cannot print it with one continuous line; and it must stand on
+vase       every vase-mode part: sliced every --step mm over its print height, at the middle of the slicer's layers; each
+           layer's outline, shrunk by half the part's extrusion width (as the slicers place their line: corners mitred, shrink()),
+           must be ONE island, otherwise spiral mode cannot print it with one continuous line (one or two layers that lose less than
+           SPECK mm2 of it pass); and it must stand on
            the layer below (spiral mode prints the outline only - a line one extrusion width wide along it):
              overhang          the line's band outside the band below grown by step x tan(--overhang, 45 deg) + half a
                                line (a line resting on half the line below holds), more than --overhang-area mm2
@@ -19,7 +20,8 @@ vase       every vase-mode part: sliced every --step mm over its print height; e
                                starts across the section), or at one end <= 4 line widths (a short cantilever: a
                                staggered web leaving the skin); the fuselage's root-face caps (beyond |Y| = bw: cut
                                off) are not checked
-               (enclosed voids smaller than one line both ways are ignored: no line goes round them)
+             enclosed void     spiral mode prints a layer's outline only: a void closed all round gets no wall. More than
+                               VOID_AREA mm2 above the first 3 mm fails (a socket or a tube without its wall)
              unsupported island  a piece of the layer that touches nothing of the layer below (starts in the air)
 
 usage: python tools/check_parts.py [geometry] [vase] [--stl stl] [--design designs/wing1860_fin_motor.scad]
@@ -126,6 +128,10 @@ def geometry(name, path, bed):
         errs.append(f"too tall ({h:.1f} > {bed[2]:g})")
     if fit == "NO":
         errs.append(f"footprint {w:.0f} x {t:.0f} does not fit")
+    if not is_vase(base(name)):
+        gap = [z for z in np.arange(0.1, h - 0.2, 0.2) if not ((T[:, :, 2].min(1) - lo[2] < z) & (T[:, :, 2].max(1) - lo[2] > z)).any()]
+        if gap:
+            errs.append(f"nothing to print at {gap[0]:.1f} mm: what is above hangs in the air")
     return dict(name=name, ok=not errs, msg="; ".join(errs) or "ok", tris=len(T), vol=vol/1000, size=(w, t, h), fit=fit)
 
 
@@ -172,26 +178,95 @@ def slice_loops(T, z):
     return loops
 
 
-WAIST = 5/6                # of a line width: 0.5 mm of a 0.6 mm line, 0.375 of 0.45
+MITRE = 3                  # the slicers' (Clipper's) limit: a corner is mitred up to this many times the offset, a sharper one cut square
+
+
+def shrink(g, d):
+    """g shrunk by d the way the slicers place the line (Clipper, mitred corners): at a corner that points into the material the
+    line keeps clear of the mitre's tip as well, which can pinch a wall that a round or bevelled offset leaves whole."""
+    from shapely import union_all
+    from shapely.geometry import Polygon
+    from shapely.geometry.polygon import orient
+    h = g.simplify(0.005)                               # (corners of slivers a few um long are none: the slicers simplify the outline too)
+    g = h if h.is_valid and not h.is_empty else g
+    s = g.buffer(-d, join_style="bevel")
+    if s.is_empty:
+        return s
+    tips = []
+    for q in getattr(g, "geoms", [g]):
+        q = orient(q)                                   # material on the left of every ring
+        for ring in [q.exterior, *q.interiors]:
+            P = np.asarray(ring.coords)[:-1]
+            P = P[np.hypot(*(P - np.roll(P, 1, 0)).T) > 1e-7]
+            if len(P) < 3:
+                continue
+            e = np.roll(P, -1, 0) - P; e /= np.hypot(*e.T)[:, None]      # edge i: P[i] -> P[i + 1]
+            a = np.roll(e, 1, 0); cr = a[:, 0]*e[:, 1] - a[:, 1]*e[:, 0]; dt = np.einsum("ij,ij->i", a, e)
+            for i in np.where((cr < 0) & (np.arctan2(-cr, dt) > np.radians(10)))[0]:   # (turning right: the corner points into the material)
+                n0, n1 = np.array([-a[i, 1], a[i, 0]]), np.array([-e[i, 1], e[i, 0]])
+                m = n0 + n1; w = np.hypot(*m)
+                if w*MITRE >= 2:                         # tip at d/cos(half the turn), w = 2 cos(half the turn)
+                    c = [P[i] + 2*d*m/w**2]
+                else:                                    # square: a flat side at the distance d
+                    u = a[i] - e[i]; u /= np.hypot(*u); k = d*np.tan(np.arctan2(-cr[i], dt[i])/4)
+                    c = [P[i] + d*n0 + k*a[i], P[i] + d*n1 - k*e[i]]
+                k = Polygon([P[i], P[i] + d*n0, *c, P[i] + d*n1])
+                if k.is_valid and k.area > 0:
+                    tips.append(k)
+    return s.difference(union_all(tips)) if tips else s
+
+
+WAIST = 0.998              # of a line width: a waist this wide still counts as whole (rounding; Bambu Studio parts it at 0.99)
+
+
+def layer(T, z):
+    """The layer at z (even-odd filled), None if empty."""
+    from shapely.geometry import Polygon
+    polys = [Polygon(l).buffer(0) for l in slice_loops(T, z)]
+    polys = [p for p in polys if p.area > 1e-6]
+    return reduce(lambda a, b: a.symmetric_difference(b), sorted(polys, key=lambda p: -p.area)) if polys else None
+
+
+def outline(g):
+    """g without its enclosed voids: in spiral mode the slicers print a layer's outline only, no line goes round a void."""
+    from shapely import union_all
+    from shapely.geometry import Polygon
+    return union_all([Polygon(q.exterior) for q in getattr(g, "geoms", [g])])
+
+
+def pieces(g, lw):
+    """The islands of g after shrinking by half the line width (specks no line can be laid in do not count)."""
+    cut = lambda d: [q for e in [shrink(g, d)] for q in getattr(e, "geoms", [e]) if q.area > lw*lw]
+    isl = cut(lw/2)
+    if len(isl) > 1 and len(cut(WAIST*lw/2)) == 1:
+        isl = cut(WAIST*lw/2)
+    return isl
+
+
+def lost(isl):
+    """mm2 (of the shrunk area) of the islands beside the largest one: what spiral mode leaves out"""
+    return sum(q.area for q in isl) - max((q.area for q in isl), default=0)
+
+
+SPECK = 3.0                # mm2: a layer or two that lose less than this do not matter (the line above bridges it)
+
+
+def broken(rows, losses):
+    """The layers of rows (z, islands, area) that count as not one island: not those that only lose a SPECK, unless three or more in a row do."""
+    out, run = [], []
+    for r, a in [*zip(rows, losses), (None, 0)]:
+        if r is not None and r[1] > 1:
+            run.append((r[0], r[1], a))
+            continue
+        out += [(z, n) for z, n, a in run if len(run) >= 3 or a > SPECK]
+        run = []
+    return out
 
 
 def section(T, z, lw):
     """The layer at z (even-odd filled) and its islands after shrinking by half the line width."""
-    from shapely.geometry import Polygon
-    polys = [Polygon(l).buffer(0) for l in slice_loops(T, z)]
-    polys = [p for p in polys if p.area > 1e-6]
-    if not polys:
-        return None, []
-    g = reduce(lambda a, b: a.symmetric_difference(b), sorted(polys, key=lambda p: -p.area))   # even-odd fill
-    # = OpenSCAD offset(delta, chamfer=true); mitre would stretch slit tips; specks no line can be laid in do not count
-    cut = lambda d: [q for e in [g.buffer(-d, join_style="bevel")] for q in getattr(e, "geoms", [e]) if q.area > lw*lw/4]
-    isl = cut(lw/2)
-    if len(isl) > 1:
-        # a waist a little under one line (a fin's last layers, the layer in which a skin steps sideways): the slicer prints the
-        # line narrower there and runs on, down to WAIST of its width
-        narrow = cut(WAIST*lw/2)
-        isl = narrow if len(narrow) < len(isl) else isl
-    return g, isl
+    g = layer(T, z)
+    return g, pieces(g, lw) if g is not None else []
 
 
 def islands(T, z, lw):
@@ -285,14 +360,22 @@ def support_raw(g, gp, lw, step, deg=None, amin=None, bmax=None):
     return (area if area > amin else 0.0), len(lone), [sp for _, sp in bridges], show
 
 
+VOID_AREA = 20.0          # mm2: an enclosed void this large above the first layers is a wall the design counts on
+
+
 def vase(name, path, lw, step, deg=None, amin=None, bmax=None, xlim=None):
+    from shapely.geometry import Polygon
     T = load_stl(path)
     z0, z1 = T[:, :, 2].min(), T[:, :, 2].max()
-    zs = np.arange(z0 + 0.3, z1 - 0.3, step) + 0.0137          # off the vertex heights
-    rows, ovh, lone, gp, worst_ov, brs = [], [], [], None, None, []
+    zs = np.arange(z0 + 0.3, z1 - 0.3, step) + 1e-4            # (the slicers cut a layer at its middle: 0.1, 0.3, ... at 0.2 mm)
+    rows, losses, ovh, lone, gp, worst_ov, brs, voids = [], [], [], [], None, None, [], []
     for z in zs:
-        g, isl = section(T, z, lw)
-        rows.append((z, len(isl), g.area if g is not None else 0.0))
+        g = layer(T, z); isl = []
+        if g is not None:
+            h = max((Polygon(r).area for q in getattr(g, "geoms", [g]) for r in q.interiors), default=0)
+            if h > 1: voids.append((z, h))
+            g = outline(g); isl = pieces(g, lw)
+        rows.append((z, len(isl), g.area if g is not None else 0.0)); losses.append(lost(isl))
         gs = g
         if xlim is not None and g is not None:            # (body parts: without the root-face caps beyond |Y| = bw, cut off)
             from shapely.geometry import box
@@ -305,9 +388,12 @@ def vase(name, path, lw, step, deg=None, amin=None, bmax=None, xlim=None):
         if free is not None and (worst_ov is None or a_ov > worst_ov[1]):
             worst_ov = (z, a_ov, g, free)
         gp = gs
-    bad = [(z, n) for z, n, a in rows if n > 1]
-    v = dict(name=name, lw=lw, height=z1 - z0, z0=z0, rows=rows, bad=bad, overhang=ovh, unsupported=lone, bridges=brs,
-             ok=not bad and not ovh and not lone)
+    bad = broken(rows, losses)
+    # (openings through the bottom layers - the rods' holes in the root face - are voids there: the layers above print their walls)
+    void = [(z, a) for z, a in voids if a > VOID_AREA and z - z0 > 3]
+    void = void if len(void)*step > 0.5 else []            # (one or two layers without it do not matter)
+    v = dict(name=name, lw=lw, height=z1 - z0, z0=z0, rows=rows, bad=bad, overhang=ovh, unsupported=lone, bridges=brs, void=void,
+             ok=not bad and not ovh and not lone and not void)
     if worst_ov is not None:                            # the worst overhang layer, for the failure diagram
         shape = lambda G: [list(q.exterior.coords) for q in getattr(G, "geoms", [G]) if q.area > 0]
         v["worst_overhang"] = dict(z=worst_ov[0] - z0, area=worst_ov[1], outline=shape(worst_ov[2]), free=shape(worst_ov[3]))
@@ -366,7 +452,8 @@ def plot(G, Vs, bed, out):
             a.scatter(zo, np.full(len(zo), k), s=40, color=WARN, marker="|", linewidths=2)
             why = [f"{len(v['bad'])} layers with 2+ islands" if v["bad"] else "",
                    f"{len(v['overhang'])} overhanging" if v["overhang"] else "",
-                   f"{len(v['unsupported'])} unsupported" if v["unsupported"] else ""]
+                   f"{len(v['unsupported'])} unsupported" if v["unsupported"] else "",
+                   f"{len(v['void'])} with a void" if v["void"] else ""]
             lab = f"✓ {len(v['rows'])} layers" if v["ok"] else "✗ " + ", ".join(w for w in why if w)
             a.annotate(lab, (v["height"], k), xytext=(4, 0), textcoords="offset points", va="center",
                        color=INK2 if v["ok"] else BAD, fontsize=7)
@@ -483,6 +570,9 @@ def main():
                 lines.append(f"{'':26}z {z - v['z0']:7.2f} mm: overhang, {ar:.1f} mm2 of line (~{ar/v['lw']:.0f} mm) beyond {a.overhang:g} deg")
             if len(v["overhang"]) > 8:
                 lines.append(f"{'':26}... {len(v['overhang']) - 8} more overhanging layers")
+            if v["void"]:
+                area = max(q[1] for q in v["void"])
+                lines.append(f"{'':26}{len(v['void'])} layers from z = {v['void'][0][0] - v['z0']:.1f} mm with an enclosed void (up to {area:.0f} mm2): spiral mode prints no wall round it")
             for z, n in v["unsupported"][:8]:
                 lines.append(f"{'':26}z {z - v['z0']:7.2f} mm: {n} unsupported island{'s' if n > 1 else ''} (nothing below)")
             if len(v["unsupported"]) > 8:

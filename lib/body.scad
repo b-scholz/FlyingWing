@@ -147,10 +147,10 @@ function sp_v(k)      = let(u = rc_u(k), w = [1, 0, 0] - u[0]*u) -unit(w);      
 function sp_tip(k, r) = r*sqrt(2)*sp_v(k);                                              // the V's tip from the axis
 // the V's tip at the root face (X, Z from the exit's centre: the tip line followed along the rod to the face plane)
 function rc_tip(k)    = let(t = sp_tip(k, rc_r(k)), u = rc_u(k), q = t - t[1]/u[1]*u) [q[0], q[2]];
-// a bore of radius r along the rod from a to b (V-shaped for the spars, v)
-module rc_bore(k, a, b, r, v = true) hull() {
+// a bore of radius r along the rod from a to b (V-shaped for the spars, v; tip: the width of its tip)
+module rc_bore(k, a, b, r, v = true, tip = 0.05) hull() {
   cyl_between(a, b, 2*r, $fn = 48);
-  if (v) let(t = sp_tip(k, r)) cyl_between(a + t, b + t, 0.05, $fn = 4);
+  if (v) let(t = sp_tip(k, r), q = t - (tip - 0.05)/2*unit(t)) cyl_between(a + q, b + q, tip, $fn = 4);
 }
 // Fused flanges round the holes that are cut open at assembly (spars, the servo's gear dome). In vase mode the side wall between the
 // cavity and the root face is two lines (the cavity's and the face's) with only the rib webs between: cut flush, a cap would
@@ -234,7 +234,8 @@ function jt_y0(k)  = max(JT_YE[k] - 1, JT_YA[k] - jt_rs(k));
 function jt_r(k)   = min(jt_rs(k) + 0.3, min([for (j = [0:10]) rc_skin(k, lerp(jt_y0(k), bw, j/10))]) - root_cap_t);
 function jt_on(k)  = k < 2 && root_cap && root_flange > 0 && jt_r(k) - 0.3 >= rc_r(k) + 0.8;
 module jt_shape(k, r, m = 0) intersection() {
-  rc_bore(k, rc_pt(k, jt_y0(k) - 2), rc_pt(k, rf_y1(k) + 2), r, true);
+  rc_bore(k, rc_pt(k, jt_y0(k) - 2), rc_pt(k, rf_y1(k) + 2), r, true, 0.4);   // (blunt: the slicers' line keeps clear of a sharp tip's
+                                                             // mitre, too - more than the plate before it has in the layer that cuts it)
   translate([-500, jt_y0(k) - 2, -500]) cube([1000, rf_y1(k) - jt_y0(k) + 2, 1000]);
   rc_xcut(k, m);
   rf_floor(k, jt_y0(k) - 2, rf_y1(k), m);                    // (its aft end: as the flange pocket's)
@@ -262,12 +263,14 @@ function rc_cye(k, d) = max(0, min(rc_h(k), rc_a(k) + root_cap_t - d));         
 function rc_cxf(k)  = let(u = rc_u(k)) (body_lw + 0.3)*abs(u[0]/u[1]) + 0.3;
 // Where no bore runs through it the cap is solid: there it is at most root_cap_t tall in Z (2 fused lines at the cut; taller,
 // the lines would leave a hollow between them). Where a bore piece comes within a line of the face (ahead of the exit, and over
-// its aft end) the cap reaches RC_W past it in Z (a line beside the bore piece; at the cut the bore's own line fills the middle).
-RC_W = body_lw + 0.2;
+// its aft end) the cap reaches RC_W past it in Z (a line beside the bore piece, and room for the bore's own: slicers keep the line
+// clear of the mitred tip of the bore's sharp corner at the face; at the cut the bore's own line fills the middle). Ahead of that
+// it narrows to root_cap_t at 2 mm per mm: in one step the line above it would lie over the hollow.
+RC_W = 2*body_lw + 0.3;
 function rc_s(k)    = let(u = rc_u(k)) max(0.01, abs(u[0]/u[1]));                        // dX/dY of the rod
 function rc_dn(k)   = rc_cx0(k) - body_lw*rc_s(k) - 0.1;                                   // ahead of this: >= a line short of the face
 function rc_coz(k, d) = let(t = root_cap_t, a = rc_a(k))
-    d < rc_cx0(k) + 0.01 ? let(z = rc_ez(k, rc_cx0(k) + 0.01), c = (z[0] + z[1])/2, w = d < rc_dn(k) ? t/2 : RC_W) [c - w, c + w]
+    d < rc_cx0(k) + 0.01 ? let(z = rc_ez(k, rc_cx0(k) + 0.01), c = (z[0] + z[1])/2, w = max(t/2, RC_W - 2*max(0, rc_dn(k) - d))) [c - w, c + w]
   : d <= a ? let(z = rc_ez(k, d), w = max(RC_W, min(t, RC_W + a - d))) [z[0] - w, z[1] + w]
   : d <= a + 0.15 ? [-RC_W, RC_W]                                                        // (the bore reaches the face a little past a)
   : [-t/2, t/2];                                                                         // the outside's Z range
@@ -292,7 +295,8 @@ module rc_voids() { rf_pockets(); rc_bore_voids(); rc_slits(); }
 // the cut would be rough). A slit_w slit in the plane through the axis (horizontal in the layer), from inside the cavity
 // to the plate root_cap_t behind the face, over the bore's whole X range, joins every layer's piece to the cavity (the
 // lines on both sides of it butt-join, as at the rib slits; it stops short of the face, so the plate stays whole).
-function rc_sy0(k) = k == 2 && FS ? rc_y0(k) : min(RC_Y0, cav_a(rc_xf(k) - 0.5) - 1, cav_a(rc_xa(k)) - 1);
+function rc_sy0(k) = k == 2 && FS ? rc_y0(k) - 1 : min(RC_Y0, cav_a(rc_xf(k) - 0.5) - RC_IN, cav_a(rc_xa(k)) - RC_IN);
+RC_IN = 4;                      // (into the cavity: its corners are round, at the rod's height it is narrower than cav_a)
 // body_tail prints nose up, so the slit begins at its aft end xb, over the whole side wall at once: a web from the cavity to
 // the face in one layer. Up to RC_BR that is a bridge; where the wall is wider (more sweep, a wide lifting body) the slit
 // starts further aft at the cavity and grows outward at 45 deg, until the rest is a bridge.
@@ -301,7 +305,7 @@ function rc_web(k) = bw - root_cap_t - cav_a(rc_xa(k)) - RC_BR;                 
 module rc_slits() both_sides() for (k = [0:RC_K]) let(xa = rc_xf(k) - 0.5, xb = rc_xa(k), y1 = bw - root_cap_t)
 {
   if (rc_web(k) > 0) let(xc = xb + rc_web(k) + 1, zf = function(y) rc_pt(k, y)[2])
-    hull() for (p = [[xb - 0.1, rc_sy0(k)], [xb - 0.1, y1 - RC_BR], [xb, y1 - RC_BR], [xc, min(cav_a(xc), cav_a(xb)) - 1.5]])
+    hull() for (p = [[xb - 0.1, rc_sy0(k)], [xb - 0.1, y1 - RC_BR], [xb, y1 - RC_BR], [xc, min(cav_a(xc), cav_a(xb)) - 1.5], [xc, min(cav_a(xc), cav_a(xb)) - RC_IN]])
       translate([p[0], p[1], zf(p[1])]) cube([0.01, 0.01, slit_w], center = true);
   hull() for (y = [rc_sy0(k), y1], x = [xa, xb]) let(p = rc_pt(k, y)) translate([x, y, p[2]]) cube([0.01, 0.01, slit_w], center = true);
   // ahead of the bore: the flange pocket's forward extension (rf_ext), from inside the cavity there

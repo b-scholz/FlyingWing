@@ -254,6 +254,7 @@ Everything a design produces goes to `output/<design>/`: `stl/` (all printable p
 | `make run` | the *Thorough* optimisation, as the *Run* button does it (`tools/pipeline.py`): analyse, optimise, analyse the new design `<name>_opt`, check every part, write its report and build instructions; `RUN_ARGS=--keep-shape` leaves the wing's shape alone (rods and hinges only), `RUN_ARGS=--no-optimise` only analyses |
 | `make report` / `make reports` | the report of `DESIGN` / of every design |
 | `make stl` | all printable parts and `report.txt` |
+| `make plates` | the parts as a Bambu Studio project in `output/<design>/` (`PRINTER="P1S"`; default: the X1 Carbon or A1, by the design's build volume): print plates with all settings, see [Slicer settings](#slicer-settings-vase--spiral-mode) |
 | `make build-guide` | the build instructions (`tools/build_guide.py`) → `build.md` (+ `build.html` with `make report`): every printed part with its STL, material, slicer mode, orientation, bottom layers and size; the bought parts with cut lengths; tools; slicer settings (line widths, layer height, slits); the assembly steps this design needs (wing sections, control surfaces, the servo drive it has, joiner, fuselage, hatch, tail, winglets, drop bay, camera), balance (battery position, CG behind the nose tip, the CG groove), control throws and the pre-flight checks; the design's own `build_notes` |
 | `make optimize` / `make optimize-vlm` | the optimisers on `DESIGN` with the design's `optimize_args` / `optimize_vlm_args` (+ `OPT_ARGS`); `OPT_ARGS=--apply` writes the result into the design file, then sizes its carbon rods and places its hinges (`make optimize-structure`; `--no-structure` leaves them) |
 | `make optimize-structure` | the carbon rods, then the hinge stations of `DESIGN` (`tools/optimize_structure.py`, ≈ 3–5 min); `STRUCT_ARGS=--apply` writes both into the design, `--only rods` / `--only hinges` does one |
@@ -429,7 +430,9 @@ height to print with and the parameters for the design files (`line_width`, `bri
 ## Slicer settings (vase / spiral mode)
 
 * 0.4 mm nozzle, 0.2–0.25 mm layers. Line width: `line_width` for the wing parts, `body_lw` for the fuselage parts (they must match the slicer).
-* The parts are solids with 0.05 mm slits: turn off "close holes" and set "slice gap closing radius" to 0 (or 0.01), so the slicer keeps the slits.
+* **Bambu Studio:** the web app's *Print* step (*Bambu Studio project*) or `make plates DESIGN=... [PRINTER="P1S"]` writes `<design>_bambu.3mf`: open it and slice. Every LW-PLA part is alone on a plate in spiral vase mode, with brim, skirt, line width, bottom layers and slit settings; the PLA parts share plates, TPU hinges and the PETG motor mount have their own. Printers: X1 Carbon, X1, X1E, P1S, P1P, P2S, A1, A1 mini, A2L, H2S, H2D, H2C, X2D (0.4 mm nozzle). Filament 1 is Bambu PLA Aero: with another LW-PLA choose your own filament there. TPU 95A does not run through the AMS. The other points here are for other slicers.
+* The parts are solids with 0.05 mm slits (0.02 mm at the spar tubes): turn off "close holes" and set "slice gap closing radius" to **0**, so the slicer keeps the slits. (0.01 already closes the tubes' slits: they come out as loose arcs.)
+* LW-PLA parts: brim 5 mm and a skirt; one wall, no infill, no top layers; elephant foot compensation 0, "detect thin walls" off, wall generator *classic*.
 * Bottom layers as given in the part notes of `docs/design-notes.md` (0 for sections that slide into a sleeve, 2–4 otherwise).
 * Long parts may need to be turned 45° on the bed; `make check-geometry` reports how each part fits.
 
@@ -477,6 +480,7 @@ FlyingWing is free software: GNU General Public License, version 3 or (at your o
 * `tools/vlm_lat.py` ports parts of AVL 3.40 (Mark Drela, Harold Youngren; GPL version 2 or later).
 * The browser designer (`web/dist/flyingwing.html`) bundles OpenSCAD compiled to WebAssembly (`openscad-wasm`, GPL) and
   three.js (MIT).
+* `web/src/bambu_profiles.json` holds the printer, print and filament settings of Bambu Studio's own presets (AGPL-3.0), read by `tools/bambu_profiles.py`.
 * The Python tools use AeroSandbox and NeuralFoil (MIT), numpy, scipy, matplotlib, shapely, Pillow and PyNiteFEA
   (permissive licenses); AVL and XFOIL (GPL) are downloaded, built and run as separate programs, not distributed here.
 * The airfoil files in `airfoils/` carry no license header: the coordinates are the named authors' data (UIUC Airfoil

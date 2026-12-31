@@ -71,6 +71,7 @@ function hs_depth_skin(side, i) =
   d >= HS_DMIN ? d : max(d, hs_skin_ok(side, i, HS_DMIN) + HS_LIP >= 0 ? HS_DMIN : bisect(function(D) hs_skin_ok(side, i, D) + HS_LIP, 1, HS_DMIN, false, 16));
 HS_DMIN = min(hinge_slot[1], hinge_tpu[2]/2 + 1.5 + hinge_tpu[3] + 1.5 + 0.6);  // depth behind the axis for one row of glue holes
 HS_LIP = HS_P - 1.2*line_width;
+HS_NOTCH = 0.02;                                  // a web with no room beside a thin lip: a nick this deep in the skin (deeper, the lip is thinner than its line)
 function hs_depth(side, i) =
   let(ds = hs_depth_skin(side, i))
   side == "elevon" ? ds :
@@ -188,7 +189,7 @@ module hinge_slot_cuts(side, n = 16)
                                                                          : hs_half(side, x - hinge_x_mm(s)) + 1.6*line_width + slit_w/2),
                                  e = k > 0 ? max(lim, sk - 0.3 - (s - sp[0])*tan(rib_taper_angle))
                                            : min(lim, sk + 0.3 + (s - sp[0])*tan(rib_taper_angle)))
-                  [x, sk + k, k > 0 ? min(e, sk - 0.1) : max(e, sk + 0.1), s]])
+                  [x, sk + k, k > 0 ? min(e, sk - HS_NOTCH) : max(e, sk + HS_NOTCH), s]])
       if (max([for (q = rows) k*(q[1] - k - q[2])]) >= 0.4)
         loft([for (q = rows) let(a = min(q[1], q[2]), b = max(q[1], q[2]))
                 [[q[0] - slit_w/2, a, q[3]], [q[0] + slit_w/2, a, q[3]], [q[0] + slit_w/2, b, q[3]], [q[0] - slit_w/2, b, q[3]]]]);

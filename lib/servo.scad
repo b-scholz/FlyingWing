@@ -253,14 +253,22 @@ module servo_frame_box() {
 SV_ARM_TIP = 1.75;                                                  // arm tip radius beyond the outer hole (trim the arm there)
 SV_FZ = SV_ZA - SV_ARM_TIP - 0.5;                                   // channel bottom
 SV_FX = servo_arm[0]*sin(servo_throw) + SV_ARM_TIP + 0.75;          // half swing + clearance
+// (the ellipsoids alone are narrower than the channel at its bottom: the walls would end there and leave the roof loose in the
+// air. SV_FE: the channel's profile (x from the shaft, z) + SV_FW, wide enough for a wall SV_FW thick beside it down to the roof)
+SV_FW = 0.8;
+SV_FC = SV_FZ + (servo_arm[0] + SV_ARM_TIP)*(1 - cos(servo_throw));   // the channel's bottom where the arm is at its throw
+SV_FE = [[-SV_FX - SV_FW, -1], [-SV_FX - SV_FW, SV_FC], [-SV_ARM_TIP - 0.5, SV_FZ], [SV_FX + 3, SV_FZ]];
 module fairing_outer()
   hull() {
+    for (q = SV_FE, k = [-1, 1]) let(w = servo_arm[1]/2 + arm_clear + SV_FW)
+      translate([SV_XS + q[0], SV_YA + k*w - (k > 0 ? 0.01 : 0), q[1] - (q[1] < -1 ? 0.6 : 0)]) cube(0.01);
     translate([SV_XS, SV_YA, 0]) scale([SV_FX + 3, servo_arm[1]/2 + 2.2, -SV_FZ + 1.2]) sphere(1, $fn = 32);
     translate([SV_XS + SV_FX + 6, SV_YA, 0]) scale([7, servo_arm[1]/2 + 1.8, -SV_FZ + 1.0]) sphere(1, $fn = 32);
   }
 module fairing_channel() {
   hull() {     // arm swing below the cover plane + pushrod exit (open aft)
-    translate([SV_XS - SV_FX, SV_YA - servo_arm[1]/2 - arm_clear, SV_FZ]) cube([2*SV_FX, servo_arm[1] + 2*arm_clear, -SV_FZ - 1]);
+    translate([SV_XS - SV_FX, SV_YA - servo_arm[1]/2 - arm_clear, SV_FC]) cube([2*SV_FX, servo_arm[1] + 2*arm_clear, -SV_FC - 1]);
+    translate([SV_XS - SV_ARM_TIP - 0.5, SV_YA - servo_arm[1]/2 - arm_clear, SV_FZ]) cube([SV_FX, servo_arm[1] + 2*arm_clear, -SV_FZ - 1]);
     translate([SV_XS + SV_FX + 20, SV_YA - servo_arm[1]/2 - arm_clear, SV_FZ]) cube([1, servo_arm[1] + 2*arm_clear, -SV_FZ - 1]);
   }
   // slot where the arm crosses the cover (inside the cut opening)

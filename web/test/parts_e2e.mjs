@@ -83,6 +83,11 @@ const zipped = await js(`window.__zip.join("; ")`);
 if (!zipped.startsWith("parts_test.zip") || !zipped.includes("stl/hinges.stl") || !zipped.includes("stl/motor_mount.stl") || zipped.includes("fin.stl")) fail("the ZIP: " + zipped);
 if (!/^true,true,false 2 parts in parts_test.zip/.test(st)) fail("export: " + st);
 if ((await hash("motor_mount")) === h1) fail("the preview does not show the exported STL");
+// the same parts as a Bambu Studio project (the STLs are there already): two plates, for the printer chosen
+await js(`window.__zip = []; const p = document.querySelector("#expPrinter"); window.__printers = p.options.length; p.value = "P1S"; p.dispatchEvent(new Event("change")); document.querySelector("#expBambu").click(); true`);
+await until(`window.__zip.length > 0 && !document.querySelector("#expBambu").disabled`, "the Bambu Studio project", 60);
+const bam = await js(`window.__zip.join("; ") + " | " + document.querySelector("#expProg").textContent + " | " + window.__printers + " " + localStorage.getItem("fw-printer")`);
+if (!/^parts_test_bambu\.3mf null \| 2 print plates for the P1S in parts_test_bambu\.3mf \| 1\d P1S$/.test(bam)) fail("the Bambu Studio project: " + bam);
 
 // another design: the STLs go, the previews follow
 const d0 = await js(`document.querySelector("#x-fin .dims").textContent`);

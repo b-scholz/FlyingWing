@@ -169,7 +169,47 @@ def outline_mesh(P, z0, z1):
 
 def test_section_line_runs_through_a_waist_a_little_under_its_width():
     dumbbell = lambda w: np.array([(0, -2), (5, -2), (5, -w/2), (8, -w/2), (8, -2), (13, -2), (13, 2), (8, 2), (8, w/2), (5, w/2), (5, 2), (0, 2)], float)
-    assert len(CP.section(outline_mesh(dumbbell(0.36), 0, 4), 2, 0.4)[1]) == 1    # 0.9 of a line: one loop
-    assert len(CP.section(outline_mesh(dumbbell(0.3), 0, 4), 2, 0.4)[1]) == 2     # 0.75: the loop falls into two
+    assert len(CP.section(outline_mesh(dumbbell(0.3995), 0, 4), 2, 0.4)[1]) == 1  # a line but for the rounding: one loop
+    assert len(CP.section(outline_mesh(dumbbell(0.392), 0, 4), 2, 0.4)[1]) == 2   # 0.98: the slicers drop the smaller piece
     thin = np.concatenate([box_mesh(0, 0, 0, 5, 5, 4), box_mesh(8, 0, 0, 8.45, 5, 4)])
     assert len(CP.section(thin, 2, 0.4)[1]) == 2                                  # a thin piece of its own still counts
+
+
+def write_stl(path, T):
+    with open(path, "wb") as f:
+        f.write(b"\0"*80 + np.uint32(len(T)).tobytes())
+        a = np.zeros(len(T), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]); a["v"] = T; f.write(a.tobytes())
+    return str(path)
+
+
+def test_shrink_mitres_corners_as_the_slicers_do():
+    # a notch with a sharp corner (60 deg) beside a wall 0.42 mm away: bevelled the line passes, mitred it is pinched
+    P = np.array([(0, 0), (10, 0), (10, 4), (5.35, 4), (5, 0.62), (4.65, 4), (0, 4)], float)
+    from shapely.geometry import Polygon as Pg
+    g = Pg(P); n = lambda s: len(getattr(s, "geoms", [s]))
+    assert n(g.buffer(-0.225, join_style="bevel")) == 1
+    assert n(CP.shrink(g, 0.225)) == 1                                            # (sharper than the limit: cut square, 0.62 is enough)
+    Q = P.copy(); Q[3], Q[5] = (7, 4), (3, 4); Q[4] = (5, 0.46)
+    assert n(CP.shrink(Pg(Q), 0.225)) == 2 and n(Pg(Q).buffer(-0.225, join_style="bevel")) == 1
+    square = Pg([(0, 0), (4, 0), (4, 4), (0, 4)])
+    assert CP.shrink(square, 0.5).area == pytest.approx(9.0)                      # corners pointing out: as any offset
+
+
+def test_vase_fails_on_a_void_without_a_wall(tmp_path):
+    v = CP.vase("root", write_stl(tmp_path / "tube.stl", tube_mesh(10, 8, 0, 12)), 0.4, 0.2)
+    assert v["void"] and not v["ok"] and not v["bad"]
+    v = CP.vase("root", write_stl(tmp_path / "box.stl", box_mesh(-10, -10, 0, 10, 10, 12)), 0.4, 0.2)
+    assert v["ok"]
+
+
+def test_geometry_fails_on_a_piece_in_the_air(tmp_path):
+    T = np.concatenate([box_mesh(0, 0, 0, 10, 10, 2), box_mesh(0, 0, 2.6, 10, 10, 4)])
+    r = CP.geometry("servo_cover_left", write_stl(tmp_path / "loose.stl", T), [250, 250, 250])
+    assert not r["ok"] and "in the air" in r["msg"]
+
+
+def test_broken_lets_a_speck_pass_in_one_layer_but_not_in_a_row():
+    row = lambda *n: [(0.2*i, k, 9.0) for i, k in enumerate(n)]
+    assert CP.broken(row(1, 2, 1, 2, 2, 1), [0, 0.5, 0, 0.5, 0.5, 0]) == []
+    assert len(CP.broken(row(1, 2, 1), [0, 5.0, 0])) == 1
+    assert len(CP.broken(row(1, 2, 2, 2), [0, 0.5, 0.5, 0.5])) == 3

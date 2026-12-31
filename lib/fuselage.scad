@@ -135,7 +135,8 @@ module ring_loft(xs, R, tri = false) loft([for (X = xs) [for (p = R(X)) [X, p[0]
 //  above its joint face into body_nose's cavity with ledge_clear all round; under the
 //  joint face its cavity is inset by ledge_clear + 2 lines (45 deg back to nominal).
 // ---------------------------------------------------------------------
-BR_B  = 2*body_lw + 0.1;                                   // bridge: the two lines of a web fuse across it
+BR_B  = 2*body_lw + 0.2;                                   // bridge: the two lines of a web fuse across it (+ 0.2: at a slit's slanted
+                                                           // end the line keeps clear of its mitred tip, a narrower bridge would part)
 LG_T  = 2*body_lw;                                         // ledge wall
 LG_I  = ledge_clear + LG_T;                                // inset of body_tail's cavity at the joint
 TN    = tan(rib_taper_angle);
@@ -185,9 +186,11 @@ function cav_mid(X) = let(Xc = min(max(X, CAV_X0), tail_x)) b_mid(Xc, 0);
 // None over the fin's root slot (fin_slot: the tab, glued in, bridges it; a slit beside it would leave slivers of its wall).
 function keel_a(X) = fin && X > FIN_XE - 3 && X < FIN_XTE + 3 ? 0 : keel_stagger;
 // (it starts below the fin's pocket where that hangs lower than the cavity's mid height: z0, or the pocket's shell less 0.5)
-function fg_kz(X, z0) = fin && X > FIN_XE - 3 && X < FIN_XTE + 3 ? min(z0, fg_s(max(X, FIN_XE)) - 0.5) : z0;
+// (at that depth over the whole shell, FG_X0 - BR_B .. CONE_X1 + 1: stations at both ends, or the loft's slope back to z0 leaves the shell's last
+// layers closed)
+function fg_kz(X, z0) = fin && X > FIN_XE - 4.5 && X < FIN_XTE + 3 ? min(z0, fg_s(min(max(X, FIN_XE), FIN_XTE)) - 0.5) : z0;
 function keel_ring(X, y) = let(z = fg_kz(X, cav_mid(X))) [[y + slit_w/2, z], [y + slit_w/2, 200], [y - slit_w/2, 200], [y - slit_w/2, z]];
-function fg_kb() = fin ? [FIN_XE, FIN_XF, FIN_XR] : [];
+function fg_kb() = fin ? [FIN_XE - 4.4, FIN_XE, FIN_XF, FIN_XR, FIN_XTE, FIN_XTE + 1.5] : [];
 module keel(xa, xb, bed = undef) let(cs = x_seq(xa, xb, 0, fg_kb()))
   if (keel_stagger <= 0 || is_undef(bed)) ring_loft(cs, function(X) keel_ring(X, 0));
   else let(P = [for (X = cs) [for (p = keel_ring(X, keel_a(X))) [X, p[0], p[1]]]],

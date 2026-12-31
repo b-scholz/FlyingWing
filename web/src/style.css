@@ -115,7 +115,7 @@ table.fig td.unit { color: var(--mute); width: 52px; }
 .xrow input { flex: 1; }
 #optLog { background: #f7f9fb; border: 1px solid var(--line); padding: 6px; max-height: 40vh; overflow: auto; margin-top: 6px; }
 .exphead { position: sticky; top: -10px; z-index: 2; background: var(--panel); padding: 4px 0 6px; border-bottom: 1px solid var(--line); }
-.exphead summary { cursor: pointer; } #expProg { color: var(--mute); }
+.exphead summary { cursor: pointer; } .slicer { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; } #expProg { color: var(--mute); }
 .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
 .pcard { border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; background: #fff; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pcard label { display: flex; gap: 6px; align-items: center; cursor: pointer; }

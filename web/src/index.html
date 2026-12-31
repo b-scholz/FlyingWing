@@ -159,9 +159,14 @@
         <div class="bar">
           <button id="expRun" class="primary big">Download all parts (ZIP)</button>
           <label><input type="checkbox" id="expAll" checked> all parts</label>
+          <span class="slicer"><button id="expBambu" class="big" title="a project for Bambu Studio: every part on a print plate with its print settings, ready to slice">Bambu Studio project</button>
+            <label>for <select id="expPrinter" aria-label="Bambu Lab printer"></select></label></span>
           <span id="expProg"></span>
         </div>
         <details class="hint"><summary>Options and how it works</summary>
+          <p><b>Bambu Studio project:</b> a .3mf file to open in Bambu Studio and slice. Every LW-PLA part stands on a plate of its own in spiral vase mode, with a brim, a skirt, its line width and
+            the bottom layers it needs; the PLA parts share plates; the TPU hinges and the PETG motor mount have their own. Filament 1 is set to Bambu PLA Aero: with another LW-PLA choose your own
+            filament there (its temperature and flow). Look at the preview of a wing part before printing: its ribs and tubes must be there.</p>
           <p>The ZIP holds the STL files, the design and its report. The previews show each part as it stands on the print bed: first its outer shape, then the STL itself with its slits, ribs
             and holes. Drag to turn, click to enlarge. Every part is evaluated to a CSG tree by the engine and rendered by OpenSCAD
             (WebAssembly, Manifold backend) in this browser - no server, nothing uploaded.</p>
@@ -178,7 +183,7 @@
           settings and watch the aircraft and its key figures. If the analysis finds a weak point, the <b>Repair wizard</b> shows what is wrong and repairs what it can.</li>
         <li><b>Optimise:</b> <b>Quick</b> improves the wing in this browser. <b>Thorough</b> runs on your own computer with the free local server: it also
           checks strength, flutter and every printed part and writes the build instructions.</li>
-        <li><b>Print:</b> download all parts as STL files in one ZIP.</li>
+        <li><b>Print:</b> download all parts as STL files in one ZIP, or as a project for Bambu Studio with ready print plates.</li>
       </ol>
       <p>Before the first print: the <a href="https://b-scholz.github.io/FlyingWing/printtest.html" target="_blank" rel="noopener">print test</a> finds your slicer settings and
         measures the stiffness and strength of your LW-PLA (test pieces and instructions).</p>
