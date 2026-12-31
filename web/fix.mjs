@@ -24,6 +24,7 @@ const run = (ov) => loadDesign({ ...files, "designs/_fix.scad": `include <${name
 const G = run({}).G;
 const b = await balance({ base: `designs/${name}`, overrides: {}, notes: [], fuselageServos: G.servo_place === "fuselage" }, G.motor, async (_, ov) => {
   const o = run(ov);
-  return { np: lateral(o.G.LAT_TXT).NP, fails: o.echo.filter((l) => REPORT_FAIL.test(l)).map((l) => l.replace(/^ECHO: "?|"$/g, "")), values: Object.fromEntries(BALANCE_VALUES.map((n) => [n, o.G[n]])) };
+  const lat = lateral(o.G.LAT_TXT);
+  return { np: lat.NP, cg0: lat.CG0, fails: o.echo.filter((l) => REPORT_FAIL.test(l)).map((l) => l.replace(/^ECHO: "?|"$/g, "")), values: Object.fromEntries(BALANCE_VALUES.map((n) => [n, o.G[n]])) };
 }, false, 1.5);
 console.log(JSON.stringify({ values: b.overrides, notes: b.notes, fails: b.fails }));

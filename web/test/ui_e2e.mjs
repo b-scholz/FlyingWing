@@ -54,7 +54,7 @@ await until(`!!document.querySelector("dialog.wizard")?.open`, "the first visit'
 if (await js(`document.querySelectorAll(".wzsteps li").length`) !== 2) fail("the wizard's pages");
 await js(`[...document.querySelectorAll(".wzfoot button")].find((b) => b.textContent === "Next").click(); const n = document.querySelector("#wzName"); n.value = "ui test"; n.dispatchEvent(new Event("change")); document.querySelector('.choice input[value="winglet"]').focus(); document.querySelector('.choice input[value="winglet"]').click(); true`);
 const wz = await js(`[document.querySelectorAll(".choice").length, document.querySelectorAll(".choice .ic svg").length, document.querySelector("#wzName").value, document.activeElement.value, document.querySelector("#wzCreate").disabled].join()`);
-if (wz !== "12,12,ui_test,winglet,true") fail("the wizard's second page: " + wz);
+if (wz !== "13,13,ui_test,winglet,true") fail("the wizard's second page: " + wz);
 await until(`!document.querySelector("#wzCreate").disabled`, "the wizard's check", 180);
 if (!/All design checks pass/.test(await text("#wzVerdict"))) fail("the wizard's verdict: " + await text("#wzVerdict"));
 await js(`document.querySelector("#wzCreate").click(); true`); await settled("the new design");
@@ -74,6 +74,11 @@ if (o.servo_place !== '"fuselage"' || o.elevon_root !== "true") fail("Control su
 await js(`document.querySelector('.srow[data-s="controls"] .reset').click(); true`); await settled("the controls back");
 o = (await saved()).overrides;
 if (o.servo_place !== start.overrides.servo_place || o.elevon_root !== start.overrides.elevon_root) fail("back to the start: " + JSON.stringify(o));
+// no remote control: neither elevons nor servos nor a trim table over elevon angles; and back
+await set("controls", "free"); await settled("free flying");
+if ((await saved()).overrides.servo_place !== '"none"' || await js(`document.querySelector("#status").className`) === "err") fail("free flying: " + JSON.stringify((await saved()).overrides) + await text("#checks"));
+if (/undefined|NaN|elevon .*°/i.test(await text("#t-summary"))) fail("free flying, the summary: " + await text("#t-summary"));
+await js(`document.querySelector('.srow[data-s="controls"] .reset').click(); true`); await settled("the controls back");
 await js(`document.querySelector('.srow[data-s="span"] .reset').click(); true`); await settled("the span back");
 if (await text("#pcount") !== "nothing changed yet") fail("the span taken back leaves changes: " + JSON.stringify((await saved()).overrides));
 if (!(await js(`document.querySelector('.srow[data-s="controls"] option[value="flaperon"]').disabled`))) fail("flaperons offered on a wing in two parts");

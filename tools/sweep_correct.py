@@ -67,6 +67,7 @@ def main():
     ap.add_argument("--tol", type=float, default=0.005, help="RMS cl difference to stop at")
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
+    import design_io; design_io.need_controls(a.design)  # noqa: E702
     name = os.path.splitext(os.path.basename(a.design))[0]
     out = a.out or os.path.join(ROOT, "output", name, "report")
     tmp = os.path.join(ROOT, "designs", f"_sweep_{os.getpid()}.scad")

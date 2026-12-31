@@ -10,7 +10,7 @@
 //  the one the static margin is measured from.
 // =====================================================================
 import { Fig, Axes, mix, C1, C2, C3 } from "./report_charts.js";
-import { fx, g } from "./report_data.js";
+import { fx, g, battName } from "./report_data.js";
 import { printFit } from "./checks.js";
 
 export const INK = "#0b0b0b", INK2 = "#52514e", MUTED = "#8c8b86", GRID = "#e4e3df", SURF = "#fcfcfb";
@@ -36,11 +36,12 @@ export function tiles(D, p) {
   return [
     { label: "All-up weight", value: fx(sc.AUW), unit: "g", sub: `${fx(sc.AUW / (sc.AREA / 1e4), 1)} g/dm² wing loading` },
     { label: "Glide ratio", value: fx(p.bestld, 1), unit: "", sub: `best, at ${fx(p.v_bestld, 1)} m/s` },
+    ...(sc.free ? [{ label: "Flies by itself", value: fx(sc.CL_BUILT > 0.05 ? sc.V * Math.sqrt(sc.cl_design / sc.CL_BUILT) : NaN, 1), unit: "m/s", sub: `at CL ${fx(sc.CL_BUILT, 2)}` }] : []),
     { label: "Static margin", value: minus(fx(sc.SM_BUILT, 1)), unit: "%", sub: `target ${g(sc.target_sm)} %`, level: marginLevel(sc.SM_BUILT) },
     { label: "Stall speed", value: fx(p.v_stall, 1), unit: "m/s", sub: `at CL ${fx(sc.CL_STALL, 2)}` },
     { label: "Minimum sink", value: fx(p.minsink, 2), unit: "m/s", sub: `at ${fx(p.v_minsink, 1)} m/s` },
-    p.motor ? { label: "Top speed", value: isFinite(p.vmax) ? fx(p.vmax, 1) : "–", unit: "m/s", sub: "level, assumed motor" }
-      : { label: "Design speed", value: fx(p.v_cruise, 1), unit: "m/s", sub: `at CL ${g(sc.cl_design)}` },
+    ...(sc.free && !p.motor ? [] : [p.motor ? { label: "Top speed", value: isFinite(p.vmax) ? fx(p.vmax, 1) : "–", unit: "m/s", sub: "level, assumed motor" }
+      : { label: "Design speed", value: fx(p.v_cruise, 1), unit: "m/s", sub: `at CL ${g(sc.cl_design)}` }]),
   ];
 }
 // the verdicts of lib/report.scad (pitch, roll, yaw, spiral, stall) with their numbers
@@ -50,9 +51,9 @@ export function handling(D) {
     { axis: "Pitch", ...(sc.SM_BUILT > 0 ? sc.SM_BUILT < 5 ? { verdict: "sensitive", level: "warn" } : { verdict: "stable", level: "ok" } : { verdict: "unstable", level: "fail" }), value: `margin ${fx(sc.SM_BUILT, 1)} %`, note: sc.SM_BUILT > 0 ? "CG ahead of the neutral point" : "CG behind the neutral point: do not fly" },
     { axis: "Roll", ...(clb < -0.03 ? { verdict: "stable", level: "ok" } : clb < 0 ? { verdict: "weakly stable", level: "warn" } : { verdict: "unstable", level: "fail" }), value: `Cl_β ${fx(clb, 4)} /rad`, note: clb < 0 ? "a sideslip lifts the leading wing" : "a sideslip rolls it further" },
     { axis: "Yaw", ...(cnb > 0.01 ? { verdict: "stable", level: "ok" } : cnb > 0 ? { verdict: "weakly stable", level: "warn" } : { verdict: "unstable", level: "fail" }), value: `Cn_β ${fx(cnb, 4)} /rad`, note: cnb > 0 ? "the nose turns back into the wind" : "the nose turns away from the wind" },
-    { axis: "Turn entry", ...(sc.CN_ROLL > 0 ? { verdict: "proverse yaw", level: "ok" } : { verdict: "adverse yaw", level: "warn" }), value: `Cn ${fx(sc.CN_ROLL, 4)} /rad`, note: sc.CN_ROLL > 0 ? "the nose follows the roll" : "the nose first swings out of the turn" },
-    { axis: "Spiral", ...(sc.SPIRAL > 0 ? { verdict: "stable", level: "ok" } : { verdict: "slowly divergent", level: "warn" }), value: `${fx(sc.SPIRAL * 1e6)}·10⁻⁶`, note: sc.SPIRAL > 0 ? "the wing levels itself" : "a bank tightens slowly unless corrected" },
-    { axis: "Stall", ...(sc.ETA_STALL < 0.5 ? { verdict: "inboard first", level: "ok" } : { verdict: "tip stall risk", level: "warn" }), value: `at ${fx(sc.ETA_STALL * 100)} % of the half span`, note: sc.ETA_STALL < 0.5 ? "the elevons keep working" : "a wing may drop" },
+    ...(sc.free ? [] : [{ axis: "Turn entry", ...(sc.CN_ROLL > 0 ? { verdict: "proverse yaw", level: "ok" } : { verdict: "adverse yaw", level: "warn" }), value: `Cn ${fx(sc.CN_ROLL, 4)} /rad`, note: sc.CN_ROLL > 0 ? "the nose follows the roll" : "the nose first swings out of the turn" }]),
+    { axis: "Spiral", ...(sc.SPIRAL > 0 ? { verdict: "stable", level: "ok" } : { verdict: "slowly divergent", level: "warn" }), value: `${fx(sc.SPIRAL * 1e6)}·10⁻⁶`, note: sc.SPIRAL > 0 ? "the wing levels itself" : sc.free ? "by this quick estimate a bank tightens slowly; the vortex lattice of the repair wizard is more precise and warns when it matters" : "a bank tightens slowly unless corrected" },
+    { axis: "Stall", ...(sc.ETA_STALL < 0.5 ? { verdict: "inboard first", level: "ok" } : { verdict: "tip stall risk", level: "warn" }), value: `at ${fx(sc.ETA_STALL * 100)} % of the half span`, note: sc.ETA_STALL < 0.5 ? (sc.free ? "the nose drops, the wing recovers by itself" : "the elevons keep working") : "a wing may drop" },
   ];
 }
 
@@ -70,7 +71,7 @@ export function balanceFig(D, W = 396) {
   const bl = sc.batt_l || 60, bh = Math.min(sc.batt_w || 20, 2 * sc.bw) * s, bx0 = X(sc.BAY0 - bl / 2), bx1 = X(sc.BAY1 + bl / 2);
   f.rect(bx0, cy - bh / 2 - 2, bx1 - bx0, bh + 4, mix(MUTED, 0.3)); f.rect(X(sc.X_BATT - bl / 2), cy - bh / 2, bl * s, bh, C1);
   const label = (x, y, str, anchor) => f.text(Math.max(anchor === "end" ? width(str, 9.5) + 4 : 4, Math.min(W - (anchor === "start" ? width(str, 9.5) + 4 : 4), x)), y, str, { size: 9.5, color: INK, anchor });
-  const bt = `battery ${fx(sc.m_batt)} g at ${minus(fx(sc.X_BATT))}`, bw = width(bt, 9.5) / 2 + 4, bcx = Math.max(bw, X(sc.X_BATT));
+  const what = battName(sc), bt = `${what} ${fx(sc.m_batt)} g at ${minus(fx(sc.X_BATT))}`, bw = width(bt, 9.5) / 2 + 4, bcx = Math.max(bw, X(sc.X_BATT));
   f.line([[X(sc.X_BATT), cy - bh / 2], [X(sc.X_BATT), top - 6]], { color: INK2, w: 0.8 }); f.text(bcx, top - 9, bt, { size: 9.5, color: INK, anchor: "middle" });
   const cg = X(sc.CG_BUILT), nx = X(np);
   f.line([[cg, cy], [cg, bot + 8]], { color: INK2, w: 0.8 }); f.line([[nx, cy], [nx, bot + 8]], { color: INK2, w: 0.8 });
@@ -78,8 +79,8 @@ export function balanceFig(D, W = 396) {
   f.dot(nx, cy, 5, C2);
   const back = np < sc.CG_BUILT;                       // unstable: the neutral point ahead of the CG
   label(cg + (back ? 2 : -2), bot + 19, `CG ${minus(fx(sc.CG_BUILT))}`, back ? "start" : "end"); label(nx + (back ? -2 : 2), bot + 19, `neutral point ${minus(fx(np))}`, back ? "end" : "start");
-  f.rect(8, H - 14, 12, 7, mix(MUTED, 0.3)); f.text(24, H - 7.5, `room for the battery: its centre at X ${minus(fx(sc.BAY0))} … ${minus(fx(sc.BAY1))}`, { size: 9 });
-  f.hit(bx0, cy - bh / 2 - 4, bx1 - bx0, bh + 8, `Battery ${fx(sc.m_batt)} g\ncentre at X ${fx(sc.X_BATT)} mm (bay ${fx(sc.BAY0)} … ${fx(sc.BAY1)})\nfor ${g(sc.target_sm)} % margin: X ${fx(sc.X_BATT_TGT)} mm`);
+  f.rect(8, H - 14, 12, 7, mix(MUTED, 0.3)); f.text(24, H - 7.5, `room for the ${what}: its centre at X ${minus(fx(sc.BAY0))} … ${minus(fx(sc.BAY1))}`, { size: 9 });
+  f.hit(bx0, cy - bh / 2 - 4, bx1 - bx0, bh + 8, `${what.charAt(0).toUpperCase() + what.slice(1)} ${fx(sc.m_batt)} g\ncentre at X ${fx(sc.X_BATT)} mm (bay ${fx(sc.BAY0)} … ${fx(sc.BAY1)})\nfor ${g(sc.target_sm)} % margin: X ${fx(sc.X_BATT_TGT)} mm`);
   f.hit(Math.min(cg, nx) - 9, cy - 14, Math.abs(nx - cg) + 18, 28, `CG as built X ${fx(sc.CG_BUILT, 1)} mm\nCG for ${g(sc.target_sm)} % margin X ${fx(sc.CG_TGT, 1)} mm\nneutral point X ${fx(np, 1)} mm`);
   return f;
 }
@@ -105,7 +106,7 @@ export function speedFig(D, p, W = 396) {
   const sc = D.sc, rows = [["Stall", p.v_stall, `CL ${fx(sc.CL_STALL, 2)}`], ["Minimum sink", p.v_minsink, `sinks ${fx(p.minsink, 2)} m/s`], ["Best glide", p.v_bestld, `L/D ${fx(p.bestld, 1)}, sinks ${fx(p.sink_bestld, 2)} m/s`], ["Design point", p.v_cruise, `CL ${g(sc.cl_design)}, L/D ${fx(sc.LD_BUILT, 1)}`]];
   if (p.motor) { rows.push(["Best climb", p.v_climb, `climbs ${fx(p.climb_max, 1)} m/s (assumed motor)`]); if (isFinite(p.vmax)) rows.push(["Top speed", p.vmax, `level flight, assumed motor${p.vmax_note}`]); }
   const rh = 19, y0 = 38, f = new Fig(W, y0 + rows.length * rh + 20), x0 = 92, x1 = W - 58, hi = max(rows.map((r) => r[1])) * 1.05, X = (v) => x0 + v / hi * (x1 - x0), step = hi > 40 ? 10 : hi > 12 ? 5 : 2;
-  head(f, "Airspeeds", "m/s, trimmed with the battery as built");
+  head(f, "Airspeeds", sc.free ? "m/s; the design point is the one it flies at by itself" : "m/s, trimmed with the battery as built");
   const yb = y0 + rows.length * rh;
   for (let v = 0; v <= hi; v += step) { f.line([[X(v), y0 - 2], [X(v), yb]], { color: GRID, w: 0.7 }); f.text(X(v), yb + 11, v, { size: 8.5, color: MUTED, anchor: "middle" }); }
   rows.forEach(([n, v, note], i) => {
@@ -154,7 +155,7 @@ export function polarFig(D, p, W = 396) {
 
 export function stallFig(D, W = 396) {
   const sc = D.sc, S = D.span.map((r) => [r[0] / (sc.span / 2), r[5], r[6], r[1]]).sort((a, b) => a[0] - b[0]), f = new Fig(W, 200);
-  head(f, "Lift along the wing", `at ${fx(sc.V, 1)} m/s, elevons neutral; it stalls first where lift reaches its maximum`);
+  head(f, "Lift along the wing", `at ${fx(sc.V, 1)} m/s${sc.free ? "" : ", elevons neutral"}; it stalls first where lift reaches its maximum`);
   const box = [32, 58, W - 46, 104], ys = S.flatMap((r) => [r[1], r[2]]), a = new Axes(f, box, { xlim: [0, 1], ylim: [Math.min(0, min(ys) * 1.05), max(ys) * 1.08], xlabel: "root → tip (share of the half span)", nx: 5, ny: 4, tick: 8.5 });
   a.frame(); const x = S.map((r) => r[0]);
   const es = a.X(sc.ETA_STALL); f.line([[es, box[1]], [es, box[1] + box[3]]], { color: INK2, w: 1.2, dash: [4, 2] });
@@ -166,10 +167,10 @@ export function stallFig(D, W = 396) {
 }
 
 export function massFig(D, W = 396, top = 9) {
-  const sc = D.sc, all = [...D.items, { name: "battery", mass: sc.m_batt, x: sc.X_BATT }].filter((q) => q.mass > 0).sort((a, b) => b.mass - a.mass);
+  const sc = D.sc, all = [...D.items, { name: battName(sc), mass: sc.m_batt, x: sc.X_BATT }].filter((q) => q.mass > 0).sort((a, b) => b.mass - a.mass);
   const it = all.length > top + 1 ? [...all.slice(0, top), { name: `other (${all.length - top} items)`, mass: all.slice(top).reduce((s, q) => s + q.mass, 0), rest: all.slice(top) }] : all;
   const rh = 17, y0 = 36, f = new Fig(W, y0 + it.length * rh + 8), x0 = 152, x1 = W - 40, m1 = max(it.map((q) => q.mass));
-  head(f, "Where the weight is", `g; ${fx(sc.AUW)} g ready to fly, ${fx(sc.M_EMPTY)} g without the battery`);
+  head(f, "Where the weight is", `g; ${fx(sc.AUW)} g ready to fly, ${fx(sc.M_EMPTY)} g without the ${battName(sc)}`);
   it.forEach((q, i) => {
     const y = y0 + (i + 0.5) * rh, w = Math.max(1.5, q.mass / m1 * (x1 - x0)), name = q.name.length > 27 ? q.name.slice(0, 26) + "…" : q.name;
     f.text(x0 - 6, y + 3.2, name, { size: 9.5, anchor: "end" }); bar(f, x0, y - 5.5, w, 11, q.rest ? mix(MUTED, 0.7) : C1); f.text(x0 + w + 4, y + 3.2, fx(q.mass), { size: 9.5, color: INK });

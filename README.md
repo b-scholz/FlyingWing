@@ -213,7 +213,7 @@ Start from one of these or make [your own variant](#making-a-variant). The name 
 
 * `fin` a centre fin, `winglet` winglets
 * `motor` a pusher motor (without it: a glider)
-* what is special about the design: `fpv` camera, `sar` payload drop for search and rescue, `flaperon` flaperons besides the elevons, `bodyservo` servos in the fuselage, `rod3` 3 mm rear rod (main: 5 mm tube), `opt` optimised wing
+* what is special about the design: `fpv` camera, `sar` payload drop for search and rescue, `flaperon` flaperons besides the elevons, `bodyservo` servos in the fuselage, `rod3` 3 mm rear rod (main: 5 mm tube), `freeflight` free flying without remote control, `opt` optimised wing
 
 Mass is ready to fly; glide ratio is the lifting-line estimate of the design report, trimmed as built.
 
@@ -223,6 +223,7 @@ Mass is ready to fly; glide ratio is the lifting-line estimate of the design rep
 | [`wing1000_fin_motor`](designs/wing1000_fin_motor.scad) | 1.00 m | 277 g | 13 | motor, servos in the wing |
 | [`wing1000_fin_motor_bodyservo`](designs/wing1000_fin_motor_bodyservo.scad) | 1.00 m | 283 g | 15 | motor, servos in the fuselage, elevons over the whole span |
 | [`wing1000_fin`](designs/wing1000_fin.scad) | 1.00 m | 253 g | 15 | glider, servos in the fuselage, elevons over the whole span |
+| [`wing1000_fin_freeflight`](designs/wing1000_fin_freeflight.scad) | 1.00 m | 193 g | 13 | free-flying glider without remote control: no elevons, no servos; it trims itself |
 | [`wing1000_fin_winglet`](designs/wing1000_fin_winglet.scad) | 1.00 m | 285 g | 13 | glider with winglets and a centre fin |
 | [`wing1000_fin_winglet_rod3`](designs/wing1000_fin_winglet_rod3.scad) | 1.00 m | 292 g | 13 | the same with a 3 mm rear rod and airfoils designed per station |
 | [`wing1000_fin_winglet_motor_fpv`](designs/wing1000_fin_winglet_motor_fpv.scad) | 1.00 m | 436 g | 13 | motor, FPV camera, long-endurance Li-ion battery, winglets and a centre fin |
@@ -231,6 +232,8 @@ Mass is ready to fly; glide ratio is the lifting-line estimate of the design rep
 | [`wing1860_fin_motor_opt`](designs/wing1860_fin_motor_opt.scad) | 1.86 m | 1038 g | 19 | the same with a wing optimised in the vortex lattice (designed airfoils) |
 | [`wing2200_winglet_motor_sar`](designs/wing2200_winglet_motor_sar.scad) | 2.20 m | 2180 g | 20 | motor, winglets; search and rescue: a servo releases a 500 ml water bottle through the belly door |
 | [`wing2500_winglet_motor_flaperon`](designs/wing2500_winglet_motor_flaperon.scad) | 2.50 m | 1745 g | 22 | motor, winglets, flaperons and elevons |
+
+**Free flying.** Any wing can be built without remote control: *Free flying* in the wizard, or `servo_place = "none"` in a design. It keeps the spars, the joiner, the hatches, the fuselage, the fin or winglets and, if you want, the motor (stopped by a timer), and has no elevons, hinges, servos or receiver. Nothing trims such a wing in the air, so twist and centre of gravity must fit together. The wizard and the Repair wizard set the washout for the static margin (`washout`), the place of the balance point (`trim_shift`, from the vortex lattice) and the weight in the battery bay, which is a trim ballast in a glider. The build instructions explain the test glides. The VLM, FEM, flutter and flight-check tools of the desktop model control surfaces and leave these designs out; the browser estimates their stability, rods and flutter.
 
 ---
 

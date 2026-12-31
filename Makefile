@@ -122,18 +122,22 @@ MIDS     := $(if $(filter-out 0,$(MIDC)),mid) $(addprefix mid,$(call upto,$(MIDC
 FPSEC    := $(or $(shell sed -n 's/^flaperon_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1),0)
 FPN      := $(if $(filter 0,$(FPSEC)),$(shell echo $$(($(MIDC) + 1))),$(FPSEC))
 FLAPERONS := $(if $(filter true,$(FLAPERON)),flaperon $(addprefix flaperon,$(call upto,$(FPN))))
+# servo_place = "none": a free-flying wing, no control surfaces, hinges or servos
+FREE     := $(filter none,$(SPLACE))
 ifeq ($(SECTIONS),1)
-WING_PARTS := wing elevon
+WING_PARTS := wing $(if $(FREE),,elevon)
 else ifeq ($(SECTIONS),2)
-WING_PARTS := root outer elevon $(if $(filter true,$(ELROOT)),elevon_tip)
+WING_PARTS := root outer $(if $(FREE),,elevon $(if $(filter true,$(ELROOT)),elevon_tip))
 else
 # (elevon_root: one elevon part per wing section, elevon elevon2 ... elevon_tip - root, mid_count mids, flap, tip)
 ELEVONS    := elevon $(if $(filter true,$(ELROOT)),$(addprefix elevon,$(call upto,$(shell echo $$(($(MIDC) + 2)))))) elevon_tip
-WING_PARTS := root $(MIDS) flap $(ELEVONS) tip $(FLAPERONS)
+WING_PARTS := root $(MIDS) flap $(if $(FREE),,$(ELEVONS)) tip $(FLAPERONS)
 endif
 DROPBAY := $(shell sed -n 's/^drop_bay[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # (a flaperon wing has both: fuselage servos for the flaperons, wing servos for the elevons)
-ifeq ($(SPLACE),fuselage)
+ifeq ($(SPLACE),none)
+SERVO_PARTS :=
+else ifeq ($(SPLACE),fuselage)
 SERVO_PARTS := servo_cradle $(if $(filter true,$(DROPBAY)),,servo_foot) $(if $(filter true,$(FLAPERON)),servo_box servo_cover servo_horn)
 else
 SERVO_PARTS := servo_box servo_cover servo_horn
@@ -149,7 +153,7 @@ DROPREL := $(shell sed -n 's/^drop_release[[:space:]]*=[[:space:]]*\([a-z]*\).*/
 MOTOR  := $(shell sed -n 's/^motor[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 FIN    := $(shell sed -n 's/^fin[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 BODYMID := $(shell sed -n 's/^body_mid_len[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
-SINGLE := hinges body_nose $(if $(filter-out 0 0.0,$(BODYMID)),body_mid) body_tail body_end hatch_nose hatch_tail $(if $(filter true,$(DROPBAY)),drop_door $(if $(filter true,$(DROPREL)),release_mount drop_latch)) $(if $(filter false,$(MOTOR)),,motor_mount) \
+SINGLE := $(if $(FREE),,hinges) body_nose $(if $(filter-out 0 0.0,$(BODYMID)),body_mid) body_tail body_end hatch_nose hatch_tail $(if $(filter true,$(DROPBAY)),drop_door $(if $(filter true,$(DROPREL)),release_mount drop_latch)) $(if $(filter false,$(MOTOR)),,motor_mount) \
           $(if $(filter false,$(FIN)),,fin) joiner_base
 SIDED_STL  := $(foreach p,$(SIDED),$(STL_DIR)/$(p)_left.stl $(STL_DIR)/$(p)_right.stl)
 SINGLE_STL := $(SINGLE:%=$(STL_DIR)/%.stl)
@@ -158,7 +162,7 @@ REPORT_TXT := $(STL_DIR)/report.txt
 
 DIAGRAMS := $(addprefix $(OUT)/,planform.png spanwise.png polar.png mass.png stability.png data.json)
 VLM      := $(OUT)/vlm.txt $(OUT)/vlm_loading.png
-RENDERS  := $(addprefix $(OUT)/,assembly.png exploded.png exploded_flap.png)
+RENDERS  := $(addprefix $(OUT)/,assembly.png exploded.png $(if $(FREE),,exploded_flap.png))
 BUILD    := $(OUT)/build.md
 FEM      := $(OUT)/fem.md
 AE       := $(OUT)/aeroelastic.md
@@ -172,6 +176,8 @@ SERVICE  := $(OUT)/service.md
 HOLES    := $(OUT)/holes.md
 FC       := $(OUT)/fc.md
 PROP     := $(if $(filter true,$(shell sed -n 's/^motor *= *\([a-z]*\).*/\1/p' $(DESIGN) | tail -1)),$(OUT)/propulsion.md,$(if $(filter false,$(shell sed -n 's/^motor *= *\([a-z]*\).*/\1/p' $(DESIGN) | tail -1)),,$(OUT)/propulsion.md))
+# the analyses of the report that model the control surfaces: not for a free-flying design (tools/design_io.py need_controls)
+ANALYSES := $(if $(FREE),,$(OUT)/.vlm $(ROBUST) $(LOADED) $(FEM) $(AE) $(SPARS) $(FLIGHT) $(SERVICE) $(HOLES) $(FC))
 PT_DIR   := printtest
 MATERIAL := tools/material.py $(wildcard $(PT_DIR)/material.json)   # (the LW-PLA constants measured by the bending-shear test)
 HTML     := $(OUT)/report.html
@@ -224,7 +230,7 @@ $(REPORT_TXT): $(SRC)
 # ---------------------------------------------------------------- report folder
 report: $(OUT)/README.md $(HTML) $(PDF)
 
-$(OUT)/README.md: $(BUILD) $(OUT)/.diagrams $(OUT)/.vlm $(ROBUST) $(LOADED) $(OUT)/.checked $(FEM) $(AE) $(SPARS) $(PROP) $(FLIGHT) $(SERVICE) $(HOLES) $(FC) $(RENDERS) tools/make_report.py | $(PY)
+$(OUT)/README.md: $(BUILD) $(OUT)/.diagrams $(OUT)/.checked $(PROP) $(ANALYSES) $(RENDERS) tools/make_report.py web/src/report_free.js | $(PY)
 	$(PY) tools/make_report.py $(DESIGN) --out $(OUT) --stl $(STL_DIR)
 
 # lifting line of lib/estimate.scad: planform, spanwise solution, polars, masses, stability + data.json

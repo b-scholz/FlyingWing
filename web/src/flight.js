@@ -18,7 +18,7 @@
 import { interp, polarCol } from "./report_data.js";
 
 export const ASSUME = { rho: 1.225, nlim: 5, nneg: 2.5, sf: 1.5, vd: 25, clmin: -0.35, gust: 5, servo: 0.2, torqueMargin: 1.5, throwMax: 20,
-  clUse: 0.85, smAft: 5, rollRate: 0.07, elevonEff: 0.65, hingeEff: 0.8, usable: 0.8, eta: 0.4, cfrpE: 120000, cfrpC: 900, cfrpRho: 1.55e-3 };
+  clUse: 0.85, smAft: 5, rollRate: 0.07, elevonEff: 0.65, hingeEff: 0.8, usable: 0.8, eta: 0.4, cfrpE: 120000, cfrpC: 900, cfrpRho: 1.55e-3, ffCl: [0.75, 1.3] };
 // elevonEff, hingeEff: a real elevon against the thin-airfoil one (boundary layer, finite span), set so that the front CG limit and
 // the torques of the supplied designs come out as in tools/flight_checks.py (VLM + polars of the deflected sections)
 const A = ASSUME, G0 = 9.81, RAD = Math.PI / 180;
@@ -84,11 +84,19 @@ export function atWeight(D, p, grams) {
 // ---------------------------------------------------------------- balance
 // limits: rear = smallest margin smAft; front = the elevon that trims at clUse x CL_STALL leaves enough up-travel for a roll rate
 // pb/2V of rollRate within throwMax
+// free flying (sc.free): no elevon; the table has the CL the wing flies at with each margin. Limits: rear also where it would fly close to
+// the stall, front where it flies too fast for its twist (CL below ffCl[0] x cl_design), as lib/report.scad's check
 export function balance(D) {
   const sc = D.sc, T = D.tables.trim, np = sc.NP + (sc.np_shift || 0) + (sc.np_flex || 0), sm = T.map((r) => r[0]), col = (k) => (m) => interp(m, sm, T.map((r) => r[k]));
   const mx = sc.CG_BUILT * sc.AUW - sc.X_BATT * sc.m_batt, cgOf = (x) => (mx + sc.m_batt * x) / sc.AUW, xOf = (cg) => (cg * sc.AUW - mx) / sc.m_batt;
   const row = (x) => { const cg = cgOf(x), m = (np - cg) / sc.MAC * 100, off = m < sm[0] || m > sm[sm.length - 1]; return { x, cg, sm: m, trim: off ? NaN : col(1)(m) / A.elevonEff, slow: off ? NaN : col(2)(m) / A.elevonEff, ld: off ? NaN : col(3)(m), inBay: x >= sc.BAY0 - 0.5 && x <= sc.BAY1 + 0.5 }; };
   const atSm = (m) => row(xOf(np - m / 100 * sc.MAC));
+  if (sc.free) {
+    const r1 = (x) => { const q = row(x); return { ...q, trim: NaN, slow: NaN, cl: isFinite(q.ld) ? col(1)(q.sm) : NaN, v: isFinite(q.ld) ? col(2)(q.sm) : NaN }; }, at1 = (m) => r1(xOf(np - m / 100 * sc.MAC));
+    const good = grid(0, 30, 300).filter((m) => { const c = col(1)(m); return c >= A.ffCl[0] * sc.cl_design && c <= Math.min(A.ffCl[1] * sc.cl_design, 0.9 * sc.CL_STALL); });
+    const f = good.length ? good[good.length - 1] : 0, a = Math.max(A.smAft, good[0] ?? 0), b = r1(sc.X_BATT);
+    return { free: true, row: r1, np, built: b, target: at1(sc.SM_TGT), rear: at1(a), front: at1(f), frontOpen: f >= 30, ahead: f < 30 && b.sm > f + 0.2, behind: b.sm < a - 0.05, perMm: sc.m_batt / sc.AUW };
+  }
   const thr = Math.min(sc.elevon_throw, A.throwMax), roll = A.rollRate * Math.abs(sc.CLP) / sc.CLDA / RAD / A.elevonEff;
   const fine = grid(0, 30, 120), ok = fine.filter((m) => col(2)(m) / A.elevonEff + thr - roll >= 0), front = ok.length ? ok[ok.length - 1] : 0;
   return { row, np, thr, roll, built: row(sc.X_BATT), target: atSm(sc.target_sm), rear: atSm(A.smAft), front: atSm(front), frontOpen: front >= 30, ahead: front < 30 && row(sc.X_BATT).sm > front + 0.2, behind: row(sc.X_BATT).sm < A.smAft, perMm: sc.m_batt / sc.AUW };
@@ -127,7 +135,8 @@ export function chDelta(e) {
   }
   return m / (e * e);
 }
-export function servo(D) {
+export function servo(D) {                               // null: free flying, no servos
+  if (D.sc.free) return null;
   const thr = Math.min(D.sc.elevon_throw, A.throwMax);
   const one = (name, rows) => {
     const k = sum(rows.map(([c, cf, w]) => chDelta(cf / c) * cf * cf * w)) / 1e9 * A.hingeEff;       // m^3 per rad

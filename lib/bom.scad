@@ -24,9 +24,11 @@ module report_bom() {
     if (servo_diag) bom("servo cover screw", 2*len(SV_SCR), "M2 x 8 countersunk self-tapping", "servo_cover -> tray posts");
     bom("servo extension lead", 2, str(bom_mm(servo_cell()[1] + bw + 100, 50), " mm"), "wing servo -> fuselage (cable corridor, side-wall bore)");
   }
+  if (!FREE) {
   if (EL_PIN) bom("elevon joint pin", 2*(EL_N - 1), str(elevon_pin[0], " mm steel wire, ", 2*elevon_pin[1], " mm"),
       str(EL_N > 2 ? "joins the elevon parts" : "joins elevon and elevon_tip", " on the hinge axis (glued ", elevon_pin[1], " mm into each part's tube)"));
   bom("TPU hinge", 2*HS_N, "printed (part hinges, TPU 95A)", "control surfaces");
+  }
   for (j = AR_J) if (AR_ON && ar_on(j))
     bom(str("alignment rod (", [BM_ON ? "mid / tail" : "nose / tail", "tail / cone", "nose / mid"][j], " joint)"), 2, str(align_rod[0], " mm carbon or steel, ", AR_L[j][0] + AR_L[j][1] - 1, " mm"),
         str([BM_ON ? "body_mid / body_tail" : "body_nose / body_tail", "body_tail / body_end", "body_nose / body_mid"][j], " side-wall channels, glued into one part"));
@@ -54,10 +56,13 @@ module report_bom() {
     bom("folding prop", 1, str(round(prop_d/25.4), " x ", prop_pitch, " in"), "pusher");
     bom("heat-set insert", 4, "M3", "motor_mount");
     bom("ESC", 1, str(esc_mass, " g"), "aft compartment");
-  } else bom("BEC / switch", 1, str(esc_mass, " g"), "receiver and servo supply");
-  bom("battery", 1, str(battery_cells, "S, ", battery_mass, " g, ", battery_size[0], " x ", battery_size[1], " x ", battery_size[2], " mm"), "battery bay");
-  bom("receiver", 1, str(rx_mass, " g"), "aft compartment");
-  if (fc_mass > 0) bom("flight controller", 1, str(fc_mass, " g"), "on the joiner plate");
+  } else if (!FREE) bom("BEC / switch", 1, str(esc_mass, " g"), "receiver and servo supply");
+  if (FREE && !motor) bom("trim ballast", 1, str(battery_mass, " g, at most ", battery_size[0], " x ", battery_size[1], " x ", battery_size[2], " mm (lead shot in a bag, steel)"),
+      str("battery bay, near X ", round(X_BATT_BUILT), ": slide it until the CG lies on the CG marks"));
+  else bom("battery", 1, str(battery_cells, "S, ", battery_mass, " g, ", battery_size[0], " x ", battery_size[1], " x ", battery_size[2], " mm"), "battery bay");
+  if (FREE) { if (motor) bom("motor timer", 1, str(rx_mass, " g, stops the motor after the climb"), "aft compartment, drives the ESC"); }
+  else bom("receiver", 1, str(rx_mass, " g"), "aft compartment");
+  if (fc_mass > 0 && !FREE) bom("flight controller", 1, str(fc_mass, " g"), "on the joiner plate");
   if (tail_ballast[0] > 0) bom("ballast", 1, str(tail_ballast[0], " g lead"), str(tail_ballast[1] < 0 ? "nose, X " : "tail cone, X ", tail_ballast[1]));
-  bom("epoxy", 1, "30 min", "section joints, joiner, servo horns, fin, root faces");
+  bom("epoxy", 1, "30 min", FREE ? "section joints, joiner, fin, root faces" : "section joints, joiner, servo horns, fin, root faces");
 }

@@ -391,6 +391,7 @@ def main():
     ap.add_argument("--yaw-per-roll", action="store_true", help="--yaw-min per unit steady roll rate (p b / 2V) instead of per rad elevon "
                     "(fair between part- and full-span elevons; the default's -0.025 per rad is -0.041 per unit roll rate)")
     a = ap.parse_args(D.with_design_args("optimize_args"))      # the design's optimize_args first, then the command line
+    import design_io; design_io.need_controls(a.design)  # noqa: E702
     REFLEX_ROOT_MAX, REFLEX_TIP_GAIN = a.reflex_root_max, a.reflex_tip_gain
     if a.turbulators: AFGEN_KEYS = "rmtpx"
     YAW_PER_ROLL = a.yaw_per_roll

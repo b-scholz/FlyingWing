@@ -6,7 +6,7 @@
 //  aero.f; Copyright (C) 2002 Mark Drela, Harold Youngren, GNU GPL version 2 or later): flat strips, incidence and camber only in the
 //  normals, horseshoe legs along +x. web/test/repair_check.mjs compares it with AVL on every supplied design (Dutch roll damping within 0.012).
 //  LAT_SNIPPET         OpenSCAD appended to a design: LAT_TXT, its stations, mass points and scalars as text
-//  lateral(text, opt)  -> {CLB, CNB, CLP, CNP, CLR, CNR, CYB, V, zeta, wn, T, spiral, t2, roll, NP, CLA, alpha, de}
+//  lateral(text, opt)  -> {CLB, CNB, CLP, CNP, CLR, CNR, CYB, V, zeta, wn, T, spiral, t2, roll, NP, CLA, alpha, de, CG0}
 //                      zeta, wn, T: the Dutch roll; spiral (1/s; > 0: diverges), t2: its time to double (s; Infinity: none);
 //                      NP: the neutral point (mm). opt: cg (default: as built), dihedral (default 0: the parts have none), nc
 // =====================================================================
@@ -32,7 +32,7 @@ LAT_MP = [for (i = [0:len(ITEMS) - 1]) [ITEMS[i][0], i < NWS ? LAT_WP(WSEC[i][0]
   : i == IT_WL ? [[1, WL_CG[0], bw + WL_CG[2], wing_z + WL_CG[1]]] : [[1, ITEMS[i][1], 0, wing_z]]]];
 LAT_TXT = str([LAT_ST, LAT_WL, LAT_MP, [["spar", main_spar_pos/100], ["bw", bw], ["S", S], ["AREA", AREA], ["span", span], ["MAC", MAC], ["CG_BUILT", CG_BUILT], ["CG_TGT", CG_TGT], ["AUW", AUW], ["MX", MX], ["mb", battery_mass],
   ["cl", cl_design], ["V", V_CRUISE], ["LD", LD_BUILT], ["SIDE", ST_SIDE], ["LB", tail_x - X_NOSE], ["CNB_B", ST_CNB_B], ["FS", FIN_S], ["FX", FIN_XAC], ["FZ", FIN_ZAC], ["FA", FIN_A], ["wing_z", wing_z],
-  ["dihedral", dihedral], ["CNR_P", -(8/(ST_S*ST_B*ST_B))*ll_int(function(q) ll_cd(q)*q[2]*q[0]*q[0])], ["NP", NP_EFF], ["NP_LL", NP]]]);
+  ["dihedral", dihedral], ["CNR_P", -(8/(ST_S*ST_B*ST_B))*ll_int(function(q) ll_cd(q)*q[2]*q[0]*q[0])], ["NP", NP_EFF], ["NP_LL", NP], ["free", FREE ? 1 : 0]]]);
 `;
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -139,8 +139,10 @@ export function lateral(text, opt = {}) {
   };
   // the trim: the incidence for cl_design, the elevon for Cm = 0 (the lifting line's own is a few degrees off)
   const level = (run) => { const r1 = run(0), r2 = run(4 * RAD), a = (r2.CL - r1.CL) / (4 * RAD); let x = (sc.cl - r1.CL) / a; x += (sc.cl - run(x).CL) / a; return { al: x, CLA: a, R: run(x) }; };
-  let de = opt.de, run = model(de ?? 0), q0 = level(run);
+  let de = opt.de ?? (sc.free ? 0 : undefined), run = model(de ?? 0), q0 = level(run);
   if (de === undefined) { const q1 = level(model(-3)); de = Math.max(-15, Math.min(15, -3 * q0.R.Cm / (q0.R.Cm - q1.R.Cm))); run = model(de); q0 = level(run); }
+  // (CG0: the CG where the pitching moment is zero at cl_design with that elevon; free flying: where the wing trims itself)
+  const CG0 = cg - q0.R.Cm / q0.R.CL * sc.MAC;
   const { al, CLA, R: R0 } = q0, Ra = run(al + RAD);
   const ca = Math.cos(al), sa = Math.sin(al), h = 0.02, hb = RAD, st = (R) => [R.Cl * ca + R.Cn * sa, -R.Cl * sa + R.Cn * ca];
   const d = (R, x) => { const p = st(R), q = st(R0); return [(p[0] - q[0]) / x, (p[1] - q[1]) / x, (R.CY - R0.CY) / x]; };
@@ -160,5 +162,5 @@ export function lateral(text, opt = {}) {
   const ev = eig4([[Y[0], Y[1], Y[2] - 1, G0 * Math.cos(th) / U], [...lp, 0], [...np, 0], [0, 1, Math.tan(th), 0]]);
   const osc = ev.filter((e) => e[1] > 1e-6).sort((p, s) => Math.hypot(...p) - Math.hypot(...s))[0], real = ev.filter((e) => Math.abs(e[1]) <= 1e-6).map((e) => e[0]).sort((p, s) => p - s);
   const wn = osc ? Math.hypot(...osc) : NaN, sp = real.length ? real[real.length - 1] : NaN;
-  return { ...D, V: U, alpha: al / RAD, de, CLA, NP: cg - (Ra.Cm - R0.Cm) / (Ra.CL - R0.CL) * sc.MAC, NP_EFF: sc.NP, NP_LL: sc.NP_LL, zeta: osc ? -osc[0] / wn : NaN, wn, T: osc ? 2 * Math.PI / osc[1] : NaN, spiral: sp, t2: sp > 0 ? Math.log(2) / sp : Infinity, roll: real[0] < 0 ? -1 / real[0] : NaN };
+  return { ...D, V: U, alpha: al / RAD, de, CG0, CLA, NP: cg - (Ra.Cm - R0.Cm) / (Ra.CL - R0.CL) * sc.MAC, NP_EFF: sc.NP, NP_LL: sc.NP_LL, zeta: osc ? -osc[0] / wn : NaN, wn, T: osc ? 2 * Math.PI / osc[1] : NaN, spiral: sp, t2: sp > 0 ? Math.log(2) / sp : Infinity, roll: real[0] < 0 ? -1 / real[0] : NaN };
 }

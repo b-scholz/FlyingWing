@@ -7,7 +7,8 @@
 //  Swept elliptic flying wing with a Prandtl (1933) bell-shaped lift distribution
 //  (Gamma ~ (1 - eta^2)^(3/2)) and a blended lifting body, optimised for glide ratio:
 //  a pusher motor or a glider tail cone, a small fin, winglets or neither, elevons
-//  (optionally flaperons), wing or fuselage servos.
+//  (optionally flaperons), wing or fuselage servos; or for free flight, without
+//  elevons and servos (servo_place = "none"): trimmed by its washout and its CG alone.
 //
 //  Every airframe part is a closed solid. Thin slits (0.05 mm) cut into the
 //  solid make the single vase-mode perimeter fold inward, which produces

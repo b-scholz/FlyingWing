@@ -53,7 +53,7 @@ EL_PIN_ROOM = !EL_PIN ? 99 : min([for (z = EL_PIN_Z, k = [0:8]) let(s = lerp(z[0
 module elevon_single_section()
   ribbed(ELEVON, EL_S0, EL_S1, [el_channel()], pad = horn_pad, slots = "elevon", nose = false,
          rib_z1 = EL_S1 - elevon_cap - 1, cap = elevon_cap);
-module elevon_section() { if (EL_TWO) { for (j = [0:EL_N - 1]) elevon_part(j); } else elevon_single_section(); }
+module elevon_section() if (!FREE) { if (EL_TWO) { for (j = [0:EL_N - 1]) elevon_part(j); } else elevon_single_section(); }
 
 // Flaperon part j (0 .. FP_N - 1), FP_J[j] .. FP_J[j + 1]: like the elevon parts (vase, rib grid, LE web, hinge slots),
 // a C sleeve on top of every part but the last, an inset bottom end on every part but the first; the last closes over

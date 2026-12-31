@@ -17,17 +17,20 @@ const NUMBERS = {
   target_sm: { label: "Stability (static margin)", unit: "%", step: 0.5, min: 2, max: 25, tip: "more is steadier, less is more agile; 8 to 12 % suits most wings" },
   motor_mass: { label: "Motor weight", unit: "g", step: 1, min: 0, max: 1000 },
   battery_mass: { label: "Battery weight", unit: "g", step: 1, min: 1, max: 5000 },
+  ballast: { label: "Trim ballast", unit: "g", step: 1, min: 1, max: 5000, tip: "a weight in the battery bay that puts the centre of gravity on the CG marks" },
   battery_cells: { label: "Battery cells", unit: "S", step: 1, min: 1, max: 12 },
 };
 export const TAIL = { fin: "Vertical fin", winglet: "Winglets", both: "Fin and winglets" };
-export const CONTROLS = { wing: "Elevons, servos in the wings", wingfull: "Full-span elevons, servos in the wings", fuselage: "Full-span elevons, servos in the fuselage", flaperon: "Elevons and flaperons" };
+export const CONTROLS = { wing: "Elevons, servos in the wings", wingfull: "Full-span elevons, servos in the wings", fuselage: "Full-span elevons, servos in the fuselage", flaperon: "Elevons and flaperons", free: "None: free flying (no remote control)" };
 
 const tailOf = (v) => Object.keys(STAB).find((k) => STAB[k].fin === isTrue(v("fin")) && STAB[k].winglet === isTrue(v("winglet")));
-const controlOf = (v) => Object.keys(CONTROL).find((k) => (isTrue(v("flaperon")) ? CONTROL[k].flap
-  : !CONTROL[k].flap && CONTROL[k].servo === unq(v("servo_place")) && CONTROL[k].eroot === isTrue(v("elevon_root"))));
+const isFree = (v) => unq(v("servo_place")) === "none";
+const controlOf = (v) => (isFree(v) ? "free" : Object.keys(CONTROL).find((k) => (isTrue(v("flaperon")) ? CONTROL[k].flap
+  : !CONTROL[k].flap && CONTROL[k].servo === unq(v("servo_place")) && CONTROL[k].eroot === isTrue(v("elevon_root")))));
 // why a choice of control surfaces does not fit the wing's printed sections ("" = it does): they are cut when the design is made
 function noControl(k, v) {
   const n = +v("wing_sections");
+  if (k === "free" && isTrue(v("drop_bay"))) return "not with a payload bay: its release needs a remote control";
   if (k === "flaperon" && n < 3) return "needs a wing in 3 or more sections: choose it in New design";
   if (k === "wing" && n === 1) return "needs a wing in 2 or more sections: choose it in New design";
   return "";
@@ -44,8 +47,8 @@ export function settingRows({ el, values, start, set }) {
       el("label", {}, el("span", {}, label), input),
       changed ? el("button", { class: "reset", title: "back to the starting value", "aria-label": `${label}: back to the starting value`, onclick: () => set(back[key] ? back[key]() : { ...Object.fromEntries(names.map((n) => [n, base(n)])), ...(key === "controls" ? hinges(controlOf(base)) : {}) }) }, "↺") : null);
   };
-  const number = (n) => {
-    const d = NUMBERS[n], k = d.scale ?? 1;
+  const number = (n, as = n) => {
+    const d = NUMBERS[as], k = d.scale ?? 1;
     if (!has(n)) return null;
     const x = value(n).trim(), plain = /^-?[\d.]+$/.test(x);
     const input = el("input", { type: "number", step: d.step, min: d.min, max: d.max, value: plain ? +(+x * k).toFixed(2) : "", placeholder: plain ? "" : "formula", onchange: (e) => {
@@ -68,10 +71,10 @@ export function settingRows({ el, values, start, set }) {
   const motor = isTrue(value("motor")), plainSpan = /^[\d.]+$/.test(value("span").trim());
   // a full-span elevon in 3 or more parts: two hinges per part (as controlPartners in wizard.js); back at the design's own controls, its hinges
   const hinges = (v) => (!has("hinge_stations") ? {} : v === controlOf(base) ? { hinge_stations: ["span", "wing_sections"].every((n) => same(value(n), base(n))) ? base("hinge_stations") : "[]" } : CONTROL[v].eroot && +value("wing_sections") > 2 ? { hinge_stations: "[]" } : {});
-  const size = () => {
+  const size = (what) => {
     const v = nums(value("battery_size"));
-    return row("battery_size", "Battery size (l × w × h)", ["battery_size"], el("span", { class: "unit trio" }, ["length", "width", "height"].map((t, i) =>
-      el("input", { type: "number", min: 1, step: 1, value: v[i], "aria-label": `battery ${t}`, onchange: (e) => { const y = parseFloat(e.target.value); if (y > 0) { v[i] = y; set({ battery_size: `[${v.join(", ")}]`, ...(i === 0 && has("battery_len") ? { battery_len: String(y) } : {}) }); } } })), "mm"));
+    return row("battery_size", `${what} size (l × w × h)`, ["battery_size"], el("span", { class: "unit trio" }, ["length", "width", "height"].map((t, i) =>
+      el("input", { type: "number", min: 1, step: 1, value: v[i], "aria-label": `${what.toLowerCase()} ${t}`, onchange: (e) => { const y = parseFloat(e.target.value); if (y > 0) { v[i] = y; set({ battery_size: `[${v.join(", ")}]`, ...(i === 0 && has("battery_len") ? { battery_len: String(y) } : {}) }); } } })), "mm"));
   };
   return [
     ["Aircraft", [
@@ -83,6 +86,6 @@ export function settingRows({ el, values, start, set }) {
         (v) => v && set({ flaperon: String(CONTROL[v].flap), elevon_root: String(CONTROL[v].eroot), servo_place: `"${CONTROL[v].servo}"`, ...hinges(v) })),
     ]],
     ["Flight", [number("sweep"), number("target_sm")]],
-    ["Equipment", [motor ? number("motor_mass") : null, number("battery_mass"), number("battery_cells"), size()]],
+    ["Equipment", [motor ? number("motor_mass") : null, ...(!motor && isFree(value) ? [number("battery_mass", "ballast"), size("Ballast")] : [number("battery_mass"), number("battery_cells"), size("Battery")])]],
   ].map(([g, rows]) => [g, rows.filter(Boolean)]);
 }

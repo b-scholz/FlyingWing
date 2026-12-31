@@ -11,6 +11,7 @@
 import { parseChecks, bomRows, CHECK_GROUPS } from "./checks.js";
 import { handling } from "./dashboard.js";
 import { flightMarkdown } from "./flight_text.js";
+import FREE_TEXT from "./report_free.js";
 
 const G0 = 9.81;
 
@@ -57,13 +58,24 @@ function itemNames(n, sc) {
   const ren = flaperon ? { "servo boxes": "servo cradles, servo boxes", elevons: "elevons + flaperons" }
     : fs ? { "servo boxes": "servo cradles" } : {};
   if (!motor) Object.assign(ren, { "tail cone, mount, fin": "tail cone, fin", ESC: "BEC" });
+  if (sc.free) ren.receiver = "motor timer";
   return names.map((m) => ren[m] ?? m);
 }
 export function reportData(json, name) {
   const [wing, body, cone, span, polar, it, scalars, tables] = JSON.parse(json.replace(/undef/g, "null").replace(/\b(nan|-?inf)\b/g, "null"));
   const sc = Object.fromEntries(scalars);
+  if (sc.free) sc.target_sm = +sc.SM_TGT.toFixed(1);           // (free flying: the margin the washout gives is the one to balance for)
   const names = itemNames(it.length, sc);
   return { name, wing, body, cone, span, polar, sc, tables: Object.fromEntries(tables || []), items: it.map(([mass, x], i) => ({ name: names[i], mass, x })) };
+}
+// what sits in the battery bay: free flying without a motor it is a weight
+export const battName = (sc) => (sc.free && !(sc.motor > 0) ? "trim ballast" : "battery");
+// the words for a free-flying design (report_free.js); missing: collects the entries that found nothing
+export function freeText(md, sc, missing = null) {
+  if (!sc.free) return md;
+  for (const k of ["all", "either", ...(sc.motor > 0 ? [] : ["glider"])]) for (const [a, b] of FREE_TEXT[k]) { if (!md.includes(a) && k !== "either") missing?.push(a); md = md.split(a).join(b); }
+  for (const [a, b] of FREE_TEXT.cut) { const i = md.indexOf(a), j = md.indexOf(b, i); if (i < 0 || j < 0) missing?.push(a); else md = md.slice(0, i) + md.slice(j); }
+  return md;
 }
 export const polarCol = (D, n) => { const k = POLAR_COLS.indexOf(n); return D.polar.map((r) => r[k]); };
 
@@ -160,7 +172,7 @@ export function reportMarkdown(D, info) {
   // ---- notes
   const warn = [];
   if (info.fails.length) warn.push(`${info.fails.length} design check${info.fails.length > 1 ? "s" : ""} failed: see [Parts and checks](#7-parts-and-checks)`);
-  if (bayShort) warn.push(`the battery would have to sit at X ${fx(sc.X_BATT_TGT)} mm for the target static margin of ${g(sc.target_sm)} %, outside its bay; as built the margin is ` +
+  if (bayShort) warn.push(`the ${battName(sc)} would have to sit at X ${fx(sc.X_BATT_TGT)} mm for the target static margin of ${g(sc.target_sm)} %, outside its bay; as built the margin is ` +
     `${fx(smB, 1)} % (${smSrc})` + (noseW >= 1 ? `: about ${fx(noseW)} g of nose weight would restore the target` : "") + " (see [Weights and balance](#3-weights-and-balance))");
   else if (smB < 5) warn.push(`static margin as built only ${fx(smB, 1)} % (${smSrc})`);
   if (p.motor) warn.push("top speed and climb rate use **assumed** motor data (`motor_kv`, `prop_pitch`, `battery_cells`, `static_thrust`): set them in the design file");
@@ -186,6 +198,7 @@ export function reportMarkdown(D, info) {
     ["minimum sink", `${fx(p.minsink, 2)} m/s at ${fx(p.v_minsink, 1)} m/s`],
     ["best glide ratio", `${fx(p.bestld, 1)} at ${fx(p.v_bestld, 1)} m/s`],
     ["design point", `CL ${g(cld)} at ${fx(p.v_cruise, 1)} m/s, trimmed L/D ${fx(sc.LD_BUILT, 1)}`],
+    ...(sc.free ? [["flies by itself (CG as built)", `CL ${fx(sc.CL_BUILT, 2)}; no control surfaces, no remote control`]] : []),
     ...(p.motor ? [["top speed, level (assumed motor)", `${fx(p.vmax, 1)} m/s${p.vmax_note}`], ["max climb rate (assumed motor)", `${fx(p.climb_max, 1)} m/s at ${fx(p.v_climb, 1)} m/s`]]
       : [["motor", "none (glider): hand launch, bungee or slope"]])];
   const wlClass = WL < 35 ? "a light, slow-flying glider (thermal / slope soaring)" : WL < 55 ? "a medium wing loading (allround)" : "a high wing loading (fast, needs speed)";
@@ -194,7 +207,7 @@ export function reportMarkdown(D, info) {
     "so a nose-up disturbance raises the lift behind the CG more than ahead of it and pushes the nose back down. The price is that the tips fly at a lower lift coefficient than an untwisted wing " +
     `would need: some induced drag and some of the elevon travel go into trim. With ${fx(WL, 1)} g/dm² the wing loading is that of ${wlClass}; the aspect ratio ${fx(sc.AR, 1)} is high for a flying wing ` +
     "(induced drag ∝ CL²/(π·AR·e)).*", "",
-    "### Exploded views", "", "![exploded view](exploded.png)", "", "![flap section, exploded](exploded_flap.png)", "",
+    "### Exploded views", "", "![exploded view](exploded.png)", "", ...(sc.free ? [] : ["![flap section, exploded](exploded_flap.png)", ""]),
     "### Planform", "", "![planform](planform.png)", "",
     `*The neutral point (NP, X ${fx(np)} mm) is the point about which the pitching moment does not change with the angle of attack: the aerodynamic "pivot" of the whole aircraft. The CG must lie ` +
     `ahead of it; the distance in % of the mean aerodynamic chord (${fx(sc.MAC)} mm) is the static margin. The elevons sit on the outer, swept part of the trailing edge, far behind the CG, so they act ` +
@@ -316,5 +329,5 @@ export function reportMarkdown(D, info) {
       for (const r of ps) names.add(r[1]);
     }
   } else md.push(...configSections(own, new Set()));
-  return md.join("\n");
+  return freeText(md.join("\n"), sc, info.missing);
 }

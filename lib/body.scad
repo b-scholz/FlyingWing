@@ -80,7 +80,7 @@ CHANNELS = concat(
   [for (i = [0, 1]) [spar_pt_ac(i, RC_Y0 - bw), spar_pt_ac(i, 2), sp_r(i)]],
   FS ? [[fs_ax(FS_O[1]), fs_ax(bw + 2), FS_DR + body_lw]] : [],
   WS ? [[[CAB_X, RC_Y0, CAB_Z], [CAB_X, bw + 2, CAB_Z], cable_d/2]] : []);
-RC_K = len(CHANNELS) - 1;                                  // last channel index (2 or 3)
+RC_K = len(CHANNELS) - 1;                                  // last channel index (2 or 3; free flight: 1)
 function ch_pt(c, t) = lerp(c[0], c[1], t);
 // at least one bridge beyond the bore wall (c[2] - body_lw), so a rib slit that ends above or below the bore
 // leaves 2 fused lines there, not a single one

@@ -92,7 +92,7 @@ FP_S1 = FP_ALL ? s2 - flap_end_gap/2 : FP_SE - flap_end_gap;
 FP_J  = flaperon ? concat([FP_S0], [for (k = [0:1:FP_NS - 2]) mid_s(k)], [FP_S1]) : [];
 // a hinge face (control surface aft of it) at station s: from HS2 on, except the plain sections between a short
 // flaperon and the flap section
-function has_face(s) = s >= HS2 && (!flaperon || s <= FP_SE || s >= s2);
+function has_face(s) = !FREE && s >= HS2 && (!flaperon || s <= FP_SE || s >= s2);
 // does wing section k (0 = root, 1 .. mid_count = the mid sections) end in the hinge face
 function sec_face(k) = has_face(k == 0 ? s1/2 : (mid_s(k - 1) + mid_s(k))/2);
 FP_N  = max(0, len(FP_J) - 1);                                     // flaperon parts

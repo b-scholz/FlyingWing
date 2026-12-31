@@ -231,6 +231,7 @@ def main():
     ap.add_argument("--ns", type=int, default=48)
     ap.add_argument("--avl", default=None, help="AVL executable")
     a = ap.parse_args()
+    import design_io; [design_io.need_controls(d) for d in a.designs]  # noqa: E702
     avl = find_avl(a.avl)
     if not avl:
         print("avl_check: AVL not found (set $AVL or run tools/build_avl.sh); VLM-only check", file=sys.stderr)

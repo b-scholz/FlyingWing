@@ -50,7 +50,16 @@ module report_performance() {
            " in the bay): CG X=", CG_BUILT, ", static margin ", SM_BUILT, " %",
            np_shift != 0 ? str(" on the design neutral point X=", NP_EFF, " (lifting line + np_shift ", np_shift, " mm; on the lifting line's own ", SM_BUILT_LL, " %)") : "",
            " -> ",
-           SM_BUILT < 2 ? "UNSTABLE / too little margin" : SM_BUILT > 20 ? "very stable (elevon up-trim, drag)" : "OK"));
+           FREE && SM_BUILT < 4.9 ? "TOO LITTLE MARGIN for free flight" : SM_BUILT < 2 ? "UNSTABLE / too little margin" : SM_BUILT > 20 ? "very stable (elevon up-trim, drag)" : "OK"));
+  if (FREE) {
+    echo(str("free flight: no control surfaces, the wing trims itself: at CL=", cl_design, " (", V_CRUISE, " m/s) with the CG at X=", CG_TGT, ", static margin ", SM_TGT,
+             " % (set by the washout; target_sm ", target_sm, " % needs washout ", FF_WASHOUT, " deg", LS_ON ? " - with load_shape: change that" : "", ") -> ",
+             ok(SM_TGT >= 5 && SM_TGT <= 20, SM_TGT < 5 ? "TOO LITTLE MARGIN (more washout)" : "TOO MUCH MARGIN (FAIL: less washout)")));
+    echo(str("free flight balance: ", motor ? "battery" : "trim ballast", " at X=", X_BATT_BUILT, " (needs X=", X_BATT, "; bay ", BAY[0], " .. ", BAY[1], "): CG X=", CG_BUILT,
+             ", it then flies at CL=", CL_BUILT, CL_BUILT > 0.05 ? str(" (", v_at(CL_BUILT), " m/s), L/D ", LD_BUILT) : "", " -> ",
+             ok(CL_BUILT >= 0.75*cl_design && CL_BUILT <= min(1.3*cl_design, 0.9*CL_STALL), X_BATT < BAY[0] ? "TOO TAIL-HEAVY to fly by itself (longer nose, more weight in it or less washout)" : "TOO NOSE-HEAVY to fly by itself (lighter ballast, or further aft)")));
+  }
+  else {
   echo(str("stability at target_sm ", target_sm, " %: CG X=", CG_TGT, ", battery at X=", X_BATT_TGT,
            (X_BATT_TGT >= BAY[0] && X_BATT_TGT <= BAY[1]) ? " (in the bay)"
              : let(d = X_BATT_TGT < BAY[0] ? BAY[0] - X_BATT_TGT : X_BATT_TGT - BAY[1], where = X_BATT_TGT < BAY[0] ? "ahead of" : "behind")
@@ -60,6 +69,7 @@ module report_performance() {
            " /deg, dCL/d(delta) ", CL_DE, " /deg)"));
   echo(str("trimmed as built (battery in its bay, CG X=", CG_BUILT, "): elevon ", DE_BUILT, " deg, L/D ", LD_BUILT, " at CL=", cl_design,
            ", best ", LD_BUILT_BEST[1], " at CL=", LD_BUILT_BEST[0], " (trim check at the zero-trim CG: ", DE_ZERO, " deg)"));
+  }
   echo(str("lifting line (actual twist, chord, alpha0): CL_alpha ", LL_CLA, " /rad, span efficiency e ", LL_E,
            " (bell ideal 2/3 .. 0.75), root incidence ", LL_ALPHA*180/PI, " deg at CL=", cl_design, ", NP X=", LL_NP, ", zero-trim CG X=", LL_CG,
            " -> static margin ", LL_SM, " %, max cl at eta=", LL_CLMAX_ETA));
@@ -69,11 +79,11 @@ module report_performance() {
   echo(str("pitch: Cm_alpha ", ST_CMA, " /rad, Cm_q ", ST_CMQ, " (", ST_CMA < 0 ? "statically stable" : "UNSTABLE", ")"));
   echo(str("roll: Cl_beta ", ST_CLB, " /rad (sweep ", ST_CLB_SW, ", dihedral ", dihedral, " deg: ", ST_CLB_DH, ") -> ",
            ST_CLB < -0.03 ? "stable" : ST_CLB < 0 ? "weakly stable" : "UNSTABLE", "; Cl_p ", ST_CLP, ", Cl_r ", ST_CLR,
-           ", elevon roll power Cl_da ", ST_CLDA, " /rad"));
+           FREE ? "" : str(", elevon roll power Cl_da ", ST_CLDA, " /rad")));
   echo(str("yaw: Cn_beta ", ST_CNB, " /rad (wing ", ST_CNB_W, ", fuselage ", ST_CNB_B, winglet ? (fin ? ", fin + winglets " : ", winglets ") : ", fin ", ST_CNB_F, ") -> ",
            ST_CNB > 0.01 ? "stable" : ST_CNB > 0 ? (fin || winglet ? "weakly stable" : "weakly stable (no fin)") : "UNSTABLE", "; Cn_r ", ST_CNR, ", Cn_p ", ST_CNP,
-           ", elevon yaw Cn_da ", ST_CNDA, "; in a steady roll Cn ", ST_CN_ROLL, " per rad elevon -> ",
-           ST_CN_ROLL > 0 ? "PROVERSE yaw" : "adverse yaw", "; spiral ", ST_SPIRAL, ST_SPIRAL > 0 ? " stable" : " divergent (slow)"));
+           FREE ? "" : str(", elevon yaw Cn_da ", ST_CNDA, "; in a steady roll Cn ", ST_CN_ROLL, " per rad elevon -> ",
+           ST_CN_ROLL > 0 ? "PROVERSE yaw" : "adverse yaw"), "; spiral ", ST_SPIRAL, ST_SPIRAL > 0 ? " stable" : " divergent (slow)"));
   echo(str("stall: highest strip cl/cl_max at CL=", cl_design, " is ", cl_margin(cl_design), "; first strip stalls at CL=", CL_STALL,
            " (", v_at(CL_STALL), " m/s) at eta=", ETA_STALL, ETA_STALL < 0.5 ? " (inboard first: benign)" : " (outboard first: tip stall risk)"));
   echo(str("wing structure (both sides) ", WING_M, " g; empty ", M_EMPTY,
@@ -82,8 +92,8 @@ module report_performance() {
       hin = min([for (x = bx, y = [-battery_size[1]/2, 0, battery_size[1]/2]) cav_h(x, y)]),
       win = 2*min([for (x = bx) cav_a(x)]))
   echo(str("battery (chordwise in the cavity): bay ", BAY[0], " .. ", BAY[1], " (cavity front .. main joiner), as built at X=", X_BATT_BUILT,
-           " (static margin ", SM_BUILT, " %, elevon trim ", DE_BUILT, " deg ", DE_BUILT < 0 ? "TE up" : "TE down", "); zero elevon trim would need X=", X_BATT,
-           (X_BATT >= BAY[0] && X_BATT <= BAY[1]) ? " (in the bay)" : " (outside the bay: not required, the elevon trims)",
+           " (static margin ", SM_BUILT, " %", FREE ? ")" : str(", elevon trim ", DE_BUILT, " deg ", DE_BUILT < 0 ? "TE up" : "TE down", "); zero elevon trim would need X=", X_BATT,
+           (X_BATT >= BAY[0] && X_BATT <= BAY[1]) ? " (in the bay)" : " (outside the bay: not required, the elevon trims)"),
            "; cavity height over the battery ", hin, " mm (battery ", battery_size[2], "), width ", win, " (", battery_size[1], ") -> ",
            ok(hin >= battery_size[2] && win >= battery_size[1] + 2, "TOO SMALL")));
 }
@@ -124,7 +134,7 @@ module report_spars() {
     echo(str(sp[2], " spar: rod ", sp[1], " mm, bore ", sp[1] + spar_clearance, " mm, printed tube OD ", od,
              " mm; airfoil depth at rod end (s=", se, ") ", t, " mm -> ", ok(t >= od + 2*line_width + 0.5, "TOO THIN")));
   // the rear rod runs ahead of the hinge face (which starts at the root with full-span elevons and flaperons)
-  if (spar_style == "tube") let(s0 = HF_ROOT ? 0 : s2, g = [for (s = [s0:5:rear_spar_end + 2]) face_x(s) - spar_axis_pt(1, s)[0] - HS_RT])
+  if (spar_style == "tube") if (!FREE) let(s0 = HF_ROOT ? 0 : s2, g = [for (s = [s0:5:rear_spar_end + 2]) face_x(s) - spar_axis_pt(1, s)[0] - HS_RT])
     if (len(g)) echo(str("rear spar and hinge face: at least ", min(g), " mm between the rod's tube and the concave face -> ", ok(min(g) >= 1, "TOO CLOSE")));
   for (sp = [[0, "main"], [1, "rear"]]) let(p = spar_pt_ac(sp[0], 0), p2 = spar_pt_ac(sp[0], 100))
     echo(str(sp[1], " spar hole in the wing root face at X=", p[0], " Z=", p[2], ", sweep in plan ",
@@ -170,7 +180,7 @@ module report_servos() {
   }
 }
 // elevon, flaperon and hinges
-module report_controls() {
+module report_controls() if (!FREE) {
   let(ss = [for (k = [0:6]) lerp(EL_S0 + 2, EL_S1 - elevon_cap - 1, k/6)], c = [for (sg = [-1, 1], s = ss) el_face_clear(s, sg*elevon_throw)],
       rr = [for (s = ss) el_r(s)])
     echo(str("elevon: s = ", EL_S0, " .. ", EL_S1, " (", EL_S1 - EL_S0, " mm, ", !EL_TWO ? "one part" : str(elevon_root ? "from the root face to the tip" : "into the tip section", "; ", EL_N, " parts joined by ", EL_N > 2 ? "sleeves" : "a sleeve", " at s = ", EL_N > 2 ? EL_JS : EL_JS[0]),
@@ -218,7 +228,7 @@ module report_joints() {
            !nose_box ? "no nose box: the ribs run to the LE" :
            RIBS_NOSE ? str("through the nose box (", nose_box_pos, " % chord) to the LE, a bridge short of its aft wall and forward spoke")
                      : str("they stop at the nose box's aft wall (", nose_box_pos, " % chord)", ribs_nose ? " (ribs_nose needs nose_spokes = 3)" : ""),
-           "; at the hinge: ", ribs_hinge ? str("up to a bridge ahead of the local hinge face, and on into the elevon's nose (to ", EL_RIB0, " mm behind its front; LE web behind the axis)")
+           FREE ? "" : "; at the hinge: ", FREE ? "" : ribs_hinge ? str("up to a bridge ahead of the local hinge face, and on into the elevon's nose (to ", EL_RIB0, " mm behind its front; LE web behind the axis)")
                                           : str("rib-free strips along the axis (", FACE_EXT + 2*line_width + slit_w, " mm ahead of it in the wing)")));
   echo(str("trailing edge: ", te_thickness, " mm (airfoil opened linearly)"));
   if (motor) echo(str("thrust line Z = ", THR_Z, " (centre of the fuselage base); prop disc at X ", CONE_X1 + mount_t + 32, ", clearance to the wing TE ",
@@ -260,7 +270,7 @@ module report_fuselage() {
            " mm; sockets in the seat: ", hatch_screw[0], " mm pilot ", HSC_D, " mm deep, ", HSC_NR, " reinforcing ring slit", HSC_NR == 1 ? "" : "s",
            max(HSC_BOSS) > 0 ? str(", bosses ", HSC_BOSS, " mm into the cavity") : "", "). Not glued together: with hatch_tail screwed in, fit hatch_nose front first, ",
            "its aft end raised over hatch_tail, slide it forward until the hook is under the wall, lower it onto its magnets"));
-  if (fc_size[0] > 0) let(L = fc_size[0], W = fc_size[1], H = fc_size[2], xs = [for (k = [0:10]) fc_x - L/2 + L*k/10],
+  if (fc_size[0] > 0 && !FREE) let(L = fc_size[0], W = fc_size[1], H = fc_size[2], xs = [for (k = [0:10]) fc_x - L/2 + L*k/10],
       on_j = function(X) X >= JOINER_X0 && X <= JOINER_X1,
       base = function(X, y) on_j(X) ? max(JOINER_T, cav_floor(X, y)) : cav_floor(X, y),
       hm = min([for (X = xs, y = [0, W/2]) cav_ceil(X, y) - base(X, y) - H]), wm = min([for (X = xs) cav_a(X) - W/2]))
@@ -290,14 +300,14 @@ module report_fuselage() {
                " %), after the drop X ", cgd, " (", smd, " %)", smd >= 3 ? " -> OK" : " -> UNSTABLE after the drop (FAIL)"));
   }
   if (cg_mark > 0)
-    echo(str("CG marker: ", cg_mark, " mm deep V-groove (", 2*cg_mark, " mm wide) in the fuselage's underside at X = ", CG_TGT, " (", target_sm,
+    echo(str("CG marker: ", cg_mark, " mm deep V-groove (", 2*cg_mark, " mm wide) in the fuselage's underside at X = ", CG_TGT, " (", SM_TGT,
              " % static margin), a short line on each side (|Y| ", CGM_Y[1], " .. ", CGM_Y[0], ") with the raised letters CG next to it"));
   if (root_cap)
     echo(str("root-face hole covers: bores through the side wall for the main spar (", 2*rc_r(0), " mm), rear spar (", 2*rc_r(1),
              " mm; both widened forward into a 45 deg V, tip ", sqrt(2)*rc_r(0), " / ", sqrt(2)*rc_r(1), " mm ahead of the axis: no overhang in the nose-up vase print, the rods lie loose in it, located by the joiner's glued sleeves)",
              FS ? str(", servo gear dome (", 2*rc_r(2), " mm, V)") : "", WS ? str(", servo lead (", 2*rc_r(RC_K), " mm, V)") : "",
              ", each closed at the flat face |Y| = ", bw, " by a cap whose walls are ", root_cap_t, " mm (2 fused lines) wide in every print layer (the exit grown by that in Z, over the exit's own extent in X so every layer of it opens to the bore, a 45 deg chamfer underneath; its void starts at the face, so the cut leaves the bore's own outline), ", root_cap_h,
-             " mm high (lower on small bores): cut all ", 2*(RC_K + 1), " off flush with a knife before gluing the wing (the rods, the servos' gear domes and the servo leads pass through them)"));
+             " mm high (lower on small bores): cut all ", 2*(RC_K + 1), " off flush with a knife before gluing the wing (the rods", FREE ? "" : ", the servos' gear domes and the servo leads", " pass through them)"));
   if (root_cap && root_flange > 0)
     echo(str("root-face flanges (the inner and outer wall lines fused into one ", root_cap_t, " mm plate round each hole behind the face, so the caps cut off cleanly): ",
              [for (k = RF_K) str(k < 2 ? ["main spar", "rear spar"][k] : k == 2 && FS ? "servo gear dome" : "servo lead",
@@ -314,7 +324,8 @@ module report_fuselage() {
   if (BM_ON) echo(str("body_mid joint: ", BM_ROOM[0], " mm to the hatch's magnets and screws, ", BM_ROOM[1], " mm behind hatch_nose's hook plate -> ", ok(BM_ROOM[0] >= 0 && BM_ROOM[1] >= 0, "DOES NOT FIT")));
   echo(str("channels (rib ends cradle the rod, through the side wall into the cavity): main spar X ", spar_pt_ac(0, 0)[0], " .. ", spar_pt_ac(0, -body_wall)[0],
            ", rear spar X ", spar_pt_ac(1, 0)[0], " .. ", spar_pt_ac(1, -body_wall)[0], ", slit-free radius ", [sp_r(0), sp_r(1)], " +- ",
-           [ch_dz(CHANNELS[0]), ch_dz(CHANNELS[1])], " mm vertical; ",
+           [ch_dz(CHANNELS[0]), ch_dz(CHANNELS[1])], " mm vertical", FREE ? "" : "; ",
+           FREE ? "" :
            FS ? str("servo dome bore on the hinge axis from the case top |Y| ", FS_O[1], " to the face (X ", fs_ax(bw)[0], ", Z ", fs_ax(bw)[2], "), ", 2*FS_DR, " mm (V)")
               : str("servo lead X ", CAB_X, ", Z ", CAB_Z, ", ", cable_d, " mm")));
   echo(str("spar joiner (", 3 + (len(JC_K) ? 2 : 0), " PLA parts, ~", JOINER_M, " g, built in body_tail's cavity through the hatch): joiner_left / joiner_right (printed on the flat top): main + rear V sleeves to the side wall", len(JC_K) ? " or the joiner_collar" : "", " (",

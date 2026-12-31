@@ -6,7 +6,7 @@
 //  reportCharts(D, p) -> {"planform.png": fig, "mass.png": ..., "polar.png", "performance.png", "spanwise.png", "stability.png"}
 //   "glance.png", "printfit.png" (dashboard.js), "circle.png" ... "changes.png" (flight_figs.js)}   (the names of the images in the report's Markdown)
 // =====================================================================
-import { fx, sg, g, polarCol } from "./report_data.js";
+import { fx, sg, g, polarCol, battName, interp } from "./report_data.js";
 import { glance, printFitFig } from "./dashboard.js";
 import { flightFigs } from "./flight_text.js";
 import { printFit } from "./checks.js";
@@ -130,7 +130,7 @@ function planform(D) {
   const cgs = [[sc.NP + (sc.np_shift || 0), `NP X ${fx(sc.NP + (sc.np_shift || 0))}`, null], [sc.CG_TGT, `CG for SM ${g(sc.target_sm)} %: X ${fx(sc.CG_TGT)}`, [4, 2]], [sc.CG_BUILT, `CG as built: X ${fx(sc.CG_BUILT)} (SM ${fx(sc.SM_BUILT, 1)} %)`, [1, 1.7]]];
   for (const [x, , dash] of cgs) a.hline(x, { w: 1, dash });
   f.text(a.X(0) + 0.03 * bw + 14, a.Y((sc.BAY0 + sc.BAY1) / 2) - 2, "battery", { size: 7.5 }); f.text(a.X(0) + 0.03 * bw + 14, a.Y((sc.BAY0 + sc.BAY1) / 2) + 7, "bay", { size: 7.5 });
-  const leg = [["elevon hinge line", { color: C2, w: 1.5 }], ...(sc.FIN_XLE ? [["fin (root)", { color: INK, w: 3 }]] : []), [`MAC ${fx(sc.MAC)} mm (position indicative)`, { color: C3, w: 3 }], ...cgs.map(([, s, dash]) => [s, { color: INK2, w: 1, dash }])];
+  const leg = [...(sc.free ? [] : [["elevon hinge line", { color: C2, w: 1.5 }]]), ...(sc.FIN_XLE ? [["fin (root)", { color: INK, w: 3 }]] : []), [`MAC ${fx(sc.MAC)} mm (position indicative)`, { color: C3, w: 3 }], ...cgs.map(([, s, dash]) => [s, { color: INK2, w: 1, dash }])];
   leg.forEach(([s, o], i) => { const x = 190 + Math.floor(i / 2) * 165, y = 28 + bh + 46 + (i % 2) * 12; f.line([[x, y - 3], [x + 18, y - 3]], o); f.text(x + 23, y, s); });
   return f;
 }
@@ -153,8 +153,8 @@ function spanwise(D) {
   a.legend([["geometric washout (twist, nose-down −)", { color: C1 }], ["aerodynamic (twist + zero-lift angle)", { color: C2 }]], "ll");
   const cl = c(5), clt = c(8), clm = c(6);
   a = ax(2, [...cl, ...clt, ...clm], { ylabel: "section cl", title: `Section lift at ${fx(sc.V, 1)} m/s (stall first at η ${fx(sc.ETA_STALL, 2)}, CL ${fx(sc.CL_STALL, 2)})` });
-  a.plot(eta, cl, { color: C1 }); a.plot(eta, clt, { color: C3 }); a.plot(eta, clm, { color: C2 });
-  a.legend([[`cl, elevon 0 (CL ${g(sc.cl_design)})`, { color: C1 }], ["cl, trimmed as built", { color: C3 }], ["cl_max at the cruise Re", { color: C2 }]], "ll");
+  a.plot(eta, cl, { color: C1 }); if (!sc.free) a.plot(eta, clt, { color: C3 }); a.plot(eta, clm, { color: C2 });
+  a.legend([[sc.free ? `cl at CL ${g(sc.cl_design)}` : `cl, elevon 0 (CL ${g(sc.cl_design)})`, { color: C1 }], ...(sc.free ? [] : [["cl, trimmed as built", { color: C3 }]]), ["cl_max at the cruise Re", { color: C2 }]], "ll");
   const trap = (y) => y.reduce((s, v, i) => (i ? s + (v + y[i - 1]) / 2 * (eta[i] - eta[i - 1]) : 0), 0), load = cl.map((v, i) => v * chord[i]), area = trap(load), nm = max(load);
   const as = (fn) => { const y = eta.map((e) => fn(Math.max(0, 1 - e * e))), k = area / trap(y) / nm; return y.map((v) => v * k); };
   const bell = as((q) => q ** 1.5), ell = as(Math.sqrt), des = load.map((v) => v / nm);
@@ -165,16 +165,16 @@ function spanwise(D) {
 
 function polar(D) {
   const sc = D.sc, c = (n) => polarCol(D, n), CL = c("CL"), V = c("V"), LD = c("LD_untrimmed"), LB = c("LD_built"), LT = c("LD_target"), ok = c("cl_clmax").map((v) => v < 1), st = sc.CL_STALL, end = max(CL);
-  const f = new Fig(792, 560, `${D.name}: performance (lifting line + station polars)`, "shaded: beyond the first local stall; trimmed = root incidence and elevon for CL and zero pitching moment");
+  const f = new Fig(792, 560, `${D.name}: performance (lifting line + station polars)`, `shaded: beyond the first local stall${sc.free ? "" : "; trimmed = root incidence and elevon for CL and zero pitching moment"}`);
   const xl = range(CL), best = (a, s) => a.reduce((k, v, i) => (ok[i] && (k < 0 || s * v > s * a[k]) ? i : k), -1), smT = `trimmed, SM ${g(sc.target_sm)} %`;
   let y = range([...LD, ...LB, ...LT]);
   let a = new Axes(f, quad(0), { xlim: xl, ylim: [y[0], y[1] + (y[1] - y[0]) * 0.05], xlabel: "CL", ylabel: "L/D", title: "Glide ratio" }); a.shade(st, end, MUTED, 0.15); a.frame();
   a.plot(CL, LD, { color: C1 }); a.plot(CL, LB, { color: C2 }); a.plot(CL, LT, { color: C3 });
   const i = best(LB, 1); a.mark(CL[i], LB[i], C2); a.note(CL[i], LB[i], `best ${fx(LB[i], 1)} at CL ${fx(CL[i], 2)}`);
-  a.legend([["elevon 0 (zero-trim CG)", { color: C1 }], [`trimmed, as built (SM ${fx(sc.SM_BUILT, 1)} %)`, { color: C2 }], [smT, { color: C3 }]], "lc");
+  if (sc.free) a.legend([["at each CL with the CG that trims it", { color: C3 }]], "lc"); else a.legend([["elevon 0 (zero-trim CG)", { color: C1 }], [`trimmed, as built (SM ${fx(sc.SM_BUILT, 1)} %)`, { color: C2 }], [smT, { color: C3 }]], "lc");
   // drag, stacked
   const parts = [[c("CD_base"), "fin, tail cone, base", MUTED], [c("CDp"), "profile (strips)", C1], [c("CDi"), "induced", C2]], sum = CL.map(() => 0);
-  a = new Axes(f, quad(1), { xlim: xl, ylim: [0, max(CL.map((_, k) => parts.reduce((s, p) => s + p[0][k], 0))) * 1.05], xlabel: "CL", ylabel: "CD", title: "Drag breakdown (elevon 0)" }); a.shade(st, end, MUTED, 0.15); a.frame();
+  a = new Axes(f, quad(1), { xlim: xl, ylim: [0, max(CL.map((_, k) => parts.reduce((s, p) => s + p[0][k], 0))) * 1.05], xlabel: "CL", ylabel: "CD", title: sc.free ? "Drag breakdown" : "Drag breakdown (elevon 0)" }); a.shade(st, end, MUTED, 0.15); a.frame();
   for (const [v, , col] of parts) {
     const lo = [...sum]; v.forEach((q, k) => (sum[k] += q));
     f.poly([...CL.map((q, k) => a.pt([q, sum[k]])), ...CL.map((q, k) => a.pt([q, lo[k]])).reverse()], mix(col, 0.85)); a.plot(CL, sum, { color: SURF, w: 1.2 });
@@ -189,7 +189,14 @@ function polar(D) {
   const j = best(sB, -1), k = i; a.plot([0, V[k] * 1.6], [0, -sB[k] * 1.6], { color: MUTED, w: 1, dash: [4, 2] });
   a.mark(V[j], -sB[j], C2); a.mark(V[k], -sB[k], C2); a.note(V[j], -sB[j], `min sink ${fx(sB[j], 2)} m/s at ${fx(V[j], 1)} m/s`, {}, 2, 42 > a.Y(-sB[j]) - quad(2)[1] ? -9 : -12);
   const bx = a.X(V[k]) + 6, by = a.Y(-sB[k]) + 50; f.line([[a.X(V[k]), a.Y(-sB[k]) + 5], [bx + 14, by - 9]], { color: MUTED, w: 0.8 }); f.text(bx, by, `best glide ${fx(V[k], 1)} m/s, L/D ${fx(LB[k], 1)}`);
-  a.legend([["trimmed, as built", { color: C2 }], [smT, { color: C3 }]], "ll");
+  a.legend(sc.free ? [["each speed with the CG that trims it", { color: C3 }]] : [["trimmed, as built", { color: C2 }], [smT, { color: C3 }]], "ll");
+  if (sc.free) {                                           // no elevon: the CL it flies at by itself over the static margin
+    const T = D.tables.trim.filter((r) => r[1] > 0.05 && r[1] < 1.2), x = T.map((r) => r[0]), y = T.map((r) => r[1]);
+    a = new Axes(f, quad(3), { xlim: range(x), ylim: [0, Math.max(...y, st) * 1.05], xlabel: "static margin (%, CG forward →)", ylabel: "CL", title: "What it flies at by itself" }); a.frame();
+    a.hline(st, { dash: [2, 2] }); f.text(quad(3)[0] + quad(3)[2] - 4, a.Y(st) - 4, `stall (CL ${fx(st, 2)})`, { size: 7.5, anchor: "end" }); a.plot(x, y, { color: C2 });
+    if (sc.CL_BUILT > 0.05) { a.mark(sc.SM_BUILT, sc.CL_BUILT, C2); a.note(sc.SM_BUILT, sc.CL_BUILT, `as built: CL ${fx(sc.CL_BUILT, 2)}`); }
+    return f;
+  }
   // elevon trim
   const tb = c("trim_built"), tt = c("trim_target");
   a = new Axes(f, quad(3), { xlim: xl, ylim: range([...tb, ...tt, 0]), xlabel: "CL", ylabel: "elevon (°, + TE down)", title: "Elevon trim" }); a.shade(st, end, MUTED, 0.15); a.frame();
@@ -200,7 +207,7 @@ function polar(D) {
 }
 
 function mass(D) {
-  const sc = D.sc, np = sc.NP + (sc.np_shift || 0), it = [...D.items, { name: "battery", mass: sc.m_batt, x: sc.X_BATT }].filter((q) => q.mass > 0).sort((a, b) => a.mass - b.mass), n = it.length;
+  const sc = D.sc, np = sc.NP + (sc.np_shift || 0), it = [...D.items, { name: battName(sc), mass: sc.m_batt, x: sc.X_BATT }].filter((q) => q.mass > 0).sort((a, b) => a.mass - b.mass), n = it.length;
   const f = new Fig(792, 416, `${D.name}: masses`, "shaded: battery bay; battery shown at its as-built position (clamped to the bay)"), yt = it.map((q, i) => [i, q.name]);
   const b1 = [150, 48, 220, 318], b2 = [530, 48, 246, 318], yl = [-0.6, n - 0.4];
   const m1 = max(it.map((q) => q.mass));
@@ -231,7 +238,7 @@ function stability(D) {
   bars([56, 48, 178, 218], [["sweep", sc.CLB_SW], ["dihedral", sc.CLB_DH], ["fin", sc.CLB_F]], "Roll: Cl_β contributions", "negative = stable");
   bars([300, 48, 178, 218], [["wing", sc.CNB_W], ["fuselage", sc.CNB_B], ["fin", sc.CNB_F]], "Yaw: Cn_β contributions", "positive = stable");
   f.text(520, 41, "Derivatives (lifting line, strip theory)", { size: 11, bold: true, color: INK });
-  [["CL_α (/rad)", sc.CLA], ["Cm_q", sc.CMQ], ["Cl_p", sc.CLP], ["Cl_r", sc.CLR], ["Cn_r", sc.CNR], ["Cn_p", sc.CNP], ["Cl_δa", sc.CLDA], ["Cn_δa", sc.CNDA], ["yaw in roll (+ proverse)", sc.CN_ROLL], ["spiral ×1e6 (+ stable)", sc.SPIRAL * 1e6]]
+  [["CL_α (/rad)", sc.CLA], ["Cm_q", sc.CMQ], ["Cl_p", sc.CLP], ["Cl_r", sc.CLR], ["Cn_r", sc.CNR], ["Cn_p", sc.CNP], ...(sc.free ? [] : [["Cl_δa", sc.CLDA], ["Cn_δa", sc.CNDA], ["yaw in roll (+ proverse)", sc.CN_ROLL]]), ["spiral ×1e6 (+ stable)", sc.SPIRAL * 1e6]]
     .forEach(([n, v], k) => { const y = 66 + k * 21; f.text(524, y, n, { size: 9 }); f.text(772, y, minus(Math.abs(v) < 100 ? sg(v, 4) : sg(v, 1)), { size: 9, color: INK, anchor: "end" }); });
   return f;
 }

@@ -6,7 +6,7 @@
 // =====================================================================
 import { Fig, Axes, mix, C1, C2, C3 } from "./report_charts.js";
 import { bar, head, width, minus, max, INK, INK2, MUTED, GRID, SURF, LEVELS } from "./dashboard.js";
-import { fx, sg, g } from "./report_data.js";
+import { fx, sg, g, battName } from "./report_data.js";
 import { ASSUME, toFly, atWeight } from "./flight.js";
 
 const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
@@ -77,16 +77,16 @@ export function weightFig(D, p, W = 396) {
 export function rangeFig(D, E, W = 396) {
   const sc = D.sc, B = E.balance, pad = Math.max(12, (sc.BAY1 - sc.BAY0) * 0.25), x0 = Math.min(sc.BAY0, sc.X_BATT) - pad, x1 = Math.max(sc.BAY1, sc.X_BATT) + pad, xs = [x0, x1], ym = xs.map((x) => B.row(x).sm);
   const lo = Math.min(0, ...ym), hi = Math.max(20, max(ym), B.front.sm + 3), f = new Fig(W, 236);
-  head(f, "Moving the battery", "static margin (%) over the battery's position");
-  const a = new Axes(f, [32, 42, W - 46, 152], { xlim: [x0, x1], ylim: [lo, Math.min(35, hi)], xlabel: "battery centre X (mm, aft +)", nx: 6, ny: 6, tick: 8.5 });
+  const what = battName(sc); head(f, `Moving the ${what}`, `static margin (%) over the ${what}'s position`);
+  const a = new Axes(f, [32, 42, W - 46, 152], { xlim: [x0, x1], ylim: [lo, Math.min(35, hi)], xlabel: `${what} centre X (mm, aft +)`, nx: 6, ny: 6, tick: 8.5 });
   const [bx, by, bw, bh] = a.box, y = (m) => Math.max(by, Math.min(by + bh, a.Y(m))), yr = y(B.rear.sm), yf = y(B.frontOpen ? 99 : B.front.sm);
   f.rect(bx, yf, bw, yr - yf, mix(LEVELS.ok, 0.12)); a.frame();
-  f.rect(a.X(sc.BAY0), by + bh - 5, a.X(sc.BAY1) - a.X(sc.BAY0), 5, mix(MUTED, 0.6)); f.text((a.X(sc.BAY0) + a.X(sc.BAY1)) / 2, by + bh - 9, "battery bay", { size: 9, anchor: "middle" });
-  f.line([[bx, yr], [bx + bw, yr]], { color: INK2, w: 1, dash: [4, 2] }); f.text(bx + bw - 4, yr + 11, `rear limit ${g(ASSUME.smAft)} %`, { size: 9, anchor: "end" });
+  f.rect(a.X(sc.BAY0), by + bh - 5, a.X(sc.BAY1) - a.X(sc.BAY0), 5, mix(MUTED, 0.6)); f.text((a.X(sc.BAY0) + a.X(sc.BAY1)) / 2, by + bh - 9, sc.free && !sc.motor ? "ballast bay" : "battery bay", { size: 9, anchor: "middle" });
+  f.line([[bx, yr], [bx + bw, yr]], { color: INK2, w: 1, dash: [4, 2] }); f.text(bx + bw - 4, yr + 11, `rear limit ${fx(B.rear.sm)} %`, { size: 9, anchor: "end" });
   if (!B.frontOpen) { f.line([[bx, yf], [bx + bw, yf]], { color: INK2, w: 1, dash: [4, 2] }); f.text(bx + bw - 4, yf + 11, `front limit ${fx(B.front.sm)} %`, { size: 9, anchor: "end" }); }
   a.plot(xs, ym, { color: C1 }); f.dot(a.X(B.built.x), y(B.built.sm), 5, INK, SURF, 2);
   const s = `${B.ahead || B.behind ? "! " : ""}as built ${minus(fx(B.built.sm, 1))} %${B.ahead ? ": nose-heavy" : B.behind ? ": tail-heavy" : ""}`; const fits = a.X(B.built.x) + 13 + width(s, 9.5) < bx + bw; f.text(fits ? a.X(B.built.x) + 9 : bx + bw - 4 - width(s, 9.5), fits ? y(B.built.sm) - 7 : by + 11, s, { size: 9.5, color: B.behind ? LEVELS.fail : B.ahead ? LEVELS.warn : INK, bold: true });
-  strips(f, a, (x) => { const r = B.row(x); return `battery at X ${fx(x)} mm${r.inBay ? "" : " (outside the bay)"}\nCG X ${fx(r.cg, 1)} mm, margin ${fx(r.sm, 1)} %` + (isFinite(r.trim) ? `\nelevon ${sg(r.trim, 1)}° at the design speed, ${sg(r.slow, 1)}° when slow\nglide ratio ${sg(r.ld - B.built.ld, 1)} against as built` : ""); });
+  strips(f, a, (x) => { const r = B.row(x); return `${what} at X ${fx(x)} mm${r.inBay ? "" : " (outside the bay)"}\nCG X ${fx(r.cg, 1)} mm, margin ${fx(r.sm, 1)} %` + (B.free ? (isFinite(r.cl) ? `\nflies by itself at CL ${fx(r.cl, 2)}, ${fx(r.v, 1)} m/s, glide ratio ${fx(r.ld, 1)}` : "") : isFinite(r.trim) ? `\nelevon ${sg(r.trim, 1)}° at the design speed, ${sg(r.slow, 1)}° when slow\nglide ratio ${sg(r.ld - B.built.ld, 1)} against as built` : ""); });
   return f;
 }
 
@@ -106,6 +106,7 @@ export function loadsFig(E, W = 396) {
 }
 
 export function servoFig(E, W = 396) {
+  if (!E.servo) return null;
   const S = E.servo, s = S.worst, V = steps(0, ASSUME.vd, 50), top = Math.max(s.max, ASSUME.servo) * 1.12, f = new Fig(W, 214);
   head(f, "Servo torque", `N m the ${s.name}'s servo needs, ${g(ASSUME.torqueMargin)} × the hinge moment`);
   const a = new Axes(f, [38, 56, W - 52, 118], { xlim: [0, ASSUME.vd], ylim: [0, top], xlabel: "airspeed (m/s)", nx: 6, ny: 5, tick: 8.5 }); a.frame();

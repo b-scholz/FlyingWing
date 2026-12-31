@@ -17,9 +17,14 @@ two_sec = wing_sections <= 2;                    // the outermost section carrie
 MIDN = wing_sections == 4 ? mid_count : 0;       // mid sections
 // (4 sections: mid_count mid sections of mid_len each between the root and the flap section: parts mid, mid2, mid3, ...)
 assert(wing_sections == 4 ? mid_count >= 1 : mid_count == 1, "mid_count must be >= 1 (and 1 unless wing_sections = 4)");
-assert(!one_sec || elevon_root, "wing_sections = 1 needs elevon_root = true (a control surface along the whole panel)");
+// free flight (servo_place = "none", no remote control): no elevons, hinges, servos, servo leads; every wing section keeps its plain
+// trailing edge (the EL_ / HS_ values are still computed - the hinge axis is a line of the planform - but no part uses them)
+FREE = servo_place == "none";
+assert(!FREE || !flaperon, "servo_place = \"none\" (free flight) has no control surfaces: flaperon = false");
+assert(!FREE || !drop_bay, "servo_place = \"none\" (free flight): a drop bay needs a servo and a remote control, drop_bay = false");
+assert(!one_sec || elevon_root || FREE, "wing_sections = 1 needs elevon_root = true (a control surface along the whole panel)");
 // the elevon in two or more parts (elevon | ... | elevon_tip, sleeve joints: EL_J, lib/hingeaxis.scad): 4 sections, or elevon_root
-EL_TWO = !two_sec || (elevon_root && !one_sec);
+EL_TWO = !FREE && (!two_sec || (elevon_root && !one_sec));
 s1   = one_sec ? 0 : root_len;
 s2   = two_sec ? s1 : s1 + MIDN*mid_len;
 s3   = two_sec ? S : s2 + flap_len;
@@ -46,7 +51,7 @@ assert(bridge_h >= 2*line_width - 0.01, "bridge_h must be >= 2*line_width");
 // Control surfaces and servos (lib/hingeaxis.scad): flaperon = a second control surface on the elevon's axis
 // from the root face to the flap section; the hinge face (and axis) then start at the root face, as with elevon_root
 assert(!flaperon || (!two_sec && !elevon_root), "flaperon needs wing_sections = 3 or 4 and elevon_root = false");
-HF_ROOT = elevon_root || flaperon;               // the hinge face (and axis) start at the root face
+HF_ROOT = !FREE && (elevon_root || flaperon);               // the hinge face (and axis) start at the root face
 FS = servo_place == "fuselage";                  // fuselage servos (on the hinge axis at the root)
 // the fuselage servo: fservo_* where given ([] / 0: the same servo as servo_*, designs without wing servos)
 FSV_SIZE  = len(fservo_size) ? fservo_size : servo_size;                    // [length, height to the case top, thickness]
@@ -56,7 +61,7 @@ FSV_HUB   = fservo_arm_w > 0 ? fservo_arm_w : servo_arm_w;                  // h
 FSV_MASS  = fservo_mass > 0 ? fservo_mass : servo_mass;                     // g
 // wing servos (a servo in the flap section's bay, horn on the elevon): servo_place = "wing", or the elevons of a
 // flaperon wing (its flaperons are driven from the fuselage)
-WS = !FS || flaperon;
+WS = !FREE && (!FS || flaperon);
 // flaperon_sections: the wing sections from the root that carry the flaperon (root = 1, + each mid); 0 = the root and
 // every mid section. The sections between the flaperon and the flap section then keep their plain TE (a shorter
 // flaperon twists less under its hinge moment: it is driven at its inboard end only)

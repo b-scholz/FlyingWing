@@ -48,7 +48,7 @@ module fv_pad_zone()
     polygon([[hinge_x_mm(HP_S0) + HP_DA, HP_S0], [hinge_x_mm(HP_S0) + max(HP_DS) + HP_P/2, HP_S0],
              [hinge_x_mm(HP_S1) + max(HP_DS) + HP_P/2, HP_S1], [hinge_x_mm(HP_S1) + HP_DA, HP_S1]]);
 
-module exploded_flap() if (!WS) exploded_drive(); else {
+module exploded_flap() if (FREE) exploded(); else if (!WS) exploded_drive(); else {
   ex = explode;
   kb = 40*ex; ks = 85*ex; kc = 130*ex; kp = 265*ex; ksc = 14*ex;   // box, servo, cover, linkage, screws
   rs = 260*ex;                                                       // rods slid out inboard

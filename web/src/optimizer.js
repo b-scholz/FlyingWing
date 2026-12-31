@@ -60,10 +60,11 @@ export function snippet(o) {
 __aft = (NP_EFF - (MX + battery_mass*${xb[1]})/AUW)/MAC*100;   // margin with the battery at the aft end of its window
 __sms = concat([${o.sms.join(", ")}], __aft > ${Math.min(...o.sms)} && __aft < 30 ? [__aft + 0.01] : []);
 // (trim: the lifting line's moments are about its own neutral point, np_shift ahead of the design's: the CG moved with it)
-__cases = [for (sm = __sms, c = [${o.cls.join(", ")}]) let(cg = NP_EFF - sm/100*MAC, cl = cg - np_shift, t = ll_trim(c, cl)) [ld_trim(c, cl), sm, c, t[1]*180/PI, ll_e_trim(c, cl), cg]];
+// (free flight: the one CG where the wing flies by itself at cl_design; __trimx then: % the margin misses its range)
+__cases = FREE ? [[ld_trim(cl_design, CG_TGT), SM_TGT, cl_design, 0, ll_e_trim(cl_design, CG_TGT), CG_TGT]] : [for (sm = __sms, c = [${o.cls.join(", ")}]) let(cg = NP_EFF - sm/100*MAC, cl = cg - np_shift, t = ll_trim(c, cl)) [ld_trim(c, cl), sm, c, t[1]*180/PI, ll_e_trim(c, cl), cg]];
 // how far the battery misses its window (mm; > 0: must sit ahead of it, < 0: behind it) and the trim its limit (deg)
 function __miss(q) = let(xb = (q[5]*AUW - MX)/battery_mass) xb < ${xb[0]} ? ${xb[0]} - xb : xb > ${xb[1]} ? ${xb[1]} - xb : 0;
-function __trimx(q) = max(0, abs(q[3]) - 4);
+function __trimx(q) = FREE ? max(0, ${Math.max(6, Math.min(...o.sms))} - q[1], q[1] - 18) : max(0, abs(q[3]) - 4);
 __pen = [for (q = __cases) abs(__miss(q))/10 + __trimx(q)];
 __min = min(__pen);
 __ld  = max([for (i = [0:len(__cases) - 1]) if (__pen[i] <= __min) __cases[i][0]]);
@@ -71,9 +72,9 @@ __best = [for (i = [0:len(__cases) - 1]) if (__pen[i] <= __min && __cases[i][0] 
 __kdh = -(2*LL_A2*PI/180/(ST_S*ST_B))*ll_int(function(q) q[0] >= bw ? q[2]*q[0] : 0);
 __sp = function(i) let(se = spar_end_s(i), od = 2*(tube_r([main_spar_d, rear_spar_d][i]) + slit_w/2 + line_width))
        thick(spar_chord_f(i, se), se) - (od + 2*line_width + 0.5);
-__servo = FS ? min(fs_mid_gap() - 1, fs_joiner_gap() - 0.5, FS_IN_FIT)            // (the report's checks)
+__servo = FREE ? 99 : FS ? min(fs_mid_gap() - 1, fs_joiner_gap() - 0.5, FS_IN_FIT)            // (the report's checks)
       : min(min(sv_box_fit(), sv_arm_fit()) - 0.2, sv_scr_fit() - 0.5, SV_HMIN - (SV_TRAY + servo_tray_t + 0.3));
-__hinge = min(concat([for (i = [0:HS_N-1]) hs_depth("elevon", i)], [for (i = [0:HS_N-1]) hs_depth("wing", i)])) - ${o.hingeMin};
+__hinge = FREE ? 99 : min(concat([for (i = [0:HS_N-1]) hs_depth("elevon", i)], [for (i = [0:HS_N-1]) hs_depth("wing", i)])) - ${o.hingeMin};
 __xb = (__best[5]*AUW - MX)/battery_mass;
 __opt = [__best[0], __best[1], __best[2], __best[3], __best[4], ST_CLB_SW, __kdh, ST_CNB, ST_CNR, ST_CLR, ST_CN_ROLL, CL_STALL,
          ETA_STALL, __sp(0), __sp(1), __servo, __hinge, __xb, NP, __best[5], MAC, AUW, ST_PHAT, LL_A[1]/LL_A[0], LL_A[2]/LL_A[0], LL_A[3]/LL_A[0],
@@ -106,6 +107,8 @@ const LIMITS = [
   ["room for the joint of body_mid", (r) => r.mid, () => 0, 1, 5, 0.1, 0, " mm"],
   ["hinge slot depth", (r, o) => r.hinge + o.hingeMin, (o) => o.hingeMin, 1, 1, 0.1, 1, " mm"],
 ];
+// (free flying has no elevon and no hinge, hinge: 99; trimx is then the static margin outside its range)
+const label = (n, u, r) => (n === LIMITS[0][0] && r.hinge > 90 ? ["static margin out of range by", " %"] : [n, u]);
 // the limits a start design misses, loosened to what it has: {name: limit}
 export function loosen(r, o) {
   const out = {};
@@ -113,7 +116,7 @@ export function loosen(r, o) {
   return out;
 }
 export const limitText = (r, o) => LIMITS.filter(([, get, lim, sg]) => sg * (get(r, o) - lim(o)) < 0)
-  .map(([n, get, lim, sg, , , d, u]) => `${n} ${get(r, o).toFixed(d)}${u} (${sg > 0 ? "at least" : "at most"} ${+lim(o).toFixed(3)}${u})`);
+  .map(([n0, get, lim, sg, , , d, u0]) => { const [n, u] = label(n0, u0, r); return `${n} ${get(r, o).toFixed(d)}${u} (${sg > 0 ? "at least" : "at most"} ${+lim(o).toFixed(3)}${u})`; });
 
 // {ok, viol: the size of all misses (0: feasible), why}
 export function feasible(r, o, loose = {}) {
@@ -125,8 +128,8 @@ export function feasible(r, o, loose = {}) {
   if (r.miss < 0) miss(0.1 - r.miss / 10, `battery needed ${(-r.miss).toFixed(0)} mm behind its bay (nose-heavy)`);
   if (!(r.cnb > 0)) miss(0.1 - r.cnb / 0.002, `Cn_beta ${r.cnb.toFixed(4)} (> 0)`);
   for (const [n, get, lim, sg, scale, , d, u] of LIMITS) {
-    const v = get(r, o), l = loose[n] ?? lim(o);
-    if (!(sg * (v - l) >= 0)) miss(0.1 + sg * (l - v) / scale, `${n} ${v.toFixed(d)}${u} (${sg > 0 ? "at least" : "at most"} ${+l.toFixed(3)}${u})`);
+    const v = get(r, o), l = loose[n] ?? lim(o), [name, unit] = label(n, u, r);
+    if (!(sg * (v - l) >= 0)) miss(0.1 + sg * (l - v) / scale, `${name} ${v.toFixed(d)}${unit} (${sg > 0 ? "at least" : "at most"} ${+l.toFixed(3)}${unit})`);
   }
   return { ok: bad.length === 0, viol, why: bad.join(", ") };
 }

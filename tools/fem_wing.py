@@ -928,6 +928,7 @@ def main():
     ap.add_argument("--vtip", type=float, default=3.0, help="tip-first landing speed the wing must take elastically (m/s)")
     ap.add_argument("--quick", action="store_true")
     a = ap.parse_args()
+    import design_io; design_io.need_controls(a.design)  # noqa: E702
     name = os.path.splitext(os.path.basename(a.design))[0]
     a.out = a.out or os.path.join(ROOT, "output", name, "report")
     os.makedirs(a.out, exist_ok=True)

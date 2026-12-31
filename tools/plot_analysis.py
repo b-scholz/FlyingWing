@@ -54,6 +54,8 @@ def item_names(n, sc):
         ren = {"servo boxes": "servo cradles, servo boxes", "elevons": "elevons + flaperons"}
     if not motor:
         ren |= {"tail cone, mount, fin": "tail cone, fin", "ESC": "BEC"}
+    if sc.get("free"):
+        ren["receiver"] = "motor timer"
     return [ren.get(m, m) for m in names]
 
 # reference palette (dataviz skill, light mode): categorical slots 1-3, text and surface tokens
@@ -80,9 +82,11 @@ def export(design):
     m = re.search(r"PLOTJSON (\[.*\])\"", txt)
     if not m:
         raise SystemExit(f"OpenSCAD export failed:\n{r.stderr[-3000:]}")
-    W, B, C, SP, P, IT, sc = json.loads(m.group(1).replace("undef", "null"))[:7]      # (the tables after them: web/src/flight.js)
+    RD = json.loads(m.group(1).replace("undef", "null")); W, B, C, SP, P, IT, sc = RD[:7]; sc = dict(sc)
+    if sc["free"]:                            # the margin the washout gives; the CL it flies at over the margin (RD[7]: tables)
+        sc["target_sm"] = round(sc["SM_TGT"], 1); sc["trim_table"] = dict(RD[7])["trim"]
     return (np.array(W, float), np.array(B, float), np.array(C, float), np.array(SP, float), np.array(P, float),
-            np.array(IT, float), dict(sc))
+            np.array(IT, float), sc)
 
 
 def note(fig, text):
@@ -104,7 +108,8 @@ def planform(W, B, C, sc, out, name):
         ax.plot(sg*y, le, color=C1, lw=1.5); ax.plot(sg*y, te, color=C1, lw=1.5)
         ax.plot([sg*y[-1]]*2, [le[-1], te[-1]], color=C1, lw=1.5)
         el = W[W[:, 4] > 0]
-        ax.plot(sg*el[:, 0], el[:, 3], color=C2, lw=1.5, label="elevon hinge line" if sg > 0 else None)
+        if len(el):
+            ax.plot(sg*el[:, 0], el[:, 3], color=C2, lw=1.5, label="elevon hinge line" if sg > 0 else None)
         ax.plot([sg*sc["bw"]]*2, [W[0, 1], W[0, 2]], color=MUTED, lw=0.8, ls=":")
         ax.fill(np.concatenate([sg*C[:, 1], [0]*len(C)]), np.concatenate([C[:, 0], C[::-1, 0]]), color=C1, alpha=0.10, lw=0)
         ax.plot(sg*C[:, 1], C[:, 0], color=C1, lw=1.5)
@@ -141,8 +146,9 @@ def spanwise(SP, sc, out, name):
     a.plot(eta, -(SP[:, 2] + SP[:, 3]), color=C2, label="aerodynamic (twist + zero-lift angle)")
     a.set(xlabel="η", ylabel="angle (°)", title=f"Twist ({sc['washout']:g}° washout)"); a.legend(loc="lower left")
     a = ax[1, 0]
-    a.plot(eta, SP[:, 5], color=C1, label=f"cl, elevon 0 (CL {sc['cl_design']:g})")
-    a.plot(eta, SP[:, 8], color=C3, label="cl, trimmed as built")
+    a.plot(eta, SP[:, 5], color=C1, label=f"cl at CL {sc['cl_design']:g}" if sc["free"] else f"cl, elevon 0 (CL {sc['cl_design']:g})")
+    if not sc["free"]:
+        a.plot(eta, SP[:, 8], color=C3, label="cl, trimmed as built")
     a.plot(eta, SP[:, 6], color=C2, label="cl_max at the cruise Re")
     a.set(xlabel="η", ylabel="section cl", title=f"Section lift at {sc['V']:.1f} m/s (stall first at η {sc['ETA_STALL']:.2f}, "
           f"CL {sc['CL_STALL']:.2f})"); a.legend(loc="lower left")
@@ -172,9 +178,11 @@ def polar(P, sc, out, name):
     ok = MARG < 1.0                                         # below the first strip stall
     fig, ax = plt.subplots(2, 2, figsize=(11, 7.5))
     a = ax[0, 0]
-    a.plot(CL, LD, color=C1, label="elevon 0 (zero-trim CG)")
-    a.plot(CL, LDB, color=C2, label=f"trimmed, as built (SM {sc['SM_BUILT']:.1f} %)")
-    a.plot(CL, LDT, color=C3, label=f"trimmed, SM {sc['target_sm']:g} %")
+    free = sc["free"]                                       # (free flight: one curve, each CL with the CG that trims it)
+    if not free:
+        a.plot(CL, LD, color=C1, label="elevon 0 (zero-trim CG)")
+        a.plot(CL, LDB, color=C2, label=f"trimmed, as built (SM {sc['SM_BUILT']:.1f} %)")
+    a.plot(CL, LDT, color=C3, label="each CL with the CG that trims it" if free else f"trimmed, SM {sc['target_sm']:g} %")
     i = np.argmax(np.where(ok, LDB, -1))
     a.plot(CL[i], LDB[i], "o", ms=8, color=C2, mec=SURF, mew=2)
     a.annotate(f"best {LDB[i]:.1f} at CL {CL[i]:.2f}", (CL[i], LDB[i]), xytext=(6, 6), textcoords="offset points",
@@ -184,12 +192,13 @@ def polar(P, sc, out, name):
     parts = [(CDB, "fin, tail cone, base", MUTED), (CDP, "profile (strips)", C1), (CDI, "induced", C2)]
     a.stackplot(CL, *[p[0] for p in parts], labels=[p[1] for p in parts], colors=[p[2] for p in parts],
                 alpha=0.85, edgecolor=SURF, linewidth=1.5)
-    a.set(xlabel="CL", ylabel="CD", title="Drag breakdown (elevon 0)")
+    a.set(xlabel="CL", ylabel="CD", title="Drag breakdown" if free else "Drag breakdown (elevon 0)")
     h, l = a.get_legend_handles_labels(); a.legend(h[::-1], l[::-1], loc="upper left")
     a = ax[1, 0]
     sink = V/LDB; m = ok
-    a.plot(V[m], -sink[m], color=C2, label="trimmed, as built")
-    a.plot(V[m], -(V/LDT)[m], color=C3, label=f"trimmed, SM {sc['target_sm']:g} %")
+    if not free:
+        a.plot(V[m], -sink[m], color=C2, label="trimmed, as built")
+    a.plot(V[m], -(V/LDT)[m], color=C3, label="each speed with the CG that trims it" if free else f"trimmed, SM {sc['target_sm']:g} %")
     j = np.argmin(np.where(m, sink, 9)); k = np.argmax(np.where(m, LDB, -1))
     a.plot(V[j], -sink[j], "o", ms=8, color=C2, mec=SURF, mew=2)
     a.annotate(f"min sink {sink[j]:.2f} m/s at {V[j]:.1f} m/s", (V[j], -sink[j]), xytext=(2, 12),
@@ -203,23 +212,32 @@ def polar(P, sc, out, name):
     a.set(xlabel="airspeed (m/s)", ylabel="vertical speed (m/s)", title=f"Speed polar ({sc['AUW']:.0f} g)")
     a.legend(loc="lower left")
     a = ax[1, 1]
-    a.plot(CL, DEB, color=C2, label="as built")
-    a.plot(CL, DET, color=C3, label=f"SM {sc['target_sm']:g} %")
-    a.axhline(0, color=INK2, lw=0.8)
-    a.set(xlabel="CL", ylabel="elevon (°, + TE down)", title="Elevon trim")
-    a.legend(loc="lower left")
     st = sc["CL_STALL"]
-    for a in ax[0, 0], ax[0, 1], ax[1, 1]:
+    if sc["free"]:                                          # no elevon: the CL it flies at by itself over the static margin
+        T = np.array([r for r in sc["trim_table"] if 0.05 < r[1] < 1.2], float)
+        a.plot(T[:, 0], T[:, 1], color=C2); a.axhline(st, color=INK2, lw=0.8, ls=":")
+        a.annotate(f"stall (CL {st:.2f})", (T[-1, 0], st), xytext=(0, 4), textcoords="offset points", ha="right", color=INK2, fontsize=7.5)
+        a.plot(sc["SM_BUILT"], sc["CL_BUILT"], "o", ms=8, color=C2, mec=SURF, mew=2)
+        a.annotate(f"as built: CL {sc['CL_BUILT']:.2f}", (sc["SM_BUILT"], sc["CL_BUILT"]), xytext=(6, 6), textcoords="offset points", color=INK2, fontsize=8)
+        a.set(xlabel="static margin (%, CG forward →)", ylabel="CL", title="What it flies at by itself", ylim=(0, None))
+    else:
+        a.plot(CL, DEB, color=C2, label="as built")
+        a.plot(CL, DET, color=C3, label=f"SM {sc['target_sm']:g} %")
+        a.axhline(0, color=INK2, lw=0.8)
+        a.set(xlabel="CL", ylabel="elevon (°, + TE down)", title="Elevon trim")
+        a.legend(loc="lower left")
+    for a in (ax[0, 0], ax[0, 1]) if sc["free"] else (ax[0, 0], ax[0, 1], ax[1, 1]):
         a.axvspan(st, CL.max(), color=MUTED, alpha=0.15, lw=0)
-    ax[1, 1].annotate(f"first strip at\ncl_max (CL {st:.2f})", (st, 0.97), xycoords=("data", "axes fraction"),
+    if not sc["free"]:
+        ax[1, 1].annotate(f"first strip at\ncl_max (CL {st:.2f})", (st, 0.97), xycoords=("data", "axes fraction"),
                       xytext=(-4, 0), textcoords="offset points", ha="right", va="top", color=INK2, fontsize=7.5)
     fig.suptitle(f"{name}: performance (lifting line + station polars)", x=0.01, ha="left", fontweight="bold", color=INK)
-    note(fig, "shaded: beyond the first local stall; trimmed = root incidence and elevon for CL and zero pitching moment")
+    note(fig, "shaded: beyond the first local stall" + ("" if free else "; trimmed = root incidence and elevon for CL and zero pitching moment"))
     fig.tight_layout(); fig.savefig(os.path.join(out, "polar.png"), dpi=130, bbox_inches="tight", pad_inches=0.15); plt.close(fig)
 
 
 def mass(IT, sc, out, name):
-    names = item_names(len(IT), sc) + ["battery"]
+    names = item_names(len(IT), sc) + ["trim ballast" if sc["free"] and not sc["motor"] else "battery"]
     m = np.append(IT[:, 0], sc["m_batt"]); x = np.append(IT[:, 1], sc["X_BATT"])
     keep = m > 0                                            # no zero-mass items (glider: motor; no ballast)
     names = [n for n, k in zip(names, keep) if k]; m, x = m[keep], x[keep]
@@ -264,8 +282,8 @@ def stability(sc, out, name):
          sc["CNB_W"] + sc["CNB_B"] + sc["CNB_F"], "Yaw: Cn_β contributions", "positive = stable")
     a = ax[2]
     rows = [("CL_α (/rad)", sc["CLA"]), ("Cm_q", sc["CMQ"]), ("Cl_p", sc["CLP"]), ("Cl_r", sc["CLR"]),
-            ("Cn_r", sc["CNR"]), ("Cn_p", sc["CNP"]), ("Cl_δa", sc["CLDA"]), ("Cn_δa", sc["CNDA"]),
-            ("yaw in roll (+ proverse)", sc["CN_ROLL"]), ("spiral ×1e6 (+ stable)", sc["SPIRAL"]*1e6)]
+            ("Cn_r", sc["CNR"]), ("Cn_p", sc["CNP"]), *([] if sc["free"] else [("Cl_δa", sc["CLDA"]), ("Cn_δa", sc["CNDA"]),
+            ("yaw in roll (+ proverse)", sc["CN_ROLL"])]), ("spiral ×1e6 (+ stable)", sc["SPIRAL"]*1e6)]
     a.axis("off"); a.set_title("Derivatives (lifting line, strip theory)")
     for k, (n, v) in enumerate(rows):
         yy = 0.92 - k*0.088

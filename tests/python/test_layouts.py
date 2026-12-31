@@ -18,6 +18,10 @@ CASES = {
     "three": (BASE3, {}, {"root", "flap", "tip", "elevon_tip"}, {"mid", "outer", "body_mid"}),
     "three_flaperon": (BASE3, {"flaperon": "true", "servo_place": '"fuselage"'}, {"flaperon", "servo_cradle", "servo_box"}, {"mid", "flaperon2"}),
     "three_root": (BASE3, {"elevon_root": "true"}, {"elevon", "elevon2", "elevon_tip"}, {"mid", "elevon3"}),
+    "free_one": (BASE1, {"servo_place": '"none"', "elevon_root": "false"}, {"wing", "joiner", "hatch_nose"}, {"elevon", "hinges", "servo_cradle", "servo_box"}),
+    "free_two": ("wing1000_fin_freeflight.scad", {}, {"root", "outer", "joiner", "hatch_tail"}, {"elevon", "elevon_tip", "hinges", "servo_box", "servo_cradle", "motor_mount"}),
+    "free_three": (BASE3, {"servo_place": '"none"'}, {"root", "flap", "tip", "motor_mount"}, {"elevon", "elevon_tip", "hinges", "servo_horn"}),
+    "free_four": ("wing1860_fin_motor.scad", {"servo_place": '"none"'}, {"mid", "flap", "tip"}, {"elevon", "elevon_tip", "hinges", "servo_cover"}),
     "five": ("wing2500_winglet_motor_flaperon.scad", {}, {"mid", "mid2", "flaperon2"}, {"mid3", "outer"}),
 }
 

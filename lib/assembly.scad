@@ -10,7 +10,7 @@
 // printed TPU flat hinges in their slots: 0.3 mm short of each slot
 // bottom, trimmed from 25 mm where a slot is shallower (report: hinge lengths)
 module flat_hinges()
-  for (i = [0:HS_N - 1])
+  for (i = [0:1:HS_N - 1])
     multmatrix(hs_frame(hs_s(i))) multmatrix(HS_SH)
       tpu_hinge(i);
 
@@ -64,12 +64,12 @@ module exploded_left() {
   translate(e[2]*d) {
     multmatrix(M_LEFT) {
       color("LightSkyBlue") flap_section(); if (WS) servo_parts(explode);
-      translate(explode*35*EL_AFT) color("DarkViolet") flat_hinges();
+      if (!FREE) translate(explode*35*EL_AFT) color("DarkViolet") flat_hinges();
       translate(explode*70*EL_AFT) color("RoyalBlue") elevon_section();
     }
     label(str(one_sec ? "WING (1 part)" : two_sec ? "OUTER SECTION" : "FLAP SECTION", WS ? " + servo" : "", two_sec && !winglet ? " + tip" : ""), [xle(sm) + 15, -(bw + sm), lz]);
-    label(str(HS_N, " TPU hinges"), [xte(sm) + explode*35 - 25, -(bw + sm), lz], 9);
-    label(EL_TWO ? str("ELEVON (", EL_N, " parts", elevon_root ? ", root -> tip)" : ", into the tip)", flaperon ? ", wing servo" : "") : "ELEVON (1 part)", [xte(sm) + explode*70 + 25, -(bw + sm), lz], 10);
+    if (!FREE) label(str(HS_N, " TPU hinges"), [xte(sm) + explode*35 - 25, -(bw + sm), lz], 9);
+    if (!FREE) label(EL_TWO ? str("ELEVON (", EL_N, " parts", elevon_root ? ", root -> tip)" : ", into the tip)", flaperon ? ", wing servo" : "") : "ELEVON (1 part)", [xte(sm) + explode*70 + 25, -(bw + sm), lz], 10);
   }
   if (winglet) {
     translate((e[2] + explode*60)*d) multmatrix(M_LEFT) color("Gainsboro") winglet_root();
@@ -94,10 +94,10 @@ module exploded() {
   ex = explode;
   exploded_left();
   mirror([0, 1, 0]) let($labels = false) exploded_left();
-  label(str("carbon spars: ", main_spar_d, " mm main, ", rear_spar_d, " mm rear; elevons (", EL_N, EL_TWO ? " parts" : " part",
+  label(str("carbon spars: ", main_spar_d, " mm main, ", rear_spar_d, " mm rear", FREE ? "; free flight: no control surfaces" : str("; elevons (", EL_N, EL_TWO ? " parts" : " part",
             elevon_root ? ", root -> tip" : ", into the tip", ") on ", HS_N, " printed TPU hinges each",
             flaperon ? str("; flaperons (", FP_N, " parts) from the root: fuselage servos; elevons: wing servos")
-            : FS ? "; servos in the fuselage on the hinge axes" : ""), [-40, 560, 30], 11);
+            : FS ? "; servos in the fuselage on the hinge axes" : "")), [-40, 560, 30], 11);
   bo = [BM_ON ? -ex*190 : -ex*110, ex*40]; bm = -ex*75;                                    // body_nose / body_tail pulled apart along X
   translate([bo[0], 0, 0]) color("LightGray") body_nose();
   translate([bo[1], 0, 0]) color("Silver") body_tail($caps = false);

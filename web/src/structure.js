@@ -42,8 +42,8 @@ STR_TXT = str([[["s2", s2], ["s3", s3], ["S", S], ["S_END", STR_END], ["bw", bw]
    ["taper", HS_TAPER], ["slh", SL_H], ["slot", hinge_slot[1]], ["web", hinge_tpu[1]], ["flex", hinge_tpu[2]], ["servo", WS ? (HP_S0 + HP_S1)/2 : 0], ["servoL", (HP_S1 - HP_S0)/2 + 0.5], ["throw", elevon_throw],
    ["cosL", HAX_L/norm([HINGE_X1 - HINGE_X0, HAX_L])], ["main_end", main_spar_end], ["rear_end", rear_spar_end], ["rear_hi", REAR_HI], ["EL_S0", EL_S0], ["EL_S1", EL_S1], ["FP_S0", flaperon ? FP_S0 : 0],
    ["FP_S1", flaperon ? FP_S1 : 0], ["fp", flaperon ? 1 : 0], ["WL_M", winglet ? WL_M : 0], ["servo_m", WS ? servo_mass + servo_box_mass : 0]],
-  concat([STR_SURF("elevon", EL_S0, EL_S1, HS_FREE, FS && !flaperon)], flaperon ? [STR_SURF("flaperon", FP_S0, FP_S1, HS_FREEF, true)] : []),
-  EL_PIN ? EL_PIN_Z : [], concat(EL_TWO ? EL_JS : [], WJ), [for (i = [0:HS_N - 1]) [hs_s(i), hs_depth("wing", i), hs_depth("elevon", i), hs_gap(i)]],
+  concat(FREE ? [] : [STR_SURF("elevon", EL_S0, EL_S1, HS_FREE, FS && !flaperon)], flaperon ? [STR_SURF("flaperon", FP_S0, FP_S1, HS_FREEF, true)] : []),
+  EL_PIN ? EL_PIN_Z : [], concat(EL_TWO ? EL_JS : [], WJ), [for (i = [0:1:HS_N - 1]) [hs_s(i), hs_depth("wing", i), hs_depth("elevon", i), hs_gap(i)]],
   [for (k = [0:40]) let(s = STR_END*k/40, r = STR_P(has_face(s) && s <= EL_S1 ? wing_ring(s) : foil_ring(s), s)) [s, chord(s), thick(spar_chord_f(0, s), s), thick(spar_chord_f(1, s), s), r]],
   [for (i = [0:NWS]) ITEMS[i][0]], WSEC, [for (q = LL_G) [q[0] - bw, q[8]]]]);
 `;
@@ -226,7 +226,7 @@ export function rodModel(X) {
   // mass per mm of the bare wing (sections by perimeter, control surfaces, rods left out)
   const per = z.map(at("per")), m0 = z.map(() => 0);
   X.wsec.forEach(([a, b], k) => { const on = z.map((s, i) => (s >= a - 1e-6 && s <= b + 1e-6 ? per[i] : 0)), t = sum(on); if (t) on.forEach((v, i) => { m0[i] += v / t * X.wm[k] / 2; }); });
-  { const on = z.map((s) => ((s >= sc.EL_S0 && s <= sc.EL_S1) || (sc.fp && s <= sc.FP_S1) ? 1 : 0)), t = sum(on); on.forEach((v, i) => { m0[i] += v / t * X.wm[X.wm.length - 1] / 2; }); }
+  { const on = z.map((s) => ((s >= sc.EL_S0 && s <= sc.EL_S1) || (sc.fp && s <= sc.FP_S1) ? 1 : 0)), t = sum(on); if (t && X.wm[X.wm.length - 1]) on.forEach((v, i) => { m0[i] += v / t * X.wm[X.wm.length - 1] / 2; }); }
   const ks = z.reduce((b, s, i) => (Math.abs(s - sc.servo) < Math.abs(z[b] - sc.servo) ? i : b), 0); if (sc.servo_m) m0[ks] += sc.servo_m; m0[40] += sc.WL_M;
   const buckle = z.map((s) => { const t = sc.lw, b = sc.ribgrid / Math.SQRT2, th = Math.max(1, 2 * cy(s)), R = c(s) ** 2 / (16 * th) + th / 4; return Math.max(3.6 * MAT.lwE * (t / b) ** 2, 0.3 * MAT.lwE * t / R); });
   const EI = (l, shell) => z.slice(1).map((s, i) => { const m = (s + z[i]) / 2; return MAT.cfE * ((m <= l.me ? inertia(l.md) : 0) + (m <= l.re ? inertia(l.rd) : 0)) + shell * MAT.lwE * I(m); });
@@ -261,10 +261,11 @@ export function rodModel(X) {
   // incidence too; the speed where that takes the whole rolling moment away. Strips: thin-airfoil flap, lift slope and elastic axis REVERSAL: against tools/aeroelastic.py
   // on 14 wings (eight supplied, six of 3 m; 25 .. 72 m/s) within -22 .. +1 % with the divisor: rather to the safe side
   const GJ = z.slice(1).map((s, i) => { const m = (s + z[i]) / 2; return 4 * at("area")(m) ** 2 * sc.lw / at("per")(m) * MAT.lwE / 2.7; });
-  const el = X.surf.find((S) => S.name === "elevon"), ex = el.st.map((q) => q.s), sinL = Math.sqrt(Math.max(0, 1 - sc.cosL ** 2)), h = sc.S_END / 40;
-  const flap = z.map((s) => { if (s < el.s0 || s > el.s1) return [0, 0]; const t = Math.acos(1 - 2 * (1 - interp(s, ex, el.st.map((q) => q.cf / q.c)))); return [2 * (Math.PI - t + Math.sin(t)) / (2 * Math.PI), -Math.sin(t) * (1 - Math.cos(t)) / 2]; });
+  const el = X.surf.find((S) => S.name === "elevon"), ex = el ? el.st.map((q) => q.s) : [], sinL = Math.sqrt(Math.max(0, 1 - sc.cosL ** 2)), h = sc.S_END / 40;
+  const flap = z.map((s) => { if (!el || s < el.s0 || s > el.s1) return [0, 0]; const t = Math.acos(1 - 2 * (1 - interp(s, ex, el.st.map((q) => q.cf / q.c)))); return [2 * (Math.PI - t + Math.sin(t)) / (2 * Math.PI), -Math.sin(t) * (1 - Math.cos(t)) / 2]; });
   // the change of incidence at every station by a unit lift (at the quarter chord) and a unit nose-up moment at station j
-  M.reversal = (l) => {
+  M.reversal = (l) => {                                    // (free flying: no elevon, nothing to reverse)
+    if (!el) return Infinity;
     const ei = EI(l, 1), cs = z.map(c), n = z.length, w = z.map((_, i) => (i === 0 || i === n - 1 ? h / 2 : h)), GI = [0], S0 = [0], S1 = [0];
     for (let i = 0; i < n - 1; i++) { GI.push(GI[i] + h / GJ[i]); S0.push(S0[i] + h / ei[i]); S1.push(S1[i] + h * (z[i] + z[i + 1]) / 2 / ei[i]); }
     const cb = sc.cosL, tw = (i, j) => GI[Math.min(i, j)] * cb, bend = (i, j) => { const k = Math.min(i, j); return (z[j] * S0[k] - S1[k]) / cb * sinL; };   // (bend: slope at i of a unit force at j)

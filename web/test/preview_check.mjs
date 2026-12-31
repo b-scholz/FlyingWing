@@ -54,7 +54,8 @@ if (job >= 0) for (const path of views.filter((f, i) => i % JOBS === job)) {
   const unknown = r.warnings.filter((w) => /unknown/i.test(w)), big = ms.filter((m) => size(m) > 400).map((m) => `${m.color} ${size(m).toFixed(0)} mm wide`);
   yes(`${path} exploded_flap: ${unknown}`, !unknown.length);
   yes(`${path} exploded_flap: a block is drawn (${big})`, !big.length);
-  yes(`${path} exploded_flap: the wing part or the control surface is missing`, ms.some((m) => wing.includes(m.color) && m.idx.length > 300) && ms.some((m) => m.color === surf && m.idx.length > 300));
+  if (r.G.servo_place !== "none")          // (free flight: there is no control surface to show)
+    yes(`${path} exploded_flap: the wing part or the control surface is missing`, ms.some((m) => wing.includes(m.color) && m.idx.length > 300) && ms.some((m) => m.color === surf && m.idx.length > 300));
 }
 if (job >= 0) process.exit(bad ? 1 : 0);
 const codes = await Promise.all(Array.from({ length: JOBS }, (_, j) => new Promise((done) => spawn(process.execPath, [process.argv[1], String(j)], { stdio: "inherit" }).on("close", done))));

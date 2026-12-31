@@ -82,6 +82,7 @@ def main():
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--iter", type=int, default=2, help="elastic-twist iterations (with --apply)")
     a0 = ap.parse_args()
+    import design_io; design_io.need_controls(a0.design)  # noqa: E702
     name = os.path.splitext(os.path.basename(a0.design))[0]
     out = a0.out or os.path.join(ROOT, "output", name, "report"); os.makedirs(out, exist_ok=True)
     a = args_for(a0.design, out)

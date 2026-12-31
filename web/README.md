@@ -6,7 +6,7 @@ library without installing anything: open it from disk (double-click), no server
 The page has three steps, always visible at the top: **1 Design › 2 Optimise › 3 Print**. A step gets a tick when it is done: the design checks pass, an
 optimiser's result is in the design, all its parts are exported.
 
-* **New design** (wizard, opens on the first visit) has two pages. First the wingspan (any from 50 cm to 3 m: the wing is cut into as few sections as the printer's height allows, down to one part per wing) and the printer. Then, as cards with pictures, mission (sport / soaring, FPV, payload drop), motor or glider, fin / winglets / both, control
+* **New design** (wizard, opens on the first visit) has two pages. First the wingspan (any from 50 cm to 3 m: the wing is cut into as few sections as the printer's height allows, down to one part per wing) and the printer. Then, as cards with pictures, mission (sport / soaring, FPV, payload drop, free flying: no remote control, so no question about control surfaces; the wizard sets the twist and the balance point it flies at by itself), motor or glider, fin / winglets / both, control
   surfaces (wing servos, full-span elevons with wing or fuselage servos, elevons + flaperons), and the name. Every
   option is offered at every size. It starts from the closest repository design (never from one made with the designer) and overrides the flags that differ,
   with the values that go with them from a same-size design that has the feature; where no design of that size has it,

@@ -62,11 +62,11 @@ const SUMMARY = [
   ["Performance", [["V_CRUISE", "Speed at design CL", "m/s"], ["cl_design", "Design CL"], ["LD_TGT", "Trimmed L/D (target SM)"],
                    ["LD_BUILT", "Trimmed L/D (as built)"], ["LL_E", "Span efficiency e"], ["CL_STALL", "Stall CL (first strip)"],
                    ["ETA_STALL", "Stall station η"]]],
-  ["Stability", [["NP", "Neutral point X", "mm"], ["target_sm", "Target static margin", "%"], ["CG_TGT", "CG for target", "mm"],
-                 ["CG_BUILT", "CG as built", "mm"], ["SM_BUILT", "Static margin as built", "%"], ["DE_TRIM", "Elevon trim (target)", "°"],
-                 ["DE_BUILT", "Elevon trim (built)", "°"], ["ST_CNB", "Cn_β (yaw)", "/rad"], ["ST_CLB", "Cl_β (roll)", "/rad"]]],
+  ["Stability", [["NP", "Neutral point X", "mm"], ["target_sm", "Target static margin", "%", (v, x) => (x.FREE ? x.SM_TGT : v)], ["CG_TGT", "CG for target", "mm"],
+                 ["CG_BUILT", "CG as built", "mm"], ["SM_BUILT", "Static margin as built", "%"], ["DE_TRIM", "Elevon trim (target)", "°", (v, x) => (x.FREE ? undefined : v)],
+                 ["DE_BUILT", "Elevon trim (built)", "°", (v, x) => (x.FREE ? undefined : v)], ["CL_BUILT", "Flies by itself at CL", "", (v, x) => (x.FREE ? v : undefined)], ["ST_CNB", "Cn_β (yaw)", "/rad"], ["ST_CLB", "Cl_β (roll)", "/rad"]]],
 ];
-const SUMMARY_NAMES = SUMMARY.flatMap(([, rows]) => rows.map((r) => r[0])).filter((n) => !n.startsWith("@"));
+const SUMMARY_NAMES = SUMMARY.flatMap(([, rows]) => rows.map((r) => r[0])).filter((n) => !n.startsWith("@")).concat("FREE", "SM_TGT");
 
 // ---------------------------------------------------------------- state
 const designs = Object.keys(FILES).filter((p) => p.startsWith("designs/") && !p.startsWith("designs/_")).sort();
@@ -356,14 +356,19 @@ function renderSummary(r) {
   showFindings();
   for (const c of bad) ch.append(card(c, "fail", "✕"));
   for (const c of warn) ch.append(card(c, "warnl", "!"));
-  const V = r.values, box = $("#figures"), open = new Set([...box.querySelectorAll("details[open]")].map((d) => d.dataset.k));
+  const V = r.values, flap = $("#view option[value=exploded_flap]");
+  flap.hidden = flap.disabled = V.FREE === true;                                     // (free flying: no control surfaces to show)
+  if (V.FREE && state.view === "exploded_flap") { state.view = "exploded"; $("#view").value = "exploded"; }
+  for (const id of ["#optHinge", "#optHinges"]) $(id).closest("label").hidden = V.FREE === true;
+  const box = $("#figures"), open = new Set([...box.querySelectorAll("details[open]")].map((d) => d.dataset.k));
   box.textContent = "";
   const values = el("details", { "data-k": "values", open: open.has("values") }, el("summary", {}, "All key figures as a table"));
   for (const [g, rows] of SUMMARY) {
     const t = el("table", { class: "fig" }, el("tr", {}, el("th", { colspan: 3 }, g)));
     for (const [n, label, unit, f] of rows) {
       let v = n === "@load" ? V.AUW / (V.AREA / 1e4) : V[n];
-      if (f && typeof v === "number") v = f(v);
+      if (f && typeof v === "number") v = f(v, V);
+      if (v === undefined) continue;                                                 // (not for this kind of design)
       t.append(el("tr", {}, el("td", {}, label), el("td", { class: "num" }, fmt(v)), el("td", { class: "unit" }, unit || "")));
     }
     values.append(t);
@@ -422,7 +427,7 @@ function startRepair() {
       enginePool(); running = true;
       return repairFindings({ motor: m.v.motor === true, fuselageServos: m.v.servo_place === "fuselage",
         analyse: (o) => run(o, REPAIR_SCAD, { values: REPAIR_RUN.values, lat: true }).then(measured),
-        evaluate: (o) => run(o, LAT_SNIPPET, { lat: true }).then((r) => ({ np: r.lat.NP, values: r.values, fails: cleanLines(r.echo).filter(isFail) })), structure: structureHost() }, { choice, start: m, log, stopped }).finally(() => { running = false; });
+        evaluate: (o) => run(o, LAT_SNIPPET, { lat: true }).then((r) => ({ np: r.lat.NP, cg0: r.lat.CG0, values: r.values, fails: cleanLines(r.echo).filter(isFail) })), structure: structureHost() }, { choice, start: m, log, stopped }).finally(() => { running = false; });
     },
     onClose: () => { if (running) optPool?.cancel(); },     // (closed in the middle: its waiting jobs are not needed)
     onApply: (r) => {
@@ -461,7 +466,7 @@ async function showFigures() {
         el("div", { class: "figure handling" }, el("h5", {}, "Handling"), handling(D).map((h) => el("div", { class: "hrow", title: h.value }, el("span", {}, h.axis), el("span", { class: `pill ${h.level}` }, `${{ ok: "✓", warn: "!", fail: "✕" }[h.level]} ${h.verdict}`), el("small", {}, h.note))))),
       group("speed", "Speed and glide", fig(speedFig(D, P, W), "airspeeds"), fig(polarFig(D, P, W), "speed polar with minimum sink and best glide"), fig(glideFig(D, P, W), "glide ratio over airspeed"), fig(stallFig(D, W), "lift along the wing")),
       group("flying", P.motor ? "Circling, wind and flight time" : "Circling and wind", fig(circleFig(D, P, E, W), "sink rate over the turn radius"), fig(windFig(P, W), "distance over ground in wind"), fig(enduranceFig(E, W), "flight time and distance over airspeed")),
-      group("loads", "Loads and servos", fig(loadsFig(E, W), "load factor over airspeed"), rodNote(E), fig(servoFig(E, W), "servo torque over airspeed")),
+      group("loads", E.servo ? "Loads and servos" : "Loads", fig(loadsFig(E, W), "load factor over airspeed"), rodNote(E), fig(servoFig(E, W), "servo torque over airspeed")),
       group("mass", "Weight and printing", fig(massFig(D, W), "masses"), fig(weightFig(D, P, W), "airspeeds over the all-up weight"), printFit(lines).length ? fig(printFitFig(D, lines, W), "print heights") : null));
     box.dataset.key = text; box.classList.remove("old"); waiting(false, "#sumWait");
   } catch (e) { if (e.message !== "cancelled" && designText() === text) { waiting(false, "#sumWait"); box.classList.remove("old"); box.textContent = ""; box.append(el("p", { class: "hint" }, `no figures: ${e.message}`)); } }
@@ -483,6 +488,7 @@ function initTips() {
 }
 // The report as a document in the form of `make report` (report_data.js, report_charts.js, report_doc.js): the numbers of
 // tools/report_data.scad and the three pictures come from the engine, in workers of their own; kept until the design changes.
+const reportViews = (D) => REPORT_VIEWS.filter(([p]) => !(D.sc.free && p === "exploded_flap"));
 const REPORT_VIEWS = [["assembly", [55, 215]], ["exploded", [20, 270]], ["exploded_flap", [20, 0]]];     // OpenSCAD cameras (Makefile CAM_*)
 let repPool = null, repDoc = null, repNum = null;
 // the numbers of the report (also the Summary's pictures) for a design text: { D, P, E }; a new text drops the old jobs.
@@ -516,14 +522,14 @@ function buildReport() {
   const numbers = reportNumbers(text);
   const bases = designChain(FILES, state.base).reverse().map((p) => [p, FILES[p]]);
   const run = async () => {
-    const [{ D, P, E }, ...pics] = await Promise.all([numbers,
-      ...REPORT_VIEWS.map(([part]) => repPool.run({ type: "eval", path: WORK_PATH, text, part, side: "left", mode: "capture", values: [] }))]);
+    const { D, P, E } = await numbers, views = reportViews(D), pics = await Promise.all([
+      ...views.map(([part]) => repPool.run({ type: "eval", path: WORK_PATH, text, part, side: "left", mode: "capture", values: [] }))]);
     const lines = cleanLines(last.echo), d = new Date(), two = (n) => String(n).padStart(2, "0");
     const md = reportMarkdown(D, { design, text, bases, parts, lines, est: E,
       stamp: `Generated ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} from \`${design}\`${state.title ? ` (${state.title})` : ""} by the web designer (${BUILD_INFO}).`,
       fails: lines.filter(isFail), warns: lines.filter(isWarn) });
     const figs = reportCharts(D, P, lines, E);
-    REPORT_VIEWS.forEach(([part, cam], i) => { const p = snapshot(pics[i].meshes, cam); if (p) figs[`${part}.png`] = p; });
+    views.forEach(([part, cam], i) => { const p = snapshot(pics[i].meshes, cam); if (p) figs[`${part}.png`] = p; });
     return { html: reportHtml(md, figs, { title: `${name}: design report` }), pdf: () => reportPdf(md, figs, { name }), text: () => reportText(md) };
   };
   const doc = { text, promise: run() };
@@ -639,7 +645,7 @@ async function optBalance(ov) {
 function repairDesign(ov) {
   const value = (n) => ov[n] ?? state.overrides[n] ?? param(n)?.expr;
   return balanceDesign({ base: state.base, overrides: {}, notes: [], fuselageServos: /fuselage/.test(value("servo_place")) }, value("motor") === "true",
-    (_, v) => optPool.run({ type: "eval", path: WORK_PATH, text: `${designText({ ...ov, ...v })}\n${LAT_SNIPPET}`, part: "none", mode: "report", values: BALANCE_VALUES, lat: true }).then((r) => ({ np: r.lat.NP, values: r.values, fails: cleanLines(r.echo).filter(isFail) })), false, 1.5);
+    (_, v) => optPool.run({ type: "eval", path: WORK_PATH, text: `${designText({ ...ov, ...v })}\n${LAT_SNIPPET}`, part: "none", mode: "report", values: BALANCE_VALUES, lat: true }).then((r) => ({ np: r.lat.NP, cg0: r.lat.CG0, values: r.values, fails: cleanLines(r.echo).filter(isFail) })), false, 1.5);
 }
 const enginePool = () => { if (!optPool || optPool.n < 2) { optPool?.terminate(); optPool = new Pool(ENGINE_SRC, Math.max(2, CORES - 1), initFiles); } return optPool; };
 async function startOpt() {
@@ -981,7 +987,7 @@ function init() {
     const params = designParams(FILES, base).params;
     const text = generateDesign({ name: "wizard", base, title: "", overrides, params, files: FILES, catalog });
     const r = await optPool.run({ type: "eval", path: WORK_PATH, text: `${text}\n${LAT_SNIPPET}`, part: "none", mode: "report", values: BALANCE_VALUES, lat: true }, [], front);
-    return { np: r.lat.NP, values: r.values, fails: cleanLines(r.echo.filter(isFail)) };
+    return { np: r.lat.NP, cg0: r.lat.CG0, values: r.values, fails: cleanLines(r.echo.filter(isFail)) };
   };
   $("#wizardBtn").onclick = () => openWizard({ files: FILES, designs, el, evaluate: wizardEval, current: { name: state.name, span: parseFloat(state.overrides.span ?? state.params.find((p) => p.name === "span")?.expr) },
     onClose: () => { if (!optRun) optPool?.cancel(); },        // (its remaining checks: the optimiser would wait behind them)
