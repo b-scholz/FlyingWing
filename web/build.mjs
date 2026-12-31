@@ -12,6 +12,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { execSync } from "child_process";
+import { BAMBU_BEDS, BAMBU_VALUES } from "./src/bambu.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
@@ -44,6 +45,8 @@ const BUILD_INFO = `built ${new Date().toISOString().slice(0, 16).replace("T", "
 
 const ENGINE_SRC = await bundle("src/worker_engine.js");
 const STL_SRC = await bundle("src/worker_stl.js");
+const BAMBU_SRC = await bundle("src/worker_bambu.js");
+const BAMBU = { beds: BAMBU_BEDS, values: BAMBU_VALUES };          // (the page itself needs no more of the printer profiles)
 const FILES = repoFiles();
 // the scripts that install and start the local server, offered by the page when no server answers
 const SETUP = Object.fromEntries(["flyingwing_server.sh", "flyingwing_server.bat"].map((f) => {
@@ -53,7 +56,7 @@ const virtual = {
   setup(b) {
     b.onResolve({ filter: /^virtual:bundle$/ }, () => ({ path: "bundle", namespace: "virtual" }));
     b.onLoad({ filter: /.*/, namespace: "virtual" }, () => ({
-      contents: `export const ENGINE_SRC = ${JSON.stringify(ENGINE_SRC)};\nexport const STL_SRC = ${JSON.stringify(STL_SRC)};\n` +
+      contents: `export const ENGINE_SRC = ${JSON.stringify(ENGINE_SRC)};\nexport const STL_SRC = ${JSON.stringify(STL_SRC)};\nexport const BAMBU_SRC = ${JSON.stringify(BAMBU_SRC)};\nexport const BAMBU = ${JSON.stringify(BAMBU)};\n` +
                 `export const FILES = ${JSON.stringify(FILES)};\nexport const BUILD_INFO = ${JSON.stringify(BUILD_INFO)};\n` +
                 `export const SETUP = ${JSON.stringify(SETUP)};\n`,
       loader: "js",

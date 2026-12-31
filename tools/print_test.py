@@ -172,7 +172,7 @@ def plan(a):
          "## Slicer baseline (all pieces)", "",
          "* **Spiral vase** on, **bottom layers 0** (as the wing sections: the coupon's mass is then the extruded line alone), top layers 0.",
          f"* Layer height {h:g} mm, outer wall / first layer line width = the width of the piece ({lw:g} mm for all but the coupons).",
-         "* **Slice gap closing radius ≤ 0.02 mm** (Orca / Bambu Studio default 0.049): a larger radius closes the 0.05 mm slits and the "
+         "* **Slice gap closing radius 0** (Orca / Bambu Studio default 0.049): a larger radius closes the 0.05 mm slits and the "
          "ribs, tubes and sleeves vanish. Check every piece in the preview: the slits must show as lines folding in.",
          "* Detect thin walls off, no ironing, no fuzzy skin; fan as for the wing parts; brim 3 mm if the bed adhesion is marginal.",
          "* Several pieces on one plate: print sequence *by object* (vase mode prints one object at a time).", "",

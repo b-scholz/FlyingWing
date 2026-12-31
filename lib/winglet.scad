@@ -241,12 +241,25 @@ module winglet_root() if (winglet) union() {
   ribbed(FOIL, S, WL_SE, WL_CH, neck = true, steps = 8);
   difference() {
     union() { wl_loft(WL_L0 - 0.5, WL_L1); wl_sleeve(); }
-    difference() {                                     // (no slits through the cavity's wall: they would cut its ring)
+    difference() {                                     // (no slits through the cavity's wall: they would cut its ring, nor right behind it)
       wl_cuts(WL_L0 - 0.6, WL_L1 + joint_len, true);
-      intersection() { translate([-1000, -1000, WL_ZF - 0.01]) cube([2000, 2000, 1000]); wl_box(WL_L0, WL_L1 + joint_len, 2*joint_gap + 0.5); }
+      intersection() { translate([-1000, -1000, WL_ZF - 0.01]) cube([2000, 2000, 1000]); wl_box(WL_L0, WL_L1 + joint_len, 2*joint_gap + 0.5 + SL_W + 0.4); }
     }
     wl_cav_ext();
+    wl_cav_slit();
   }
+}
+// The socket is closed all round: its wall's inner line would be a loop of its own, and spiral mode prints one line only. A slit_w
+// slit through the upper skin, from the socket's floor to its top, joins it to the outline (the vase line runs in along it, round
+// the socket and out again; its two sides fuse, as at the rib slits). It lies where the skin is highest in the print's layers: there
+// the tilted joint plane cuts the wall open first, and the slit ends in that opening (elsewhere it would part those layers).
+WL_SX = let(R = [for (p = wl_ring3(wl_ring_n(WL_L1 + joint_len), WL_L1 + joint_len)) if (p[0] < wl_uo(WL_L1 + joint_len) - 2) p], y = max([for (p = R) p[1]]))
+  [for (p = R) if (p[1] == y) p[0]][0];
+module wl_cav_slit() intersection() {
+  loft([for (l = wl_uniq(concat(wl_stations(WL_L0, WL_L1), wl_seq(WL_L1, WL_L1 + joint_len + 2, 8))))
+    let(x = (WL_SX - wl_xl(l))/wl_c(l)*100, p = wl_3d(wl_uv([x, (wl_bu(x, l) + wl_bl(x, l))/2], l), l))
+      [[WL_SX - slit_w/2, p[1], p[2]], [WL_SX + slit_w/2, p[1], p[2]], [WL_SX + slit_w/2, p[1] + 14, p[2]], [WL_SX - slit_w/2, p[1] + 14, p[2]]]]);
+  translate([-1000, -1000, WL_ZF]) cube([2000, 2000, 1000]);
 }
 // The sleeve's cavity starts at the joint plane, tilted by WL_AL in the print (root face down): there it would begin as a
 // sliver along one skin whose floor line runs through the hollow section. Below the joint it runs on (the same 2-line
@@ -262,7 +275,7 @@ module wl_cav_ext() intersection() {
   union() {
     intersection() { wl_cav_loft(SL_W); translate([-1000, -1000, WL_ZF + WL_ZR - 0.01]) cube([2000, 2000, 1000]); }
     for (k = [0:WL_ZN - 1]) intersection() {
-      wl_cav_loft(lerp(line_width + 0.05, SL_W, k/WL_ZN));
+      wl_cav_loft(lerp(line_width + 0.12, SL_W, k/WL_ZN));
       translate([-1000, -1000, WL_ZF + WL_ZR*k/WL_ZN]) cube([2000, 2000, WL_ZR/WL_ZN + (k < WL_ZN - 1 ? 0.01 : 0)]);
     }
   }

@@ -66,6 +66,9 @@ jobs:
       - name: The Wingspan and Printer settings on every design (web/test/span_check.mjs)
         run: node test/span_check.mjs
         working-directory: web
+      - name: The Bambu Studio project, its plates and settings (web/test/bambu_check.mjs)
+        run: node test/bambu_check.mjs
+        working-directory: web
       - name: The repair wizard's lattice against AVL and its repairs (web/test/repair_check.mjs)
         run: node test/repair_check.mjs
         working-directory: web

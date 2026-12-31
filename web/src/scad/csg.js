@@ -13,9 +13,11 @@ import { valueLit } from "./emit.js";
 
 const TESS = new Set(["circle", "sphere", "cylinder", "rotate_extrude", "linear_extrude", "offset", "text", "roof"]);
 
-// the tree's coordinates to 0.1 um: a second try where the WebAssembly OpenSCAD stops at a numerical coincidence ("memory access out of
-// bounds" at one value of a parameter and not beside it)
-export const rounded = (text) => text.replace(/(\.\d{4})\d+(?![\d]*e)/g, "$1");
+// the tree's coordinates cut to n decimals. The WebAssembly OpenSCAD now and then loses a hull whose corners lie in one plane but for the
+// last digits of the doubles (a slit missing in the print, and no message), or stops ("memory access out of bounds" at one value of a
+// parameter and not beside it). tries: the texts to render, one after the other until one gives a mesh - 1 nm, 0.1 um, the doubles
+export const rounded = (text, n = 4) => text.replace(new RegExp(`(\\.\\d{${n}})\\d+(?![\\d]*e)`, "g"), "$1");
+export const tries = (text) => [() => rounded(text, 6), () => rounded(text, 4), () => text];
 export class CsgBuilder {
   constructor() {
     this.S = null;

@@ -75,12 +75,12 @@ Every test piece is built like a slice of the wing, so the test exercises exactl
 | bottom / top layers | **0 / 0** | like the wing sections; the coupon's mass is then the extruded line alone |
 | layer height | 0.2 mm (step 2 also tries 0.15 and 0.25) | |
 | line width (outer wall, first layer) | 0.45 mm (`pt_line_width`); the coupons their own | |
-| **slice gap closing radius** | **≤ 0.02 mm** | Orca / Bambu Studio default 0.049 mm can close the 0.05 mm slits: ribs and tubes vanish |
+| **slice gap closing radius** | **0** | Orca / Bambu Studio default 0.049 mm closes the 0.05 mm slits: ribs and tubes vanish; 0.01 mm still closes the tubes' 0.02 mm slits |
 | detect thin walls / ironing / fuzzy skin | off | |
 | several pieces on a plate | print sequence *by object* | vase mode prints one object at a time |
 
 Check each piece in the **slicer preview** before printing: the slits must show as the line folding in and back out.
-If a slit is missing, lower the gap closing radius.
+If a slit is missing, set the gap closing radius to 0.
 
 ### 1  Temperature tower
 
@@ -268,7 +268,7 @@ scatter more, 10 to 20 % between prints is normal. The test does not measure the
 
 | symptom | likely cause | try |
 |---|---|---|
-| slits / ribs / tubes missing in the slicer preview | gap closing radius ≥ the slit | gap closing radius ≤ 0.02 mm, or a wider `slit_w` |
+| slits / ribs / tubes missing in the slicer preview | gap closing radius ≥ the slit | gap closing radius 0, or a wider `slit_w` |
 | ribs don't fuse (two loose lines) | too little flow or too cold; slit too wide | more flow, hotter, narrower slit |
 | skin splits along a layer line | too cold, too much fan, or too much foam | hotter (or one band colder if very foamy), less fan |
 | thick, rough, blobby skin; bores too tight | over-extruded for the foaming at that temperature | lower the flow (1 / E), or a cooler band |

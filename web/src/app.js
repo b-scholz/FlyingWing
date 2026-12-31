@@ -7,7 +7,8 @@
 //  engine workers. The STL export evaluates each part to CSG in the engine and renders it with
 //  OpenSCAD compiled to WebAssembly (Manifold) in a pool of STL workers.
 // =====================================================================
-import { ENGINE_SRC, STL_SRC, FILES, BUILD_INFO, SETUP } from "virtual:bundle";
+import { ENGINE_SRC, STL_SRC, BAMBU_SRC, BAMBU, FILES, BUILD_INFO, SETUP } from "virtual:bundle";
+import { printerFor } from "./printers.js";
 import { Viewer, PartPreview, partSize, snapshot } from "./viewer.js";
 import { Pool } from "./pool.js";
 import { designParams, designChain, airfoilCatalog, parseAirfoils, airfoilsExpr, generateDesign, importDesign, currentNames } from "./model.js";
@@ -309,7 +310,7 @@ async function runEval() {
   waiting(true, "#viewWait", ...($("#dash").dataset.key === text ? [] : ["#sumWait"]), ...($("#reportFrame").dataset.key === text ? [] : ["#repWait"]));
   const t0 = performance.now();
   try {
-    const r = await preview.run({ type: "eval", path: WORK_PATH, text, part: state.view, side: "left", mode: "capture", cuts: state.view === "exploded", values: [...SUMMARY_NAMES, "ALL_PARTS", "bed"] });
+    const r = await preview.run({ type: "eval", path: WORK_PATH, text, part: state.view, side: "left", mode: "capture", cuts: state.view === "exploded", values: [...SUMMARY_NAMES, "ALL_PARTS", "bed", ...BAMBU.values] });
     if (seq !== evalSeq) return;
     state.last = r;
     state.good = { base: state.base, overrides: { ...state.overrides }, key: designKey() };
@@ -743,6 +744,8 @@ function exportButton() {
   $("#expAll").checked = n === all; $("#expAll").indeterminate = n > 0 && n < all;
   $("#expRun").textContent = exporting ? "Making the parts…" : n === all ? "Download all parts (ZIP)" : `Download ${n} part${n === 1 ? "" : "s"} (ZIP)`;
   $("#expRun").disabled = exporting || !n;
+  $("#expBambu").disabled = exporting || !n || !state.last;
+  if (!localStorage.getItem("fw-printer")) $("#expPrinter").value = printerFor(state.last?.values.bed, BAMBU.beds);
 }
 function renderExportList() {
   const box = $("#expList"), jobs = partJobs(), sig = jobs.map((j) => j.name).join(",");
@@ -818,14 +821,19 @@ function enlarge(name) {
   if (src.stl) partViewer.setStls([{ name, buf: src.stl }]); else partViewer.setMeshes(src.meshes);
 }
 // the chosen parts as STLs (those that are not made yet), then the ZIP
-async function exportStl() {
+// makes the chosen parts and downloads them: deliver = downloadZip or downloadBambu (-> what to say about it)
+async function exportStl(deliver) {
   if (exporting) return;
   const exact = $("#expExact").checked;
   if (state.stlExact !== exact) state.stls.clear();              // (the other way of making them)
   dropOldStls(); renderExportList();
   const chosen = chosenParts(), wanted = partJobs().filter((j) => chosen.has(j.name)), jobs = wanted.filter((j) => !state.stls.has(j.name));
   if (!wanted.length) return;
-  if (!jobs.length) { $("#expProg").textContent = `${wanted.length} parts in ${state.name}.zip${await downloadZip(chosen)}`; return; }
+  if (!jobs.length) {
+    exporting = true; exportButton();
+    try { $("#expProg").textContent = await deliver(chosen); } catch (e) { $("#expProg").textContent = `FAILED: ${e.message}`; }
+    exporting = false; exportButton(); return;
+  }
   state.stlExact = exact;
   exporting = true;
   partPool?.cancel(); previews.busy = false;                     // the export draws the parts itself
@@ -864,10 +872,10 @@ async function exportStl() {
   await Promise.all(jobs.map(one));
   const same = current();
   if (!same) dropOldStls();
-  const note = same && !failed ? await downloadZip(chosen) : "";
+  const took = secs(); let said = ""; if (same && !failed) try { said = await deliver(chosen); } catch (e) { said = `FAILED: ${e.message}`; }
   exporting = false; exportButton(); renderSteps();
   $("#expProg").textContent = !same ? "the design changed meanwhile: press the button again"
-    : failed ? `${failed} of ${jobs.length} parts failed: press the button to try them again, or untick them` : `${wanted.length} part${wanted.length > 1 ? "s" : ""} in ${state.name}.zip · ${secs()} s${note}`;
+    : failed ? `${failed} of ${jobs.length} parts failed: press the button to try them again, or untick them` : `${said} · ${took} s`;
   showExport();                                                  // previews of the parts left out
 }
 async function downloadZip(chosen) {
@@ -888,7 +896,17 @@ async function downloadZip(chosen) {
     `report.html  the design report: key figures, weights, performance, stability, charts, parts, all parameters\n` +
     `             (also report.pdf, and report.txt as plain text)\n` });
   download(`${name}.zip`, zip(files));
-  return note;
+  return `${chosen.size} part${chosen.size > 1 ? "s" : ""} in ${name}.zip${note}`;
+}
+async function downloadBambu(chosen) {
+  $("#expProg").textContent = "arranging the print plates…";
+  const parts = partJobs().filter((j) => chosen.has(j.name)).map((j) => ({ name: j.name, stl: state.stls.get(j.name) })), printer = $("#expPrinter").value;
+  const pool = new Pool(BAMBU_SRC, 1);                           // (a worker of its own, closed again: the meshes take much memory)
+  try {
+    const r = await pool.run({ name: state.name, parts, v: Object.fromEntries(BAMBU.values.map((n) => [n, state.last.values[n]])), printer });
+    for (const f of r.files) download(f.name, f.blob);
+    return `${r.plates.length} print plates for the ${printer} in ${r.files.map((f) => f.name).join(" and ")}${r.notes.length ? ` - ⚠ ${r.notes.join("; ")}` : ""}`;
+  } finally { pool.terminate(); }
 }
 
 // ---------------------------------------------------------------- tabs, toolbar, startup
@@ -988,7 +1006,11 @@ function init() {
   $("#optRun").onclick = () => startOpt();
   $("#optStop").onclick = () => { if (optRun) optRun.stop = true; };
   $("#optApply").onclick = applyOpt;
-  $("#expRun").onclick = exportStl;
+  $("#expRun").onclick = () => exportStl(downloadZip);
+  $("#expBambu").onclick = () => exportStl(downloadBambu);
+  $("#expPrinter").replaceChildren(...Object.keys(BAMBU.beds).map((p) => el("option", { value: p }, p)));
+  $("#expPrinter").value = localStorage.getItem("fw-printer") || "X1 Carbon";
+  $("#expPrinter").onchange = (e) => localStorage.setItem("fw-printer", e.target.value);
   $("#expAll").onchange = (e) => { for (const c of document.querySelectorAll("#expList .pcard input")) c.checked = e.target.checked; exportButton(); };
   $("#partClose").onclick = () => $("#partDlg").close();
   for (const b of document.querySelectorAll("[data-pcam]")) b.onclick = () => partViewer?.view(b.dataset.pcam);

@@ -93,8 +93,10 @@ function ar_end_out(j, X) = let(y = ar_y(j), z = ar_z(j), xb = AR_XJ[j] + AR_L[j
 module ar_end_slice(j, X, g) let(y = ar_y(j), z = ar_z(j), r = AR_R + g, t = max(slit_w, 2*g), o = ar_end_out(j, X) + g,
                                  i = min(ar_cw(j, X, z), ar_cw(j, AR_XJ[j] + 0.25, z)) - 1)
   translate([X, 0, 0]) rotate([90, 0, 90]) linear_extrude(height = 0.01) {   // (2D: y, z)
-    translate([i, z - t/2]) square([max(0.01, o - i), t]);
-    if (o > y - r + 0.01) intersection() { translate([y, z]) circle(r = r, $fn = g > 0 ? 16 : 20);
+    // (the zone is a plain box as tall as the grown hole: from box and circle together OpenSCAD's WebAssembly build lost the hull of a slice)
+    if (g > 0) translate([i, z - r]) square([max(0.01, o - i), 2*r]);
+    else translate([i, z - t/2]) square([max(0.01, o - i), t]);
+    if (g == 0 && o > y - r + 0.01) intersection() { translate([y, z]) circle(r = r, $fn = 20);
                                            translate([y - r - 1, z - r - 1]) square([o - (y - r - 1), 2*r + 2]); }
   }
 module ar_end(j, g = 0) if (AR_ON && ar_on(j) && ar_boss_on(j)) let(xs = ar_end_xs(j))

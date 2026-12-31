@@ -12,12 +12,15 @@ renders of the report folder (assembly, exploded views) are shown where they exi
 usage: tools/build_guide.py designs/<name>.scad [--out output/<name>/report] [--stl output/<name>/stl]
 """
 import argparse
+import json
 import os
 import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import design_io as D
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "battery_cells", "battery_size", "CG_TGT",
                        "CG_BUILT", "X_NOSE", "X_BATT_BUILT", "target_sm", "elevon_throw", "line_width", "body_lw",
@@ -28,41 +31,9 @@ VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "
 VALS.update(xle0="xle(0)", ar_on=f"[for (j = [0, 1]) AR_ON && ar_on(j)]", dr_name="FS ? DR_NAME : \"\"",
             fp_n="flaperon ? FP_N : 0", el_n="EL_N", af_st="[for (a = airfoils) [a[0], bw + a[0]*S, chord(a[0]*S), xle(a[0]*S)]]")
 
-# per part kind: material, slicer mode, print orientation, bottom layers, what it is
-PART_INFO = {
-    "wing": ("LW-PLA", "vase", "root face down", "2", "the whole wing panel: root face, hinge face, closed tip"),
-    "root": ("LW-PLA", "vase", "root face down", "2", "inboard wing section, its closed root face glued to the fuselage"),
-    "mid": ("LW-PLA", "vase", "inboard end down", "0", "middle wing section (slides into the sleeve below)"),
-    "flap": ("LW-PLA", "vase", "inboard end down", "0", "outboard section with the hinge face (and the servo bay)"),
-    "tip": ("LW-PLA", "vase", "inboard end down", "0", "wing tip section with the hinge face"),
-    "outer": ("LW-PLA", "vase", "inboard end down", "0", "outer wing: hinge face, closed tip"),
-    "elevon": ("LW-PLA", "vase", "inboard end down", "3", "control surface"),
-    "elevon_tip": ("LW-PLA", "vase", "inboard end down", "3", "outboard part of the control surface"),
-    "flaperon": ("LW-PLA", "vase", "inboard end down", "3", "inboard control surface"),
-    "hinges": ("TPU 95A", "normal, 100 % infill", "flat, groove up", "-", "flat hinges of one wing (print twice)"),
-    "servo_box": ("PLA", "normal", "flat", "-", "wing servo tray"),
-    "servo_cover": ("PLA", "normal", "flat (a pod cover: rim down, supports)", "-", "flush servo cover with arm fairing"),
-    "servo_horn": ("PLA", "normal", "flat", "-", "elevon horn"),
-    "servo_cradle": ("PLA", "normal, 20 % infill", "as placed by the STL", "-", "the fuselage servo is screwed into it, its flange is screwed to `body_tail`"),
-    "body_nose": ("LW-PLA", "vase", "joint face down, nose up", "3", "front fuselage"),
-    "body_mid": ("LW-PLA", "vase", "aft joint face down, ledge up", "3", "fuselage section between nose and tail"),
-    "body_tail": ("LW-PLA", "vase", "base down", "3", "centre fuselage with the wing root faces"),
-    "body_end": ("LW-PLA", "vase", "round end down", "3", "tail cone"),
-    "hatch_nose": ("LW-PLA", "vase", "split face down", "2", "front hatch (magnets, hook)"),
-    "hatch_tail": ("LW-PLA", "vase", "split face down", "2", "aft hatch (screwed)"),
-    "drop_door": ("LW-PLA", "vase", "flat aft end down", "2", "payload bay door"),
-    "release_mount": ("PLA", "normal, 4 walls", "flat plate down, supports under the servo's ledges", "-", "payload release: holds the servo, the strap and the bottle's top under `joiner_base`"),
-    "drop_latch": ("PLA", "normal, 100 % infill", "flat outboard face down", "-", "post on `drop_door` the release wire locks"),
-    "cam_mount": ("PLA or PETG", "normal", "on its flat outer face", "-", "FPV camera mount half"),
-    "motor_mount": ("PETG", "normal", "firewall disc down", "-", "firewall (heat-set inserts)"),
-    "fin": ("LW-PLA", "vase", "flat root down", "2", "fin"),
-    "winglet_root": ("LW-PLA", "vase", "root face down", "0", "winglet stub and first half of the bend"),
-    "winglet": ("LW-PLA", "vase", "flat tip down", "3", "winglet"),
-    "joiner": ("PLA", "normal, 4 walls", "flat top down", "-", "spar joiner half"),
-    "joiner_base": ("PLA", "normal, 4 walls", "flat top down", "-", "joiner base plate"),
-    "joiner_collar": ("PLA", "solid", "standing on the mouth faces", "-", "spar joiner collar"),
-}
-
+# per part kind: material, slicer mode, print orientation, bottom layers, what it is (the Bambu Studio project, web/src/bambu.js, reads the same table)
+with open(os.path.join(ROOT, "tools", "data", "print_parts.json"), encoding="utf-8") as f:
+    PART_INFO = {k: (d["material"], d["mode"], d["orientation"], d["bottom"], d["what"]) for k, d in json.load(f).items()}
 
 def kind(p):
     if re.fullmatch(r"mid\d*", p): return "mid"
@@ -188,7 +159,9 @@ def main():
         ("line width, wing parts (vase)", f"{v['line_width']:g} mm (must match `line_width`)"),
         ("line width, fuselage parts (vase)", f"{v['body_lw']:g} mm (must match `body_lw`)"),
         ("vase / spiral mode", "on for the parts marked *vase*; walls 1, top layers 0, infill 0"),
-        ("slits", f"the parts have {v['slit_w']:g} mm slits: slice gap closing radius 0 (or 0.01), no 'close holes'"),
+        ("slits", f"the parts have {v['slit_w']:g} mm slits: slice gap closing radius 0, no 'close holes'"),
+        ("brim, skirt", "LW-PLA parts: brim 5 mm and a skirt of 2 lines"),
+        ("Bambu Studio", "`make plates` or *Bambu Studio project* in the web designer: a project with all parts on print plates and these settings"),
         ("bed", f"{v['bed'][0]:g} x {v['bed'][1]:g} x {v['bed'][2]:g} mm (every part checked to fit; a long one may be turned 45°)"),
     ]) + ["", "Check every part before assembly: no layer gaps, slits open, rod channels clear (push the rod through).", ""]
 

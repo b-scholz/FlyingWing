@@ -13,7 +13,7 @@ import path from "path";
 import { fork } from "child_process";
 import { fileURLToPath } from "url";
 import { loadDesign } from "./src/scad/engine.js";
-import { CsgBuilder, rounded } from "./src/scad/csg.js";
+import { CsgBuilder, tries } from "./src/scad/csg.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -49,10 +49,10 @@ async function render({ part, side, file }) {
   let log = [];
   loadDesign(files, main, { part: JSON.stringify(part), side: JSON.stringify(side) }).run({}, gb);
   let stl = null;
-  for (const text of [(t) => t, rounded]) {
+  for (const text of tries(gb.text())) {
     log = [];
     const o = (await createOpenSCAD({ print: (s) => log.push(s), printErr: (s) => log.push(s) })).getInstance();
-    o.FS.writeFile("/in.scad", text(gb.text()));
+    o.FS.writeFile("/in.scad", text());
     let rc; try { rc = o.callMain(["/in.scad", "--backend=Manifold", "--export-format=binstl", "-o", "/out.stl"]); } catch (e) { log.push(String(e)); }
     try { stl = rc ? null : o.FS.readFile("/out.stl"); } catch { stl = null; }
     if (stl) break;

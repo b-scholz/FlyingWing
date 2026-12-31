@@ -7,7 +7,7 @@
 //  A fresh OpenSCAD instance per job (the WASM main() is not re-entrant).
 // =====================================================================
 import { createOpenSCAD } from "openscad-wasm";
-import { rounded } from "./scad/csg.js";
+import { tries } from "./scad/csg.js";
 
 self.onmessage = async (ev) => {
   const { id, name, scad, files, main, defines } = ev.data;
@@ -15,7 +15,7 @@ self.onmessage = async (ev) => {
   const t0 = performance.now();
   try {
     let stl = null, rc;
-    for (const text of scad ? [scad, rounded(scad)] : [null]) {
+    for (const text of scad ? tries(scad) : [null]) {
       const inst = await createOpenSCAD({ print: (s) => log.push(s), printErr: (s) => log.push(s) });
       const o = inst.getInstance();
       let input = "/in.scad";
@@ -28,12 +28,12 @@ self.onmessage = async (ev) => {
         }
         input = "/" + main;
         for (const [k, v] of Object.entries(defines || {})) args.push("-D", `${k}=${JSON.stringify(v)}`);
-      } else o.FS.writeFile(input, text);
+      } else o.FS.writeFile(input, text());
       rc = undefined;
       try { rc = o.callMain([input, ...args, "--backend=Manifold", "--export-format=binstl", "-o", "/out.stl"]); }
       catch (e) { log.push(String(e)); }
       try { stl = o.FS.readFile("/out.stl"); } catch (e) { stl = null; }
-      if (stl && !rc) break;                       // (else once more with rounded coordinates: scad/csg.js)
+      if (stl && !rc) break;                       // (else once more with other roundings: scad/csg.js)
     }
     if (!stl || rc) throw new Error(`OpenSCAD failed (rc ${rc}) for ${name}`);
     const buf = stl.buffer.slice(stl.byteOffset, stl.byteOffset + stl.byteLength);
