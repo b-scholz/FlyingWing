@@ -161,8 +161,8 @@ def main():
         ("vase / spiral mode", "on for the parts marked *vase*; walls 1, top layers 0, infill 0"),
         ("slits", f"the parts have {v['slit_w']:g} mm slits: slice gap closing radius 0, no 'close holes'"),
         ("brim, skirt", "LW-PLA parts: brim 5 mm and a skirt of 2 lines"),
-        ("Bambu Studio", "`make plates` or *Bambu Studio project* in the web designer: a project with all parts on print plates and these settings"),
-        ("PrusaSlicer 2.9", "`make plates PRINTER=\"MK4S\"` or *PrusaSlicer project* in the web designer: one project per material with these settings"),
+        ("Bambu Studio", "`make plates` or your Bambu Lab printer in the web designer's *Print* step: a project with all parts on print plates and these settings"),
+        ("PrusaSlicer 2.9", "`make plates PRINTER=\"MK4S\"` or your Prusa printer in the web designer's *Print* step: one project per material with these settings"),
         ("bed", f"{v['bed'][0]:g} x {v['bed'][1]:g} x {v['bed'][2]:g} mm (every part checked to fit; a long one may be turned 45°)"),
     ]) + ["", "Check every part before assembly: no layer gaps, slits open, rod channels clear (push the rod through).", ""]
 

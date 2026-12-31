@@ -8,7 +8,7 @@
 //  OpenSCAD compiled to WebAssembly (Manifold) in a pool of STL workers.
 // =====================================================================
 import { ENGINE_SRC, STL_SRC, PLATES_SRC, SLICERS, FILES, BUILD_INFO, SETUP } from "virtual:bundle";
-import { printerFor } from "./printers.js";
+import { printerFor, printersOf } from "./printers.js";
 import { Viewer, PartPreview, partSize, snapshot } from "./viewer.js";
 import { Pool } from "./pool.js";
 import { designParams, designChain, airfoilCatalog, parseAirfoils, airfoilsExpr, generateDesign, importDesign, currentNames } from "./model.js";
@@ -742,12 +742,32 @@ const chosenParts = () => new Set([...document.querySelectorAll("#expList .pcard
 function exportButton() {
   const n = chosenParts().size, all = document.querySelectorAll("#expList .pcard input").length;
   $("#expAll").checked = n === all; $("#expAll").indeterminate = n > 0 && n < all;
-  $("#expRun").textContent = exporting ? "Making the parts…" : n === all ? "Download all parts (ZIP)" : `Download ${n} part${n === 1 ? "" : "s"} (ZIP)`;
-  $("#expRun").disabled = exporting || !n;
-  for (const [slicer, b] of Object.entries(SLICER_UI)) {
-    $(b.button).disabled = exporting || !n || !state.last;
-    if (!localStorage.getItem(b.store)) $(b.select).value = printerFor(state.last?.values.bed, SLICERS[slicer]);
+  $("#expRun").textContent = exporting ? "Making the parts…" : n === all ? "Download all parts" : `Download ${n} part${n === 1 ? "" : "s"}`;
+  $("#expRun").disabled = exporting || !n || (!!printTarget().slicer && !state.last);
+  $("#expPrinter").disabled = $("#expFormat").disabled = exporting;
+}
+// The design's printer (its build volume) decides the download: a project for its brand's slicer (for the exact model chosen here, remembered
+// per brand) or, as the second choice, the STL files; a printer of another brand gets the STL files, without a choice.
+const printTarget = () => { const [slicer, printer] = $("#expPrinter").value.split(":"); return printer && $("#expFormat").value === "project" ? { slicer, printer } : {}; };
+let printersFor = null;
+function renderPrinters() {
+  const bed = state.last?.values.bed, sel = $("#expPrinter");
+  if (exporting || !bed || printersFor === String(bed)) return;
+  printersFor = String(bed);
+  const has = printersOf(bed, SLICERS), slicer = Object.keys(has)[0];
+  sel.replaceChildren(...Object.entries(has).flatMap(([s, names]) => names.map((p) => el("option", { value: `${s}:${p}` }, `${SLICER_UI[s].brand} ${p}`))));
+  if (slicer) {
+    sel.value = `${slicer}:${localStorage.getItem(SLICER_UI[slicer].store)}`;
+    if (!sel.value) sel.value = `${slicer}:${printerFor(bed, SLICERS[slicer])}`;
   }
+  showTarget();
+}
+function showTarget() {
+  const t = printTarget(), slicer = $("#expPrinter").value.split(":")[0];
+  if (slicer) $("#expFormat").options[0].textContent = SLICER_UI[slicer].project;
+  $("#expFormatRow").hidden = !slicer; $("#expPrinterRow").hidden = !t.slicer;
+  $("#expWhat").textContent = t.slicer ? SLICER_UI[t.slicer].what : "You get a ZIP with one STL file per part, the design file and its report. You set up the plates and print settings in your slicer yourself.";
+  exportButton();
 }
 function renderExportList() {
   const box = $("#expList"), jobs = partJobs(), sig = jobs.map((j) => j.name).join(",");
@@ -786,7 +806,7 @@ function drawPart(name) {
 function showExport() {
   dropOldStls();
   if (!state.last || $("#t-export").hidden) return;
-  renderExportList();
+  renderPrinters(); renderExportList();
   const key = partsKey(), text = designText();
   if (previews.key !== key) {
     previews.key = key; previews.src.clear(); partPool?.cancel(); previews.busy = false;
@@ -822,7 +842,7 @@ function enlarge(name) {
   $("#partInfo").textContent = `${s ? `${s.map((v) => v.toFixed(1)).join(" × ")} mm · ` : ""}${src.stl ? "the exported STL" : "outer shape (slits, ribs and holes appear in the STL)"}`;
   if (src.stl) partViewer.setStls([{ name, buf: src.stl }]); else partViewer.setMeshes(src.meshes);
 }
-// the chosen parts as STLs (those that are not made yet), then the ZIP
+// the chosen parts as STLs (those that are not made yet), then the ZIP or project
 // makes the chosen parts and downloads them: deliver = downloadZip or downloadProject (-> what to say about it)
 async function exportStl(deliver) {
   if (exporting) return;
@@ -900,11 +920,14 @@ async function downloadZip(chosen) {
   download(`${name}.zip`, zip(files));
   return `${chosen.size} part${chosen.size > 1 ? "s" : ""} in ${name}.zip${note}`;
 }
-// the slicers' projects: button, printer list, where the choice is kept
-const SLICER_UI = { bambu: { button: "#expBambu", select: "#expPrinter", store: "fw-printer" }, prusa: { button: "#expPrusa", select: "#expPrusaPrinter", store: "fw-prusa" } };
-const downloadProject = (slicer) => async (chosen) => {
+// the slicers' projects: the printers' brand, where the model chosen is kept, what comes out
+const SLICER_UI = {
+  bambu: { brand: "Bambu Lab", store: "fw-printer", project: "Bambu Studio project", what: "You get a Bambu Studio project (.3mf): open it and slice. All parts are on print plates, with their print settings." },
+  prusa: { brand: "Prusa", store: "fw-prusa", project: "PrusaSlicer project", what: "You get PrusaSlicer projects (.3mf, one per material, for version 2.9 or later): open them and slice. The parts are on beds, with their print settings." },
+};
+const downloadProject = ({ slicer, printer }) => async (chosen) => {
   $("#expProg").textContent = "arranging the print plates…";
-  const parts = partJobs().filter((j) => chosen.has(j.name)).map((j) => ({ name: j.name, stl: state.stls.get(j.name) })), printer = $(SLICER_UI[slicer].select).value;
+  const parts = partJobs().filter((j) => chosen.has(j.name)).map((j) => ({ name: j.name, stl: state.stls.get(j.name) }));
   const pool = new Pool(PLATES_SRC, 1);                          // (a worker of its own, closed again: the meshes take much memory)
   try {
     const r = await pool.run({ slicer, name: state.name, parts, v: Object.fromEntries(SLICERS.values.map((n) => [n, state.last.values[n]])), printer });
@@ -1016,14 +1039,10 @@ function init() {
   $("#optRun").onclick = () => startOpt();
   $("#optStop").onclick = () => { if (optRun) optRun.stop = true; };
   $("#optApply").onclick = applyOpt;
-  $("#expRun").onclick = () => exportStl(downloadZip);
-  for (const [slicer, b] of Object.entries(SLICER_UI)) {
-    $(b.button).onclick = () => exportStl(downloadProject(slicer));
-    $(b.select).replaceChildren(...Object.keys(SLICERS[slicer]).map((p) => el("option", { value: p }, p)));
-    $(b.select).value = localStorage.getItem(b.store) || printerFor(null, SLICERS[slicer]);
-    if (!$(b.select).value) $(b.select).value = printerFor(null, SLICERS[slicer]);
-    $(b.select).onchange = (e) => localStorage.setItem(b.store, e.target.value);
-  }
+  $("#expRun").onclick = () => { const t = printTarget(); exportStl(t.slicer ? downloadProject(t) : downloadZip); };
+  $("#expFormat").value = localStorage.getItem("fw-format") === "stl" ? "stl" : "project";
+  $("#expFormat").onchange = (e) => { localStorage.setItem("fw-format", e.target.value); showTarget(); };
+  $("#expPrinter").onchange = () => { const t = printTarget(); if (t.slicer) localStorage.setItem(SLICER_UI[t.slicer].store, t.printer); showTarget(); };
   $("#expAll").onchange = (e) => { for (const c of document.querySelectorAll("#expList .pcard input")) c.checked = e.target.checked; exportButton(); };
   $("#partClose").onclick = () => $("#partDlg").close();
   for (const b of document.querySelectorAll("[data-pcam]")) b.onclick = () => partViewer?.view(b.dataset.pcam);
