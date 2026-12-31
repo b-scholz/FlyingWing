@@ -52,7 +52,7 @@ optimiser's result is in the design, all its parts are exported.
   Then the balance is checked again with the new shape and rods (`balance` in `src/wizard.js`, as in a server run): the nose grows until the battery sits
   inside the fuselage, or gets shorter again. "Use the result" writes the result into the design, with its static margin as `target_sm`.
 * **Print**: one button makes every printable part as STL, rendered by OpenSCAD compiled to WebAssembly, and downloads them as a ZIP with the design's `.scad` file (`include <base.scad>` + the changed
-  values, the Makefile flags repeated) and the report (text, HTML and PDF). *Bambu Studio project* puts the same parts on print plates with their print settings for the chosen Bambu Lab printer (`.3mf`, to open and slice; `src/bambu.js`, `src/worker_bambu.js`). Untick parts to leave them out; each finished part also has its own STL button. Each part has a preview window with its size as it stands on the bed (drag to turn, click to enlarge):
+  values, the Makefile flags repeated) and the report (text, HTML and PDF). *Bambu Studio project* puts the same parts on print plates with their print settings for the chosen Bambu Lab printer (`.3mf`, to open and slice; `src/bambu.js`), *PrusaSlicer project* does it for a Prusa printer, one `.3mf` per material in a ZIP (`src/prusa.js`; both: `src/plates.js`, `src/worker_plates.js`). Untick parts to leave them out; each finished part also has its own STL button. Each part has a preview window with its size as it stands on the bed (drag to turn, click to enlarge):
   its outer shape with the fin's groove and the hatch openings first, then the STL itself. A change of the design drops the STLs made before it.
 * **Optimise, Thorough** (with the local server, `tools/server.py`, http://localhost:8765): one button saves the design into `designs/` and runs
   `tools/pipeline.py`: analyse the configuration, optimise it into a new design (`<name>_opt`), analyse that, check every part for
@@ -78,6 +78,7 @@ make server-e2e   # the designer in headless Chrome driving the local server (a 
 make report-e2e   # the design report and its downloads (HTML, PDF, ZIP) in headless Chrome; checks their content and the PDF's structure
 make flight-check # the flight, load, carbon rod and hinge estimates against closed forms and the desktop tools' results; the openings (fin groove, hatch) in the part previews (CI)
 make bambu-check  # the Bambu Studio project: plates, settings, file structure, for every design's parts and every printer (CI); bambu-slice: also sliced by Bambu Studio, if installed
+make prusa-check  # the PrusaSlicer projects likewise (CI); prusa-slice: also sliced by PrusaSlicer (PRUSA_SLICER=/path/to/PrusaSlicer)
 make parts-e2e    # the view menu and the part previews of the Print step (turn, enlarge, export as a ZIP, design change) in headless Chrome
 make ui-e2e       # the wizard's pages, the settings, menus and steps, the repair wizard and its Undo, in headless Chrome
 make mobile-e2e   # the page on emulated phones and tablets: which panes are there, nothing wider than the screen, taps, turning the device, in headless Chrome

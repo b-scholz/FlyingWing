@@ -31,7 +31,7 @@ VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "
 VALS.update(xle0="xle(0)", ar_on=f"[for (j = [0, 1]) AR_ON && ar_on(j)]", dr_name="FS ? DR_NAME : \"\"",
             fp_n="flaperon ? FP_N : 0", el_n="EL_N", af_st="[for (a = airfoils) [a[0], bw + a[0]*S, chord(a[0]*S), xle(a[0]*S)]]")
 
-# per part kind: material, slicer mode, print orientation, bottom layers, what it is (the Bambu Studio project, web/src/bambu.js, reads the same table)
+# per part kind: material, slicer mode, print orientation, bottom layers, what it is (the Bambu Studio project, web/src/bambu.js, and the PrusaSlicer ones, prusa.js, read the same table)
 with open(os.path.join(ROOT, "tools", "data", "print_parts.json"), encoding="utf-8") as f:
     PART_INFO = {k: (d["material"], d["mode"], d["orientation"], d["bottom"], d["what"]) for k, d in json.load(f).items()}
 
@@ -162,6 +162,7 @@ def main():
         ("slits", f"the parts have {v['slit_w']:g} mm slits: slice gap closing radius 0, no 'close holes'"),
         ("brim, skirt", "LW-PLA parts: brim 5 mm and a skirt of 2 lines"),
         ("Bambu Studio", "`make plates` or *Bambu Studio project* in the web designer: a project with all parts on print plates and these settings"),
+        ("PrusaSlicer 2.9", "`make plates PRINTER=\"MK4S\"` or *PrusaSlicer project* in the web designer: one project per material with these settings"),
         ("bed", f"{v['bed'][0]:g} x {v['bed'][1]:g} x {v['bed'][2]:g} mm (every part checked to fit; a long one may be turned 45°)"),
     ]) + ["", "Check every part before assembly: no layer gaps, slits open, rod channels clear (push the rod through).", ""]
 

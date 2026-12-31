@@ -13,7 +13,8 @@
 #                        printtest/README.md (procedure, band table), printtest/measurements.csv (docs/print-test.md)
 #   make printtest-eval  evaluate the filled-in measurements.csv -> printtest/results.md (settings + design parameters)
 #   make stl             every printable part of DESIGN -> $(STL_DIR)/*.stl (+ report.txt)
-#   make plates          the parts as a Bambu Studio project, on print plates with their settings (PRINTER="P1S")
+#   make plates          the parts as a Bambu Studio project, on print plates with their settings (PRINTER="P1S"); for a Prusa
+#                        printer (PRINTER="MK4S") as PrusaSlicer projects
 #   make check           geometry + vase-mode checks of the STLs; fails if a part fails
 #   make check-geometry  only: closed meshes, on the bed, fit the bed; fit checks of the design report
 #   make check-vase      only: one island per layer (spiral mode), every LAYER mm (0.2)
@@ -188,7 +189,7 @@ LROT_assembly      := 0
 LROT_exploded      := 270
 LROT_exploded_flap := 0
 
-.PHONY: shutdown plates bambu-check bambu-slice printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm optimize-structure serve run server-test server-e2e report-e2e parts-e2e mobile-e2e ui-e2e wizard-e2e report-parity flight-check \
+.PHONY: shutdown plates bambu-check bambu-slice prusa-check prusa-slice printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm optimize-structure serve run server-test server-e2e report-e2e parts-e2e mobile-e2e ui-e2e wizard-e2e report-parity flight-check \
         clean clean-stl clean-reports distclean help
 .DELETE_ON_ERROR:
 
@@ -473,7 +474,12 @@ bambu-check:
 	cd web && node test/bambu_check.mjs
 bambu-slice:
 	cd web && node test/bambu_check.mjs --slice
-test: lint pytest-smoke unit server-test golden report-parity flight-check bambu-check engines
+# the PrusaSlicer projects likewise (PRUSA_SLICER=/path/to/PrusaSlicer)
+prusa-check:
+	cd web && node test/prusa_check.mjs
+prusa-slice:
+	cd web && node test/prusa_check.mjs --slice
+test: lint pytest-smoke unit server-test golden report-parity flight-check bambu-check prusa-check engines
 
 # ---------------------------------------------------------------- Python environment
 venv: $(VENV)/bin/python
