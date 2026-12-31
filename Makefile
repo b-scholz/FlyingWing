@@ -186,7 +186,7 @@ LROT_assembly      := 0
 LROT_exploded      := 270
 LROT_exploded_flap := 0
 
-.PHONY: printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm optimize-structure serve run server-test server-e2e report-e2e parts-e2e ui-e2e wizard-e2e report-parity flight-check \
+.PHONY: printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm optimize-structure serve run server-test server-e2e report-e2e parts-e2e mobile-e2e ui-e2e wizard-e2e report-parity flight-check \
         clean clean-stl clean-reports distclean help
 .DELETE_ON_ERROR:
 
@@ -453,6 +453,8 @@ parts-e2e: web/dist/flyingwing.html
 	cd web && node test/parts_e2e.mjs
 ui-e2e: web/dist/flyingwing.html
 	cd web && node test/ui_e2e.mjs
+mobile-e2e: web/dist/flyingwing.html
+	cd web && node test/mobile_e2e.mjs
 wizard-e2e: web/dist/flyingwing.html
 	cd web && node test/wizard_e2e.mjs
 test: lint pytest-smoke unit server-test golden report-parity flight-check engines

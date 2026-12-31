@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FlyingWing designer</title>
 <style>/*__CSS__*/</style>
 </head>
 <body>
 <header>
   <div class="brand">FlyingWing <span>designer</span></div>
-  <button id="wizardBtn" class="primary" title="a new aircraft: size, printer, motor, tail, control surfaces">New design…</button>
+  <button id="wizardBtn" class="primary" title="a new aircraft: size, printer, motor, tail, control surfaces">New<span class="xl"> design</span>…</button>
   <details class="menu" id="fileMenu"><summary>File</summary><div class="pop">
     <button id="loadBtn" title="a .scad file saved from here, or another one that includes a repository design">Open a design…</button>
     <button id="saveBtn" title="the design as a .scad file: open it here again, or build it in the repository">Save the design (.scad)</button>
@@ -17,7 +17,7 @@
     <small id="baseInfo" title="the repository design this one starts from (include &lt;base.scad&gt;)"></small>
   </div></details>
   <input type="file" id="loadFile" accept=".scad" hidden>
-  <label>Name <input id="dname" size="16" title="name of the design and its files"></label>
+  <label><span class="xl">Name </span><input id="dname" aria-label="name of the design" size="16" title="name of the design and its files"></label>
   <nav id="tabs" aria-label="steps">
     <button data-tab="summary"><i>1</i>Design</button><span aria-hidden="true">›</span><button data-tab="optimise"><i>2</i>Optimise</button><span aria-hidden="true">›</span><button data-tab="export"><i>3</i>Print</button><button data-tab="help" class="plain">Help</button>
   </nav>
@@ -55,7 +55,7 @@
       </div></details>
     </div>
     <div id="viewer"><div class="wait" id="viewWait" role="status"><i class="spin"></i><span>computing the wing…</span></div></div>
-    <div class="vhint">drag: rotate · right-drag / shift: pan · wheel: zoom</div>
+    <div class="vhint"><span class="mouse">drag: rotate · right-drag / shift: pan · wheel: zoom</span><span class="touch">one finger: rotate · two fingers: move and zoom</span></div>
   </section>
   <div class="split" data-pane="pr" role="separator" aria-orientation="vertical" aria-label="width of the tabs" tabindex="0" title="drag to change the width (double click: default)"></div>
   <aside id="right">
@@ -117,6 +117,7 @@
       </details>
      </div>
     <div id="t-server" hidden>
+      <p class="hint onphone">This needs a computer (macOS, Windows or Linux). From a phone or tablet: <b>File</b>, <i>Save the design</i>, and open that file in the designer on the computer.</p>
       <div class="srvline"><span id="srvStatus" role="status"></span><button id="srvConnect">Connect</button></div>
       <div id="srvSetup" hidden></div>
       <div id="srvBody" hidden>
@@ -174,7 +175,7 @@
       <h4>In three steps</h4>
       <ol>
         <li><b>Design:</b> <b>New design…</b> asks for size, printer, motor, tail and control surfaces and starts from the closest repository design. Change the
-          settings on the left and watch the aircraft and its key figures. If the analysis finds a weak point, the <b>Repair wizard</b> shows what is wrong and repairs what it can.</li>
+          settings and watch the aircraft and its key figures. If the analysis finds a weak point, the <b>Repair wizard</b> shows what is wrong and repairs what it can.</li>
         <li><b>Optimise:</b> <b>Quick</b> improves the wing in this browser. <b>Thorough</b> runs on your own computer with the free local server: it also
           checks strength, flutter and every printed part and writes the build instructions.</li>
         <li><b>Print:</b> download all parts as STL files in one ZIP.</li>
@@ -202,6 +203,12 @@
       <p class="hint" id="buildInfo"></p>
     </div>
   </aside>
+  <!-- phones and tablets (panes.js): one pane at a time, or the 3D view beside one of the others -->
+  <nav id="paneBar" aria-label="parts of the page">
+    <button data-show="params"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span>Settings</span></button>
+    <button data-show="view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>3D view</span></button>
+    <button data-show="right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 15l4-5 3 3 5-7"/></svg><span id="paneRight">Analysis</span></button>
+  </nav>
 </main>
 <dialog id="partDlg">
   <div class="bar"><b id="partName"></b><span id="partInfo" class="hint"></span><span style="flex:1"></span>

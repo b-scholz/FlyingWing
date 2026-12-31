@@ -48,12 +48,17 @@ export class Viewer {
     this.dirty = true;
     loop();
   }
+  // how much further away the camera stands in a view narrower than high
+  fit() { return Math.max(1, 1 / this.persp.aspect); }
   resize() {
     if (!this.el.clientWidth) return;
     this.dirty = true;
     const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1;
     this.renderer.setSize(w, h);
+    const before = this.fit();
     this.persp.aspect = w / h;
+    // (a phone turned round: the aircraft still fills the view)
+    if (this.camera === this.persp) this.persp.position.sub(this.controls.target).multiplyScalar(this.fit() / before).add(this.controls.target);
     this.persp.updateProjectionMatrix();
     this.updateOrtho();
   }
@@ -134,7 +139,7 @@ export class Viewer {
       left: [0, -1, 0.0001], right: [0, 1, 0.0001], rear34: [1, -0.9, 0.7],
     }[name] || [-1, -1, 1];
     const v = new THREE.Vector3(...d).normalize();
-    const dist = this.radius / Math.tan((this.persp.fov * Math.PI) / 360) * 1.05;
+    const dist = this.radius / Math.tan((this.persp.fov * Math.PI) / 360) * 1.05 * this.fit();
     for (const cam of [this.persp, this.ortho]) {
       cam.position.copy(this.center).addScaledVector(v, dist);
       cam.up.set(0, 0, 1);
