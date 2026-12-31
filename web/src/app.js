@@ -839,7 +839,7 @@ function enlarge(name) {
   partViewer.resize();
   $("#partName").textContent = name;
   const s = partSize(src);
-  $("#partInfo").textContent = `${s ? `${s.map((v) => v.toFixed(1)).join(" × ")} mm · ` : ""}${src.stl ? "the exported STL" : "outer shape (slits, ribs and holes appear in the STL)"}`;
+  $("#partInfo").textContent = `${s ? `${s.map((v) => v.toFixed(1)).join(" × ")} mm · ` : ""}${src.stl ? "the exported STL" : "preview (the vase-mode parts: their outer shape; slits, ribs and holes appear in the STL)"}`;
   if (src.stl) partViewer.setStls([{ name, buf: src.stl }]); else partViewer.setMeshes(src.meshes);
 }
 // the chosen parts as STLs (those that are not made yet), then the ZIP or project

@@ -8,12 +8,15 @@
 //  view: it doubles the time of a whole aircraft) -, intersection draws each child's surface inside all the others, hull is
 //  a real convex hull. Primitives: polyhedron, cube,
 //  cylinder, sphere, linear_extrude / rotate_extrude of polygon / square / circle (+ 2D hull, union).
+//  The small printed parts (SMALL: servo mounts, motor mount ...) are drawn as they are printed, with every recess and screw
+//  hole: exact differences and intersections (bsp.js).
 //  Transforms: translate, rotate, scale, mirror, multmatrix, color. text / projection / offset /
 //  import are skipped (offset passes its child through).
 //
 //  Output: meshes [{color, alpha, pos: Float32Array (xyz), idx: Uint32Array}], merged per color.
 // =====================================================================
 import { T } from "./runtime.js";
+import * as bsp from "./bsp.js";
 
 const I4 = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];   // row-major 4x4
 function mul(a, b) {
@@ -84,7 +87,8 @@ function triangulateFace3(P, face) {
   }
   const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
   const pr = az >= ax && az >= ay ? (p) => [p[0], p[1]] : ax >= ay ? (p) => [p[1], p[2]] : (p) => [p[2], p[0]];
-  return triangulate(face.map((k) => pr(P[k]))).map((t) => t.map((k) => face[k]));
+  const back = (az >= ax && az >= ay ? nz : ax >= ay ? nx : ny) < 0;      // (triangulate turns its triangles counter-clockwise: back to the face's side)
+  return triangulate(face.map((k) => pr(P[k]))).map((t) => (back ? [t[2], t[1], t[0]] : t).map((k) => face[k]));
 }
 
 // 2D convex hull (monotone chain)
@@ -261,6 +265,8 @@ const boxOf = (ms) => {
 };
 // modules whose shape the preview does cut out of a difference's first child
 const CUTS = new Set(["fin_slot", "hatch_cut", "drop_cut"]);
+// modules drawn exactly
+const SMALL = new Set(["st_cradle_local", "st_foot_local", "servo_box_local", "servo_cover_local", "servo_horn_local", "motor_mount_local", "cam_half", "release_mount_ac", "drop_latch_ac", "joiner_half", "joiner_base", "joiner_collar_ac"]);
 
 export class CaptureBuilder {
   constructor(opts = {}) {
@@ -273,10 +279,16 @@ export class CaptureBuilder {
     this.cuts = !!opts.cuts;             // show the openings (CUTS) of the parts
     this.maxPolys = opts.maxPolys ?? 2e6;
     this.nTri = 0;
+    this.exact = false;                  // in a SMALL part
   }
   user(name, bg, fn) {
     if (bg) return;
-    if (!this.scout) return fn();
+    if (!this.scout) {
+      if (this.exact || !SMALL.has(name)) return fn();
+      this.exact = true;
+      try { fn(); } finally { this.exact = false; }
+      return;
+    }
     if (!CUTS.has(name)) return;                 // (looking for the cuts among a difference's children: only they are run)
     this.scout = false;
     try { fn(); } finally { this.scout = true; }
@@ -288,7 +300,7 @@ export class CaptureBuilder {
     const m = this.M, x = num(p[0]), y = num(p[1]), z = num(p[2]);
     return [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11]];
   }
-  emit(P, F, solid) {   // P local points, F faces (any polygon); solid: its inside test in local coordinates (an open piece of a
+  emit(P, F, solid, polys) {   // P local points, F faces (any polygon); solid: its inside test in local coordinates (an open piece of a
                          // boolean result: the solid it bounds), else the mesh is closed and its own solid
     if (this.nTri > this.maxPolys) return;
     const Q = P.map((p) => this.xf(p));
@@ -298,6 +310,11 @@ export class CaptureBuilder {
     this.nTri += tris.length;
     const o = { color: this.color, alpha: this.alpha, P: Q, F: tris };
     if (solid) { const Mi = inv4(this.M); o.solid = (q) => solid(apply4(Mi, q)); }
+    if (polys) {                                                 // (an exact result's polygons go along)
+      const m = this.M, Mi = inv4(m);
+      const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
+      o.polys = bsp.moved(polys, (p) => this.xf(p), (n) => [0, 1, 2].map((i) => Mi[i] * n[0] + Mi[4 + i] * n[1] + Mi[8 + i] * n[2]), det < 0);
+    }
     this.out.push(o);
   }
   emit2(polys) {  // 2D polygons in the current (2D) transform
@@ -443,8 +460,9 @@ export class CaptureBuilder {
         const slices = tw ? Math.max(2, Math.ceil(Math.abs(tw) / 5)) : 1;
         const z0 = T(n.center) ? -h / 2 : 0;
         const r = this.sub(run, true);
-        for (const poly of r.polys) {
+        for (let poly of r.polys) {
           if (poly.length < 3) continue;
+          if (poly.reduce((t, p, i) => { const q = poly[(i + 1) % poly.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) < 0) poly = poly.slice().reverse();   // (its walls face as its caps do)
           const m = poly.length, P = [], F = [];
           for (let s = 0; s <= slices; s++) {
             const t = s / slices, kx = 1 + (sc[0] - 1) * t, ky = 1 + (sc[1] - 1) * t, ang = -tw * t * D2R;
@@ -489,6 +507,7 @@ export class CaptureBuilder {
   // and floor in the joiner parts - and none of the others' surfaces.)
   intersection(ch) {
     if (this.d2) { if (ch.n) ch.run(0); return; }
+    if (this.exact) return this.boolean(ch, true);
     const kids = [];
     for (let i = 0; i < ch.n; i++) kids.push(this.sub(() => ch.run(i), false).meshes);
     const kids2 = kids.filter((k) => k.some((m) => m.F.length));
@@ -530,10 +549,24 @@ export class CaptureBuilder {
     });
     this.color = oc; this.alpha = oa;
   }
+  // exact: every piece of the first child cut by all the pieces of the others (common: the pieces they share)
+  boolean(ch, common) {
+    const kid = (i) => this.sub(() => ch.run(i), false).meshes.filter((m) => m.F.length), oc = this.color, oa = this.alpha;
+    let ms = ch.n ? kid(0) : [];
+    for (let i = 1; i < ch.n && ms.length; i++) {
+      const by = kid(i);
+      if (common) ms = ms.flatMap((m) => by.map((b) => ({ ...m, ...bsp.intersection(m, b) })));
+      else for (const b of by) ms = ms.map((m) => ({ ...m, ...bsp.difference(m, b) }));
+      ms = ms.filter((m) => m.F.length);
+    }
+    for (const m of ms) { this.color = m.color; this.alpha = m.alpha; this.emit(m.P, m.F, undefined, m.polys); }
+    this.color = oc; this.alpha = oa;
+  }
   // difference: the first child, with the CUTS among the others taken out of it: its triangles outside each cut, and the
   // cut's own surface where it lies inside the first child (the groove's walls and floor)
   difference(ch) {
     if (!ch.n) return;
+    if (this.exact && !this.d2) return this.boolean(ch, false);
     const cuts = [];
     if (this.cuts && !this.d2) for (let i = 1; i < ch.n; i++) {
       const c = this.sub(() => { this.scout = true; try { ch.run(i); } finally { this.scout = false; } }, false).meshes.filter((m) => m.F.length);
