@@ -453,6 +453,9 @@ def main():
     # (Linux without a desktop: a text browser would take over the terminal)
     if a.open and (os.name == "nt" or sys.platform == "darwin" or os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         threading.Thread(target=webbrowser.open, args=(f"http://localhost:{a.port}/",), daemon=True).start()
+    def stop(*_):                                                  # (make shutdown: the jobs are stopped too, as with Ctrl-C)
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, stop)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

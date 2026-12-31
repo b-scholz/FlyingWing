@@ -74,6 +74,7 @@
 #                        instructions; the result is a new design <name>_opt. No AVL / XFOIL (RUN_ARGS=--help: options)
 #   make serve           the local server (tools/server.py, http://localhost:8765): the browser designer's "Full run" tab
 #                        does the same with one button
+#   make shutdown        stop every running server of this user, on any port (tools/stop_server.py)
 #   make test            what CI runs: lint, Python smoke test, server smoke test, golden values, report-parity, flight-check, engines
 #   make golden          key figures of every design (geometry, mass, CG / NP, lifting line, stability, report checks)
 #                        against tests/golden/*.json; make golden-update rewrites them after an intended change
@@ -187,7 +188,7 @@ LROT_assembly      := 0
 LROT_exploded      := 270
 LROT_exploded_flap := 0
 
-.PHONY: plates bambu-check bambu-slice printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm optimize-structure serve run server-test server-e2e report-e2e parts-e2e mobile-e2e ui-e2e wizard-e2e report-parity flight-check \
+.PHONY: shutdown plates bambu-check bambu-slice printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm optimize-structure serve run server-test server-e2e report-e2e parts-e2e mobile-e2e ui-e2e wizard-e2e report-parity flight-check \
         clean clean-stl clean-reports distclean help
 .DELETE_ON_ERROR:
 
@@ -288,6 +289,10 @@ optimize-vlm: | $(PY)
 SERVER_PORT ?= 8765
 serve: web/dist/flyingwing.html | $(PY)
 	$(PY) tools/server.py --port $(SERVER_PORT)
+
+# stop every running server, whatever its port, version or folder (needs no packages: any python3)
+shutdown:
+	@python3 tools/stop_server.py
 
 # the full run: analysis, optimisation, analysis of the new design, all documents
 run: | $(PY)

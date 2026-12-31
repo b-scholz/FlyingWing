@@ -259,6 +259,7 @@ Everything a design produces goes to `output/<design>/`: `stl/` (all printable p
 | `make optimize` / `make optimize-vlm` | the optimisers on `DESIGN` with the design's `optimize_args` / `optimize_vlm_args` (+ `OPT_ARGS`); `OPT_ARGS=--apply` writes the result into the design file, then sizes its carbon rods and places its hinges (`make optimize-structure`; `--no-structure` leaves them) |
 | `make optimize-structure` | the carbon rods, then the hinge stations of `DESIGN` (`tools/optimize_structure.py`, ≈ 3–5 min); `STRUCT_ARGS=--apply` writes both into the design, `--only rods` / `--only hinges` does one |
 | `make serve` | the local server for the browser designer (below) |
+| `make shutdown` | stops every running server, whatever its port or version, with its running job (macOS, Linux) |
 | `make diagrams` | lifting-line diagrams and `data.json` (≈ 15 s) |
 | `make vlm` | vortex-lattice analysis (≈ 1 min) |
 | `make fem` | structural analysis (`tools/fem_wing.py`, PyNite FEM): spars and shell, spar layout study, elevon hinges, impacts on the leading edge, tips and nose, load limits and V-n diagram → `fem.md` (≈ 6 min) |
