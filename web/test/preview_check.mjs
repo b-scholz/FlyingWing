@@ -2,6 +2,7 @@
 //  The part previews show the openings of a part (src/scad/capture.js, CUTS): in body_tail and body_end of a one-section
 //  wing and of a two-section wing the fin's groove is open from the skin down to its floor; the hatch slot is open, too
 //  the exploded flap / drive view of every design shows its parts and no clipping block
+//  the small parts are drawn with their recesses and screw holes
 //  usage: node test/preview_check.mjs
 // =====================================================================
 import { spawn } from "node:child_process";
@@ -31,6 +32,18 @@ if (job < 0) for (const d of ["wing580_fin_motor_bodyservo", "wing1000_fin_motor
   const y = Math.max(...hits.map(Math.abs)), near = (v) => hits.some((h) => Math.abs(Math.abs(h) - Math.abs(v)) < 0.15);
   yes(`${d} ${part}: groove ${(top - floor).toFixed(1)} mm deep, ${(2 * w).toFixed(1)} wide: its floor is not drawn (surfaces at ${hits.map((h) => h.toFixed(1))})`, near(floor));
   yes(`${d} ${part}: the skin still covers the groove`, !hits.some((h) => Math.abs(h - top) < 0.15 || Math.abs(h + top) < 0.15 && Math.abs(Math.abs(floor) - top) > 0.3));
+}
+// the small parts are drawn as printed (capture.js, SMALL): servo_cradle's recess and its two blind screw holes are open
+if (job < 0) {
+  const path = "designs/wing1000_fin_motor_bodyservo.scad", gb = new CaptureBuilder({});
+  const G = loadDesign({ ...files, [path]: files[path] + "\nPV = [FS_CX, FS_TB[3]/2, ST_PY[1] - ST_PY[0], fservo_tab_screw[1], ST_YB - ST_PY[0]];\n" }, path, { part: '"servo_cradle"', side: '"left"' }).run({}, gb).G;
+  const [cx, half, high, deep, floor] = G.PV, ms = gb.result();
+  const top = (x, y) => { let z = -Infinity; for (const m of ms) for (let i = 0; i < m.idx.length; i += 3) {      // the highest surface over [x, y]
+    const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((q) => m.pos[3 * m.idx[i + k] + q])), det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); if (Math.abs(det) < 1e-9) continue;
+    const s = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / det, t = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det;
+    if (s >= 0 && t >= 0 && s + t <= 1) z = Math.max(z, a[2] + s * (b[2] - a[2]) + t * (c[2] - a[2])); } return z; };
+  for (const sg of [-1, 1]) yes(`servo_cradle: the screw hole's floor at ${top(-(cx + sg * half) + 0.013, 0.017).toFixed(2)}, not ${high - deep}`, Math.abs(top(-(cx + sg * half) + 0.013, 0.017) - (high - deep)) < 0.05);
+  yes(`servo_cradle: the recess is not open (${top(-cx + 0.013, 0.017).toFixed(2)}, not ${floor})`, Math.abs(top(-cx + 0.013, 0.017) - floor) < 0.05);
 }
 // the exploded flap / drive view of every design: no module missing, and no clipping cube (1 m) drawn where its partner is empty
 const wing = ["LightSkyBlue", "WhiteSmoke"], surf = "RoyalBlue";

@@ -204,7 +204,7 @@
         <li><b>Engine</b>: the library's OpenSCAD code (<code>lib/</code>, <code>designs/</code>, <code>airfoils/</code>, embedded) is compiled to
           JavaScript and run in a worker - the same functions as OpenSCAD, about 20× faster than desktop OpenSCAD's interpreter. Its
           report matches desktop OpenSCAD line by line for every repository design.</li>
-        <li><b>3D view</b>: outer shapes only; slits, ribs and holes appear in the STL files.</li>
+        <li><b>3D view</b>: the wing and fuselage parts by their outer shape (slits, ribs and holes appear in the STL files); servo mounts and other small parts as printed.</li>
         <li><b>Quick optimiser</b>: the lifting-line estimate of <code>lib/estimate.scad</code> on complete candidate designs, in parallel workers.</li>
         <li><b>STL files</b>: the engine evaluates each part to CSG (like <code>openscad -o part.csg</code>), OpenSCAD 2025.07 compiled to
           WebAssembly builds the mesh with Manifold.</li>
