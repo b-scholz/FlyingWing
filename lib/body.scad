@@ -295,21 +295,21 @@ module rc_voids() { rf_pockets(); rc_bore_voids(); rc_slits(); }
 // the cut would be rough). A slit_w slit in the plane through the axis (horizontal in the layer), from inside the cavity
 // to the plate root_cap_t behind the face, over the bore's whole X range, joins every layer's piece to the cavity (the
 // lines on both sides of it butt-join, as at the rib slits; it stops short of the face, so the plate stays whole).
-function rc_sy0(k) = k == 2 && FS ? rc_y0(k) - 1 : min(RC_Y0, cav_a(rc_xf(k) - 0.5) - RC_IN, cav_a(rc_xa(k)) - RC_IN);
+function rc_sy0(k) = k == 2 && FS ? fs2a([FS_DR + 1, -FS_LIP - 1, 0])[1] : min(RC_Y0, fs_cav_a(rc_xf(k) - 0.5) - RC_IN, fs_cav_a(rc_xa(k)) - RC_IN);
 RC_IN = 4;                      // (into the cavity: its corners are round, at the rod's height it is narrower than cav_a)
 // body_tail prints nose up, so the slit begins at its aft end xb, over the whole side wall at once: a web from the cavity to
 // the face in one layer. Up to RC_BR that is a bridge; where the wall is wider (more sweep, a wide lifting body) the slit
 // starts further aft at the cavity and grows outward at 45 deg, until the rest is a bridge.
 RC_BR = 7;
-function rc_web(k) = bw - root_cap_t - cav_a(rc_xa(k)) - RC_BR;                              // the web's length beyond a bridge
+function rc_web(k) = bw - root_cap_t - fs_cav_a(rc_xa(k)) - RC_BR;                              // the web's length beyond a bridge
 module rc_slits() both_sides() for (k = [0:RC_K]) let(xa = rc_xf(k) - 0.5, xb = rc_xa(k), y1 = bw - root_cap_t)
 {
   if (rc_web(k) > 0) let(xc = xb + rc_web(k) + 1, zf = function(y) rc_pt(k, y)[2])
-    hull() for (p = [[xb - 0.1, rc_sy0(k)], [xb - 0.1, y1 - RC_BR], [xb, y1 - RC_BR], [xc, min(cav_a(xc), cav_a(xb)) - 1.5], [xc, min(cav_a(xc), cav_a(xb)) - RC_IN]])
+    hull() for (p = [[xb - 0.1, rc_sy0(k)], [xb - 0.1, y1 - RC_BR], [xb, y1 - RC_BR], [xc, min(fs_cav_a(xc), fs_cav_a(xb)) - 1.5], [xc, min(fs_cav_a(xc), fs_cav_a(xb)) - RC_IN]])
       translate([p[0], p[1], zf(p[1])]) cube([0.01, 0.01, slit_w], center = true);
   hull() for (y = [rc_sy0(k), y1], x = [xa, xb]) let(p = rc_pt(k, y)) translate([x, y, p[2]]) cube([0.01, 0.01, slit_w], center = true);
   // ahead of the bore: the flange pocket's forward extension (rf_ext), from inside the cavity there
-  if (rf_ext(k) > 0) let(xe = rc_xf(k) - rf_ext(k) + 0.3, y0 = min(rc_sy0(k), cav_a(xe) - 1))
+  if (rf_ext(k) > 0) let(xe = rc_xf(k) - rf_ext(k) + 0.3, y0 = min(rc_sy0(k), fs_cav_a(xe) - 1))
     hull() for (y = [y0, y1], x = [xe, xa + 0.3]) let(p = rc_pt(k, y)) translate([x, y, p[2]]) cube([0.01, 0.01, slit_w], center = true);
   // the exit's aft end: there a layer cuts the bore within the plate only (aft of where it is at y1) - on through the plate
   // to the face, under the cap (which reaches root_cap_t/2 past the axis and root_cap_t beyond the face there)
@@ -407,6 +407,7 @@ module body_tail() let(xa = body_split) union() {
         f_loft(x_seq(xa, tail_x, 3, CAV_BP));
         difference() { intersection() { cav_loft(xa - 1, tail_x + 1, 0, true); bt_cav_limit(); } hatch_socket_bosses(); drop_bosses();
                        ar_bosses(1, tail_x - AR_L[1][0] - 0.01, tail_x + 1, false);
+                       fs_seat();                           // (the wall built up to the fuselage servos' case tops)
                        fin_shell(xa, tail_x + 1); }        // (the fin's pocket hangs in it)
         keel_dr(xa - 1, tail_x + 1, tail_x);
         ar_voids(xa, tail_x + 1);                          // (not into the ledge ahead of body_split)

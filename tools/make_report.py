@@ -267,10 +267,10 @@ PRINTED = {"wing panels": "wing_left/right", "root sections": "root_left/right",
            "elevons": "elevon + elevon_tip, left/right",
            "fuselage + hatches": "body_nose, body_tail, hatch_nose, hatch_tail", "joiner": "joiner left/right, joiner_base",
            "tail cone, mount, fin": "body_end, motor_mount, fin", "tail cone, fin": "body_end, fin", "ballast": "lead / steel (tail_ballast)", "servo boxes": "servo_box, servo_cover, servo_horn",
-           "servo cradles": "servo_cradle left/right",
+           "servo cradles": "servo_cradle, servo_foot left/right",
            "TPU hinges": "hinges", "winglets": "winglet_root + winglet, left/right",
            "elevons + flaperons": "elevon + elevon_tip, flaperon + flaperon2 ..., left/right",
-           "servo cradles, servo boxes": "servo_cradle (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right"}
+           "servo cradles, servo boxes": "servo_cradle, servo_foot (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right"}
 COUNTS |= {"elevons + flaperons": 2, "servo cradles, servo boxes": 2}
 PRINTED |= {"drop door": "drop_door", "payload release": "release_mount, drop_latch", "camera + mount": "cam_mount"}
 for _k in range(1, 9):                 # mid_count > 1: one item per mid section

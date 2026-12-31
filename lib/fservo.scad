@@ -40,6 +40,8 @@ M_FS  = [[FS_EX[0], FS_EY[0], FS_EZ[0], FS_O[0]], [FS_EX[1], FS_EY[1], FS_EZ[1],
 function fs2a(q) = FS_O + q[0]*FS_EX + q[1]*FS_EY + q[2]*FS_EZ;            // local -> aircraft
 assert(len(fservo_tabs) == 4 || !FS, "fservo_tabs = [overall length, thickness, case top to the tabs' top face, spacing of the screw holes]");
 FS_TB = FS ? fservo_tabs : [0, 0, 0, 0];
+FS_LIP = 2.2;                                                              // the seat of the case top in the end wall: depth of the pocket round it (the heads of the
+                                                                           // servo's two screws stay clear of its lip: they lie between it and the tabs)
 FS_LC = FSV_SIZE[0] + servo_clear;                                         // the case, with the clearance
 FS_L  = max(FS_TB[0] + servo_clear, FS_LC);                                // the bay: as long as the mounting tabs (the servo keeps them: it is
                                                                            // screwed into its cradle, lib/fservo_mount.scad)
