@@ -461,8 +461,8 @@ np_flex       = 0;      // (mm) and further by the flexible wing's NP shift at t
                         // --apply): the static margin is then that of the loaded wing
 target_sm     = 10;     // static margin (% MAC) to fly at: the report gives the CG, battery position and
                         // elevon trim for it (the zero-trim CG follows from the bell and cm_ac)
-cg_mark       = 0.5;    // CG marker: V-groove this deep (45 deg flanks) in the fuselage skin at the target_sm CG, across the
-                        // underside and over the top beside the hatch seat (0 = none)
+cg_mark       = 0.5;    // CG marker at the target_sm CG on the fuselage's underside: a short V-groove this deep on each side, beside
+                        // the wing root, with the letters CG next to it, raised 0.6 mm (0 = none)
 bed           = [256, 256, 250];   // Bambu Lab X1C: 256 x 256 bed, 250 mm printable height
 
 /* [Build and analysis] */

@@ -325,22 +325,48 @@ module rc_bore_voids() both_sides() for (k = [0:RC_K]) {
 }
 
 // ---------------------------------------------------------------------
-//  CG marker (cg_mark > 0): a 45 deg V-groove cg_mark deep (2 cg_mark wide) in the outer skin at the
-//  target CG (CG_TGT, target_sm), across the whole underside (balance on the fingertips there) and over
-//  the top on both sides of the hatch seat, 2 mm short of the wing root faces. In the upright vase
-//  print it is a shallow indent of the perimeter over a few layers (45 deg flanks, no overhang).
+//  CG marker (cg_mark > 0), on the underside at the target CG (CG_TGT, target_sm): on each side a short line beside the wing
+//  root (balance on the fingertips there) and the letters CG next to it, inboard. The line is a 45 deg V-groove cg_mark deep
+//  (2 cg_mark wide), 2 mm short of the root face; the letters stand 0.6 mm (at least cg_mark) out of the skin (seen from below, nose up). In the
+//  upright vase print both are a shallow step of the perimeter over a few layers (45 deg flanks, no overhang).
 // ---------------------------------------------------------------------
-CGM_N = max(16, ceil(bw/1.5));                                // (samples across: on a curved belly coarse chords would cut far deeper)
+CGM_L  = min(12, 0.27*bw);                                    // the line's length
+CGM_H  = min(7, 0.155*bw);                                    // the letters' height (along X), their strokes' and one letter's width
+CGM_R  = max(0.6, cg_mark);                                    // their height out of the skin
+CGM_S  = min(1.3, 0.19*CGM_H);
+CGM_W  = 0.7*CGM_H;
+CGM_Y  = [bw - 2, bw - 2 - CGM_L, bw - 4.5 - CGM_L];          // |Y| of the line's ends and of the letters' outer end
+CGM_YI = CGM_Y[2] - 2*CGM_W - 1.6;                            // ... and inner end
 function cgm_d(X) = cg_mark - abs(X - CG_TGT);                 // groove depth at X (V profile)
-module cg_marker() if (cg_mark > 0) let(xs = [CG_TGT - cg_mark - 0.05, CG_TGT, CG_TGT + cg_mark + 0.05], Y1 = bw - 2) {
-  // underside
-  ring_loft(xs, function(X) let(ye = b_ye(X), ys = [for (j = [0:CGM_N]) -Y1 + 2*Y1*j/CGM_N], d = cgm_d(X))
-    concat([for (y = ys) [y, b_lo(X, y) - 5]], [for (j = [CGM_N:-1:0]) [ys[j], sec_lo_in(X, ys[j], d, ye)]]));
-  // top, beside the hatch seat
-  both_sides() ring_loft(xs, function(X) let(ye = b_ye(X), Y0 = ht_wo(CG_TGT) + 3, d = cgm_d(X),
-      ys = [for (j = [0:CGM_N]) Y0 + (Y1 - Y0)*j/CGM_N])
-    concat([for (y = ys) [y, sec_up_in(X, y, d, ye)]], [for (j = [CGM_N:-1:0]) [ys[j], b_up(X, ys[j]) + 5]]));
+module cg_marker() if (cg_mark > 0) let(xs = [CG_TGT - cg_mark - 0.05, CG_TGT, CG_TGT + cg_mark + 0.05], n = max(8, ceil(CGM_L/1.5)))
+  both_sides() ring_loft(xs, function(X) let(ye = b_ye(X), ys = [for (j = [0:n]) lerp(CGM_Y[1], CGM_Y[0], j/n)], d = cgm_d(X))
+    concat([for (y = ys) [y, b_lo(X, y) - 5]], [for (j = [n:-1:0]) [ys[j], sec_lo_in(X, ys[j], d, ye)]]));
+// a letter (x to the right, y up, from its lower left corner): the strokes of an octagon ring open on the right; G: its lower
+// half closed and a bar inwards. (Strokes, no cut-out: the preview draws them as they are)
+module cgm_letter(g) let(w = CGM_W, h = CGM_H, t = CGM_S, c = 0.27*CGM_H, e = 0.62*t,
+    A = [[w, c], [w - c, 0], [c, 0], [0, c], [0, h - c], [c, h], [w - c, h], [w, h - c]],
+    B = [[w - t, c + t - e], [w - c - t + e, t], [c + t - e, t], [t, c + t - e], [t, h - c - t + e], [c + t - e, h - t], [w - c - t + e, h - t], [w - t, h - c - t + e]]) {
+  for (k = [0:6]) polygon([A[k], B[k], B[k + 1], A[k + 1]]);
+  if (g) {
+    polygon([[w - t, c + t - e], [w, c], [w, 0.5*h], [w - t, 0.5*h]]);
+    translate([0.48*w, 0.5*h - t]) square([0.52*w, t]);
+  }
 }
+module cgm_word() {
+  cgm_letter(false);
+  translate([CGM_W + 1.6, 0]) cgm_letter(true);
+}
+// the letters on the skin between X = xa and xb (the part's ends). Height by steps, the lower ones reaching further aft (the
+// print's underside: 45 deg); on a sloping belly measured square to it
+function cgm_t(X, y) = let(m = (b_lo(X, y + 0.5) - b_lo(X, y - 0.5))) min(2, sqrt(1 + m*m));
+module cg_letters(xa, xb) if (cg_mark > 0 && xa < CG_TGT + CGM_H && xb > CG_TGT - CGM_H) let(K = 3, x0 = max(xa, CG_TGT - CGM_H/2 - 1), x1 = min(xb, CG_TGT + CGM_H/2 + 1 + CGM_R))
+  if (x1 - x0 > 0.5) for (sg = [-1, 1], k = [1:K]) intersection() {
+    height_slab(x0, x1, sg > 0 ? CGM_YI - 1 : -CGM_Y[2] - 1, sg > 0 ? CGM_Y[2] + 1 : 1 - CGM_YI, 10, 14,
+                function(x, y) b_lo(x, y) + 0.3, function(x, y) b_lo(x, y) - CGM_R*k/K*cgm_t(x, y));
+    // seen from below with the nose up: right = -Y, up = -X
+    translate([CG_TGT + CGM_H/2 + CGM_R*(K - k)/K, sg > 0 ? CGM_Y[2] : -CGM_YI, -500]) linear_extrude(height = 1000)
+      multmatrix([[0, -1, 0, 0], [-1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]) cgm_word();
+  }
 
 // ---------------------------------------------------------------------
 //  Joints: the ledge on body_tail into body_nose's cavity; body_tail's cavity over the tail cone's ledge
@@ -367,7 +393,10 @@ module bt_cav_limit() let(x0 = tail_x - ledge_len - 0.5, w = LH_Y + ledge_clear,
 //  The parts (aircraft frame)
 // ---------------------------------------------------------------------
 module body_nose() let(xb = BM_X) difference() {
-  f_loft(concat([X_NOSE + 0.05], x_seq(X_NOSE + 0.5, xb, 0, concat([for (k = [1:8]) X_NOSE + 0.5 + k*k/4], CAV_BP))));
+  union() {
+    f_loft(concat([X_NOSE + 0.05], x_seq(X_NOSE + 0.5, xb, 0, concat([for (k = [1:8]) X_NOSE + 0.5 + k*k/4], CAV_BP))));
+    cg_letters(X_NOSE, xb);
+  }
   if (xb > CAV_X0) {
     difference() { cav_loft(CAV_X0, xb + 1, 0, false); hatch_socket_bosses(); drop_bosses(); }
     keel_dr(CAV_X0, xb + 1, xb);
@@ -385,7 +414,7 @@ module body_nose() let(xb = BM_X) difference() {
 // the section between them (body_mid_len > 0): a straight piece of the same shell, its ledge in body_nose's cavity, body_tail's in its own
 module body_mid() if (BM_ON) let(xa = BM_X, xb = body_split) union() {
   difference() {
-    f_loft(x_seq(xa, xb, 3, CAV_BP));
+    union() { f_loft(x_seq(xa, xb, 3, CAV_BP)); cg_letters(xa, xb); }
     difference() { cav_loft(xa - 1, xb + 1, 0, "mid"); hatch_socket_bosses(); drop_bosses(); }
     keel_dr(xa - 1, xb + 1, xb);
     ar_voids(xa, xb + 1);
@@ -404,7 +433,7 @@ module body_tail() let(xa = body_split) union() {
   difference() {
     union() {
       difference() {
-        f_loft(x_seq(xa, tail_x, 3, CAV_BP));
+        union() { f_loft(x_seq(xa, tail_x, 3, CAV_BP)); cg_letters(xa, tail_x); }
         difference() { intersection() { cav_loft(xa - 1, tail_x + 1, 0, true); bt_cav_limit(); } hatch_socket_bosses(); drop_bosses();
                        ar_bosses(1, tail_x - AR_L[1][0] - 0.01, tail_x + 1, false);
                        fs_seat();                           // (the wall built up to the fuselage servos' case tops)

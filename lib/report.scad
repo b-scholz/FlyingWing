@@ -290,8 +290,8 @@ module report_fuselage() {
                " %), after the drop X ", cgd, " (", smd, " %)", smd >= 3 ? " -> OK" : " -> UNSTABLE after the drop (FAIL)"));
   }
   if (cg_mark > 0)
-    echo(str("CG marker: ", cg_mark, " mm deep V-groove (", 2*cg_mark, " mm wide) in the fuselage skin at X = ", CG_TGT, " (", target_sm,
-             " % static margin), across the underside and over the top beside the hatch seat (|Y| ", ht_wo(CG_TGT) + 3, " .. ", bw - 2, ")"));
+    echo(str("CG marker: ", cg_mark, " mm deep V-groove (", 2*cg_mark, " mm wide) in the fuselage's underside at X = ", CG_TGT, " (", target_sm,
+             " % static margin), a short line on each side (|Y| ", CGM_Y[1], " .. ", CGM_Y[0], ") with the raised letters CG next to it"));
   if (root_cap)
     echo(str("root-face hole covers: bores through the side wall for the main spar (", 2*rc_r(0), " mm), rear spar (", 2*rc_r(1),
              " mm; both widened forward into a 45 deg V, tip ", sqrt(2)*rc_r(0), " / ", sqrt(2)*rc_r(1), " mm ahead of the axis: no overhang in the nose-up vase print, the rods lie loose in it, located by the joiner's glued sleeves)",

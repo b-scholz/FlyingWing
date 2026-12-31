@@ -249,7 +249,7 @@ def main():
                "surfaces centred)" if T("FS") else "") + "; check the wing is straight and untwisted before the epoxy cures."))
     bal = (f"Put the battery into its bay, centred at X = {v['X_BATT_BUILT']:.0f} mm ({v['X_BATT_BUILT'] - v['X_NOSE']:.0f} mm "
            f"behind the nose tip). Balance the model at {cg_nose:.0f} mm behind the nose tip"
-           + (f" - the V-groove across the underside marks it" if v.get("cg_mark", 0) > 0 else "") + ". ")
+           + (f" - the two short lines marked CG on the underside, beside the wing roots, show it" if v.get("cg_mark", 0) > 0 else "") + ". ")
     if v.get("tail_ballast") and v["tail_ballast"][0] > 0:
         bal += f"Add {v['tail_ballast'][0]:g} g ballast at X = {v['tail_ballast'][1]:g} mm. "
     bal += f"As built the estimate gives {v['SM_BUILT']:.0f} % static margin and {v['DE_BUILT']:+.1f}° elevon trim (+ = trailing edge down)."
