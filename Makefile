@@ -107,7 +107,7 @@ SRC := $(sort $(DESIGN) designs/wing1860_fin_motor.scad) $(wildcard lib/*.scad) 
 # overrides the base design, which sets the default
 SECTIONS := $(shell sed -n 's/^wing_sections[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # elevon_root (elevon from the root face: two elevon parts with 2 sections, one per wing section with 4) and servo_place
-# (fuselage: a servo_cradle per side instead of the wing's servo box, cover and horn), read the same way
+# (fuselage: a servo_cradle and, without a drop bay, its servo_foot per side instead of the wing's servo box, cover and horn), read the same way
 ELROOT := $(shell sed -n 's/^elevon_root[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 SPLACE := $(shell sed -n 's/^servo_place[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # mid_count (4 sections: mid mid2 mid3 ...) and flaperon (one flaperon part per root / mid section)
@@ -134,7 +134,7 @@ endif
 DROPBAY := $(shell sed -n 's/^drop_bay[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 # (a flaperon wing has both: fuselage servos for the flaperons, wing servos for the elevons)
 ifeq ($(SPLACE),fuselage)
-SERVO_PARTS := servo_cradle $(if $(filter true,$(FLAPERON)),servo_box servo_cover servo_horn)
+SERVO_PARTS := servo_cradle $(if $(filter true,$(DROPBAY)),,servo_foot) $(if $(filter true,$(FLAPERON)),servo_box servo_cover servo_horn)
 else
 SERVO_PARTS := servo_box servo_cover servo_horn
 endif

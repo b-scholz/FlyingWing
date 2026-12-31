@@ -12,9 +12,9 @@ export const partKind = (name) => { const n = name.replace(/_(left|right)$/, "")
 export const partInfo = (name) => PARTS[partKind(name)] || { material: "PLA", mode: "normal", bottom: "-" };
 const material = (info) => info.material.replace(/ or .*/, "");
 // what the settings need to know of a design (global names of the library)
-export const PLATE_VALUES = ["line_width", "body_lw", "layer_height", "ST_FL", "servo_diag", "servo_bulge"];
+export const PLATE_VALUES = ["line_width", "body_lw", "layer_height", "ST_UP", "servo_diag", "servo_bulge"];
 export const lineWidth = (name, v) => String(/^(body|hatch|drop)_/.test(partKind(name)) ? v.body_lw : v.line_width);
-export const needsSupport = (name, v) => { const k = partKind(name); return k === "release_mount" || (k === "servo_cradle" && !v.ST_FL) || (k === "servo_cover" && !!v.servo_diag && v.servo_bulge > 0); };
+export const needsSupport = (name, v) => { const k = partKind(name); return k === "release_mount" || (k === "servo_cradle" && !!v.ST_UP) || (k === "servo_cover" && !!v.servo_diag && v.servo_bulge > 0); };
 // parts: [{ name, stl (binary), mirror? }] -> [{ name, mesh, low (its lowest z) }]
 export const meshes = (parts) => parts.map((p) => { const mesh = weld(p.stl, p.mirror); let low = Infinity; for (let i = 2; i < mesh.pos.length; i += 3) low = Math.min(low, mesh.pos[i]); return { name: p.name, mesh, low }; });
 

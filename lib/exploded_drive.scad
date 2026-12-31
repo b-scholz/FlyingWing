@@ -27,10 +27,11 @@ module exploded_drive() {
   }
   mirror([0, 1, 0]) multmatrix(M_FS) {
     translate([0, -ks, 0]) { fs_servo_local(); color("SeaGreen") st_cradle_local(); }
+    if (!ST_UP) translate([0, -ks, 45*ex]) color("DarkOrange") st_foot_local();
     color("Gray") dashed([FS_CX, -FS_W/2, 0], [FS_CX, -FS_W/2 - ks, 0]);
   }
   let(o = [FS_O[0], -FS_O[1], FS_O[2]]) {
-    label(str("SERVO ", FSV_SIZE[0], " x ", FSV_SIZE[1], " x ", FSV_SIZE[2], ": screwed into its cradle by its tabs; slides outboard along the hinge axis into the pod's bay"), o + [-60, ks + 22, 20], 4.5);
+    label(str("SERVO ", FSV_SIZE[0], " x ", FSV_SIZE[1], " x ", FSV_SIZE[2], ": screwed into its cradle by its tabs; slides outboard along the hinge axis into the pod's bay", ST_UP ? "" : "; held by servo_foot, two screws under the hatch"), o + [-60, ks + 22, 20], 4.5);
     label(str("stock horn cut to ", round(HS_H*10)/10, " mm high, ", FSV_ARM[0], " mm arm: glued into the slot in the ", DR_NAME, "'s inboard end"), o + [10, -(bw - FS_O[1]) - 16, 26], 4.5);
     label("dome bore through the end wall (cap cut off)", o + [-40, -(bw - FS_O[1]) - 4, 30], 4.5);
     label(str(DR_NAME == "flaperon" ? str("FLAPERON (", FP_N, " parts), ") : EL_N > 1 ? str("ELEVON (root -> tip, ", EL_N, " parts), ") : "ELEVON (1 part), ", HS_N, " flat hinges"), [xte(sc*0.85) + 45, -(bw + sc*0.85), 20], 5);

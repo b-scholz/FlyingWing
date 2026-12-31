@@ -35,6 +35,8 @@ ALLOWED.update({
     ("body.scad", "fs_bay_webs"): "the webs under that bay's floor (fservo_mount.scad); used only inside body_tail()",
     ("body.scad", "fs_bay"): "the fuselage servos' bay (fservo_mount.scad: its aft end needs the cavity and the skin over it); "
                               "used inside the body part modules only",
+    ("body.scad", "fs_seat"): "the wall built up to the fuselage servos' case tops (fservo_mount.scad); used only inside body_tail()",
+    ("body.scad", "fs_cav_a"): "the cavity's width with those seats (fservo_mount.scad); used only in functions called from the part modules",
     ("fuselage.scad", "FIN_XE"): "the keel stops beside the fin (tailcone.scad); keel_a() is called only from the keel "
                                   "modules, at call time",
     ("fuselage.scad", "FIN_XTE"): "as FIN_XE",

@@ -93,9 +93,9 @@ const COUNTS = { "wing panels": 2, "root sections": 2, "mid sections": 2, "flap 
 const PRINTED = { "wing panels": "wing_left/right", "root sections": "root_left/right", "mid sections": "mid_left/right", "flap sections": "flap_left/right", "tip sections": "tip_left/right",
   "outer sections": "outer_left/right", elevons: "elevon + elevon_tip, left/right", "fuselage + hatches": "body_nose, body_tail, hatch_nose, hatch_tail",
   joiner: "joiner left/right, joiner_base", "tail cone, mount, fin": "body_end, motor_mount, fin", "tail cone, fin": "body_end, fin", ballast: "lead / steel (tail_ballast)",
-  "servo boxes": "servo_box, servo_cover, servo_horn", "servo cradles": "servo_cradle left/right",
+  "servo boxes": "servo_box, servo_cover, servo_horn", "servo cradles": "servo_cradle, servo_foot left/right",
   "TPU hinges": "hinges", winglets: "winglet_root + winglet, left/right", "elevons + flaperons": "elevon + elevon_tip, flaperon + flaperon2 ..., left/right",
-  "servo cradles, servo boxes": "servo_cradle (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right" };
+  "servo cradles, servo boxes": "servo_cradle, servo_foot (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right" };
 Object.assign(PRINTED, { "drop door": "drop_door", "payload release": "release_mount, drop_latch", "camera + mount": "cam_mount" });
 for (let k = 1; k < 9; k++) { COUNTS[`mid sections ${k}`] = 2; PRINTED[`mid sections ${k}`] = `${k === 1 ? "mid" : `mid${k}`}_left/right`; }
 

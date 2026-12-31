@@ -39,7 +39,7 @@ for (const f of Object.keys(files).filter((q) => /^designs\/wing\d/.test(q))) {
   check(Math.abs(bedOrigin(1, [250, 210])[0] - 250 - 0.3 * Math.hypot(250, 210)) < 1e-9, "the gap between beds");
 }
 { // the settings and the files
-  const v = { line_width: 0.45, body_lw: 0.6, layer_height: 0.2, ST_FL: 0, servo_diag: true, servo_bulge: 1 }, o = (n) => prusaObject(n, v);
+  const v = { line_width: 0.45, body_lw: 0.6, layer_height: 0.2, ST_UP: true, servo_diag: true, servo_bulge: 1 }, o = (n) => prusaObject(n, v);
   check(o("root_left").bottom_solid_layers === "2" && o("mid2_left").bottom_solid_layers === "0" && o("body_tail").bottom_solid_layers === "3", "bottom layers");
   check(o("root_left").external_perimeter_extrusion_width === "0.45" && o("body_tail").external_perimeter_extrusion_width === "0.6", "line widths");
   check(o("servo_cradle_left").support_material === "1" && !o("joiner_left").support_material && +o("joiner_left").perimeters >= 3 && o("servo_cover_left").raft_layers === "1", "PLA parts");

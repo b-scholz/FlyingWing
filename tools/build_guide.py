@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "battery_cells", "battery_size", "CG_TGT",
                        "CG_BUILT", "X_NOSE", "X_BATT_BUILT", "target_sm", "elevon_throw", "line_width", "body_lw",
-                       "layer_height", "slit_w", "one_sec", "two_sec", "MIDN", "BM_ON", "FS", "ST_UP", "ST_FL",
+                       "layer_height", "slit_w", "one_sec", "two_sec", "MIDN", "BM_ON", "FS", "ST_UP", "ST_WAY",
                        "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "drop_bay", "RL_ON", "JB_FLOOR", "JP_ON", "cam_mount", "AR_ON",
                        "ALL_PARTS", "HS_N", "cg_mark", "tail_ballast", "DE_BUILT", "servo_place", "build_notes",
                        "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed")}
@@ -194,12 +194,12 @@ def main():
         srf = v["dr_name"] or "elevon"
         st.append(("Fuselage servos", "Lay each servo into the recess of its `servo_cradle` (the lead into the channel) and screw it on by its mounting tabs "
                    "with its own two screws. Slide servo and cradle together into the pod bay in `body_tail`, shaft on the hinge axis, "
-                   "until the servo's case top meets the end wall"
-                   + ", and drive the cradle's M2 screw (length in the bill of materials) "
-                   + ("up into the socket in the cavity's ceiling, from below through the drop slot. " if T("ST_UP")
-                      else "through its flange down into the socket in the cavity floor, through the hatch slot, the driver leaning to the other side. "
-                           "The second servo goes in past the first one. Do this before the joiner goes in. " if T("ST_FL")
-                      else "down into the socket in the cavity floor, through the hatch slot. Do this before the joiner goes in. ")
+                   "until the servo's case top sits in its seat in the end wall (the lip round it keeps the servo from slipping). "
+                   + ("Drive the two M2 screws of each cradle's ear (length in the bill of materials) up into the sockets in the cavity's ceiling, from below through the drop slot. " if T("ST_UP")
+                      else ("The second servo goes in past the first one. " if T("ST_WAY") else "")
+                           + "Then drop the `servo_foot` of that side in through the hatch: hold its dovetail key against the end of the cradle, above the narrow part of the "
+                           "keyway, and push it down to the floor. Press foot and servo outboard and drive the foot's two M2 screws (length in the bill of materials) straight down into the sockets in the "
+                           "cavity floor, below the hatch opening. Do this before the joiner goes in. ")
                    + f"Centre the servos, cut each stock horn to the {srf} root's profile (sizes in the bill of materials), "
                    f"screw it on the spline; the horn is glued into the slot in the {srf}'s inboard end when the wings go on."))
     if T("WS"):

@@ -33,7 +33,7 @@ for (const f of Object.keys(files).filter((q) => /^designs\/wing\d/.test(q))) {
   }
 }
 { // the settings and the files of one project
-  const v = { line_width: 0.45, body_lw: 0.6, layer_height: 0.2, ST_FL: 0, servo_diag: true, servo_bulge: 0 };
+  const v = { line_width: 0.45, body_lw: 0.6, layer_height: 0.2, ST_UP: true, servo_diag: true, servo_bulge: 0 };
   const lw = (n) => objectSettings(n, v);
   check(lw("root_left").bottom_shell_layers === "2" && lw("mid2_left").bottom_shell_layers === "0" && lw("body_tail").bottom_shell_layers === "3" && lw("winglet_root_right").bottom_shell_layers === "0", "bottom layers");
   check(lw("root_left").outer_wall_line_width === "0.45" && lw("body_tail").outer_wall_line_width === "0.6", "line widths");
