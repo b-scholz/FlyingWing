@@ -23,8 +23,8 @@ export const roundNumbers = (s) => s.replace(/(?<!\w|\w\.)-?\d+\.\d+(?:e[-+]?\d+
 
 const GROUPS = [
   ["Print size", /^[a-z]\w*: .*print height [\d.]+ (ok|TOO TALL)/],
-  ["Weights and balance", /^(wing structure|battery|CG marker|payload|drop|ballast)/],
-  ["Aerodynamics and stability", /^(span|planform|Prandtl|load design|airfoils|NP X|stability|trimmed|lifting line|spanwise|pitch|roll|yaw|stall|sweep correction|elastic|winglets? aero)/i],
+  ["Weights and balance", /^(wing structure|free flight balance|trim ballast|battery|CG marker|payload|drop|ballast)/],
+  ["Aerodynamics and stability", /^(free flight|span|planform|Prandtl|load design|airfoils|NP X|stability|trimmed|lifting line|spanwise|pitch|roll|yaw|stall|sweep correction|elastic|winglets? aero)/i],
   ["Servos, control surfaces and hinges", /^(servo|fuselage servo|horn|elevon|flaperon|hinge|cut servo)/],
   ["Spars, ribs and wing joints", /^(main spar|rear spar|sleeve joint|lightening|wing rib|trailing edge|third spar|spar(?! joiner))/],
   ["Fuselage, hatch and tail", /./],

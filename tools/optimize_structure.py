@@ -49,6 +49,7 @@ def main():
     ap.add_argument("--vd", type=float, default=25.0); ap.add_argument("--margin", type=float, default=1.2)
     ap.add_argument("--jobs", type=int, default=None); ap.add_argument("--out", default=None)
     a = ap.parse_args()
+    import design_io; design_io.need_controls(a.design)  # noqa: E702
     sys.exit(1 if structure(a.design, a.apply, a.only, a.vd, a.margin, a.jobs, a.out) else 0)
 
 

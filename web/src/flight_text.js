@@ -1,13 +1,13 @@
 // =====================================================================
 //  The report's section "Flight and load estimates" (Markdown), from flight.js; its pictures: flight_figs.js
 // =====================================================================
-import { fx, sg, g, table } from "./report_data.js";
+import { fx, sg, g, table, battName } from "./report_data.js";
 import { ASSUME as A, toFly, atWeight } from "./flight.js";
 import { change, circleFig, windFig, enduranceFig, weightFig, rangeFig, loadsFig, servoFig, changeFig } from "./flight_figs.js";
 
 const minus = (s) => String(s).replace(/^-/, "−");
 const NAME = { circle: "sink rate over the turn radius", wind: "distance over ground in wind", endurance: "flight time and distance over airspeed", weight: "airspeeds over the all-up weight",
-  range: "static margin over the battery position", loads: "load factor over airspeed", servo: "servo torque over airspeed", changes: "changes against the starting design" };
+  range: "static margin over the position of the weight in the bay", loads: "load factor over airspeed", servo: "servo torque over airspeed", changes: "changes against the starting design" };
 // the pictures by their names in the Markdown
 export function flightFigs(D, p, E, W = 620) {
   const f = { "circle.png": circleFig(D, p, E, W), "wind.png": windFig(p, W), "endurance.png": enduranceFig(E, W), "weight.png": weightFig(D, p, W), "range.png": rangeFig(D, E, W), "loads.png": loadsFig(E, W), "servo.png": servoFig(E, W), "changes.png": changeFig(E, W) };
@@ -28,7 +28,7 @@ export function flightMarkdown(D, p, E) {
   md.push("### Circling flight", ""); pic("circle");
   md.push(table(["bank (°)", "least sink (m/s)", "at radius (m)", "airspeed (m/s)", "stall in this turn (m/s)", "load (g)"], C.banks.map((b) => [b.bank, fx(b.sink, 2), fx(b.R), fx(b.V, 1), fx(b.vs, 1), fx(1 / Math.cos(b.bank * Math.PI / 180), 2)])), "",
     `*In a turn the wing carries the weight and pulls the aircraft round, so it flies faster, sinks more and stalls earlier.` + (r30 ? ` For circling at a radius of 30 m fly **${fx(r30.V, 1)} m/s at ${fx(r30.bank)}° bank**: it sinks ${fx(r30.sink, 2)} m/s, ` +
-    `so the thermal has to rise faster than that.` : "") + ` Weak, wide thermals want a flat turn, narrow ones a steep one. The turns stay below ${fx(A.clUse * 100)} % of the lift at the stall, as a margin for gusts and the raised elevons; the drag of the ailerons is left out.*`, "");
+    `so the thermal has to rise faster than that.` : "") + ` Weak, wide thermals want a flat turn, narrow ones a steep one. The turns stay below ${fx(A.clUse * 100)} % of the lift at the stall, as a margin for gusts${sc.free ? "" : " and the raised elevons; the drag of the ailerons is left out"}.*`, "");
 
   // ---- wind
   md.push("### Wind and speed to fly", ""); pic("wind");
@@ -53,6 +53,16 @@ export function flightMarkdown(D, p, E) {
     "*All speeds of the glide grow with the square root of the weight; the best glide ratio stays about the same, only at a higher speed. That is why ballast helps against wind and hurts in weak thermals. The centre of gravity must not move with the added weight.*", "");
 
   // ---- balance
+  const what = battName(sc);
+  if (B.free) {
+    const cell = (v, d, u = "") => (isFinite(v) ? `${minus(fx(v, d))}${u}` : "–"), near = (x) => Math.abs(x - sc.X_BATT) < 1;
+    const rows = [...(near(sc.BAY0) ? [] : [["front end of the bay", B.row(sc.BAY0)]]), ...(near(sc.BAY1) ? [] : [["rear end of the bay", B.row(sc.BAY1)]]), ["**as built**", B.built], ...(B.frontOpen ? [] : [["front limit", B.front]]), ["rear limit", B.rear]].sort((a, b) => a[1].x - b[1].x);
+    md.push("### Position of the CG and what it flies at", ""); pic("range");
+    md.push(table([what, "X (mm)", "in the bay", "CG X (mm)", "static margin", "flies at CL", "airspeed", "glide ratio"], rows.map(([n, r]) => [n, minus(fx(r.x)), r.inBay ? "yes" : "no", fx(r.cg, 1), `${fx(r.sm, 1)} %`, cell(r.cl, 2), cell(r.v, 1, " m/s"), cell(r.ld, 1)]), ["l", "r", "c", "r", "r", "r", "r", "r"]), "",
+      `**Balance between CG X ${fx(B.frontOpen ? B.row(sc.BAY0).cg : B.front.cg)} and ${fx(B.rear.cg)} mm.** ` + (B.behind ? "As built the CG lies behind the rear limit: do not fly it like this." : B.ahead ? "As built the CG lies ahead of the front limit: it dives. Move the weight back." : "As built it lies inside.") + ` 10 mm of travel of the ${what} move the CG by ${fx(10 * B.perMm, 1)} mm.`, "",
+      `*Nothing trims this wing in the air: it takes the CL at which its pitching moment is zero, and that depends on the CG. Trim it by hand launches over long grass: if it dives, move the ${what} a little back; if it stalls (nose up, slow, nose down again), a little forward. ` +
+      `Rear limit: ${g(A.smAft)} % static margin, or 90 % of the stall's lift. Front limit: ${fx(A.ffCl[0] * 100)} % of the design CL.*`, "");
+  } else {
   const el = (v) => (isFinite(v) ? `${minus(sg(v, 1))}°` : "–"), row = (n, r) => [n, minus(fx(r.x)), r.inBay ? "yes" : "no", fx(r.cg, 1), `${fx(r.sm, 1)} %`, el(r.trim), el(r.slow), isFinite(r.ld) ? (Math.abs(r.ld - B.built.ld) < 0.05 ? "0" : minus(sg(r.ld - B.built.ld, 1))) : "–"];
   const near = (x) => Math.abs(x - sc.X_BATT) < 1, at = near(sc.BAY0) ? " (front end of the bay)" : near(sc.BAY1) ? " (rear end of the bay)" : "";
   const rows = [...(near(sc.BAY0) ? [] : [["front end of the bay", B.row(sc.BAY0)]]), ...(near(sc.BAY1) ? [] : [["rear end of the bay", B.row(sc.BAY1)]]), [`**as built${at}**`, B.built], ...(B.frontOpen ? [] : [["front limit", B.front]]), ["rear limit", B.rear], ...(Math.abs(B.target.x - B.built.x) > 1 ? [["design target", B.target]] : [])].sort((a, b) => a[1].x - b[1].x);
@@ -61,6 +71,7 @@ export function flightMarkdown(D, p, E) {
     `**Balance between CG X ${fx(B.frontOpen ? B.row(sc.BAY0).cg : B.front.cg)} and ${fx(B.rear.cg)} mm.** ` + (B.behind ? "As built the CG lies behind the rear limit: do not fly it like this." : B.ahead ? "As built the CG lies ahead of the front limit: near the stall the raised elevons leave little travel for roll control. Land with some speed, or move the CG back." : "As built it lies inside.") + ` 10 mm of battery travel move the CG by ${fx(10 * B.perMm, 1)} mm.`, "",
     `*Rear limit: ${g(A.smAft)} % static margin. Front limit: at ${fx(A.clUse * 100)} % of the stall's lift the elevons still have ${fx(B.roll)}° of their ±${g(B.thr)}° left for rolling. Elevon: − is trailing edge up; change in glide ratio: against as built, at the design point. ` +
     `The elevon here works at ${fx(A.elevonEff * 100)} % of its ideal effect and the CG is measured from the design neutral point; the trim chart in section 4 is for an ideal elevon, so its angles differ.*`, "");
+  }
 
   // ---- loads
   const w = L.worst, gu = 1 + L.dn(L.vd), gd = 1 - L.dn(L.vd);
@@ -72,6 +83,7 @@ export function flightMarkdown(D, p, E) {
     ` The stress is that of both rods (${g(sc.main_d)} and ${g(sc.rear_d)} mm) bending together at the root, without any help from the shell; carbon rod: ${g(A.cfrpC)} N/mm² in compression.*`, "");
 
   // ---- servo
+  if (!S) return md.join("\n");
   const kg = (t) => `${fx(t, 3)} N m (${fx(t * 10.197, 1)} kg·cm)`;
   md.push("### Servo torque", ""); pic("servo");
   md.push(table(["surface", "15 m/s", "20 m/s", "25 m/s", `full travel up to, with ${g(A.servo)} N m`], S.list.map((s) => [s.name, ...[15, 20, 25].map((v) => kg(s.need(v))), `${fx(s.vmax(A.servo))} m/s`])), "",

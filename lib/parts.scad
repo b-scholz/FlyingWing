@@ -10,7 +10,7 @@
 //  design report's print checks, print_part() and tools/check_parts.py (PARTS echo) use this table.
 // ---------------------------------------------------------------------
 WING_PARTS = let(R = function(k) sec_face(k) ? "w" : "f",
-                 ELP = [for (j = [0:EL_N - 1]) [el_name(j), EL_J[j], EL_J[j + 1] + (j < EL_N - 1 ? SL_H : 0), "c"]]) two_sec
+                 ELP = FREE ? [] : [for (j = [0:EL_N - 1]) [el_name(j), EL_J[j], EL_J[j + 1] + (j < EL_N - 1 ? SL_H : 0), "c"]]) two_sec
   ? concat(one_sec ? [["wing", 0, winglet ? S + SL_H : S, "w"]] : [["root", 0, s1 + SL_H, R(0)], ["outer", s2, winglet ? S + SL_H : S, "w"]],
            ELP)
   : concat([["root", 0, s1 + SL_H, R(0)]], [for (k = [0:1:MIDN - 1]) [mid_name(k), mid_s(k), mid_s(k + 1) + SL_H, R(k + 1)]],
@@ -24,7 +24,7 @@ function part_ring(kind, s) = kind == "c" ? elevon_ring(s) : kind == "w" ? wing_
 ALL_PARTS = concat([for (w = WING_PARTS) [w[0], true]],
                    winglet ? [["winglet_root", true], ["winglet", true]] : [],
                    FS ? [["servo_cradle", true], each drop_bay ? [] : [["servo_foot", true]]] : [], WS ? [["servo_box", true], ["servo_cover", true], ["servo_horn", true]] : [],
-                   [["hinges", false], ["body_nose", false], each BM_ON ? [["body_mid", false]] : [], ["body_tail", false], ["body_end", false], ["hatch_nose", false], ["hatch_tail", false]],
+                   [each FREE ? [] : [["hinges", false]], ["body_nose", false], each BM_ON ? [["body_mid", false]] : [], ["body_tail", false], ["body_end", false], ["hatch_nose", false], ["hatch_tail", false]],
                    drop_bay ? [["drop_door", false]] : [], RL_ON ? [["release_mount", false], ["drop_latch", false]] : [], cam_mount ? [["cam_mount", true]] : [],
                    motor ? [["motor_mount", false]] : [], fin ? [["fin", false]] : [], [["joiner", true], ["joiner_base", false]], len(JC_K) ? [["joiner_collar", true]] : []);
 

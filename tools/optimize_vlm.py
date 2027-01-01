@@ -337,6 +337,7 @@ def main():
     ap.add_argument("--nc", type=int, default=10, help="VLM chordwise panels")
     ap.add_argument("--ns", type=int, default=32, help="VLM stations per side")
     A = ap.parse_args(ow.D.with_design_args("optimize_vlm_args"))   # the design's optimize_vlm_args first, then the CLI
+    import design_io; design_io.need_controls(A.design)  # noqa: E702
     ow.U = [float(x) for x in (A.stations or "0,0.5,1").split(",")]
     A.vars = ",".join("af" if v == "afgen" else v for v in A.vars.split(","))      # (afgen and af: the airfoils)
     ow.DESIGN, ow.HINGE_MIN = A.design, A.hinge_min

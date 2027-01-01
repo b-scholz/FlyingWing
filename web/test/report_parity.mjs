@@ -45,7 +45,8 @@ for (const name of designs) {
   const clean = r.echo.map((l) => l.replace(/^ECHO: /, "").replace(/^"|"$/g, ""));
   const bases = R.designChain(files, p).filter((q) => q !== p).reverse().map((q) => [q, files[q]]);
   const P = R.performance(D), est = R.estimates(D, P, { texts: R.designChain(files, p).map((q) => files[q]), base: { D, P } });
-  const md = R.reportMarkdown(D, { est, stamp: "Generated", design: p, text: files[p], bases, fails: [], warns: [], lines: clean, parts: r.G.ALL_PARTS.map((q) => q[0]) });
+  const missing = [];
+  const md = R.reportMarkdown(D, { est, missing, stamp: "Generated", design: p, text: files[p], bases, fails: [], warns: [], lines: clean, parts: r.G.ALL_PARTS.map((q) => q[0]) });
   const dir = path.join(OUT, name); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "data.json"), JSON.stringify({ design: p, name, sc: D.sc, polar_cols: R.POLAR_COLS, polar: D.polar, items: D.items }));
   const q = spawnSync(PY, ["tools/make_report.py", p, "--out", dir, "--stl", dir], { cwd: ROOT });
@@ -62,6 +63,8 @@ for (const name of designs) {
   const a = pick(py), b = pick(md), n = Math.max(a.length, b.length); let d = 0;
   for (let i = 0; i < n; i++) if (a[i] !== b[i] && d++ < 3) console.log(`${name} line ${i}:\n  make: ${(a[i] ?? "-").slice(0, 300)}\n  web:  ${(b[i] ?? "-").slice(0, 300)}`);
   console.log(`${name}: ${d ? `${d} DIFFERENT lines` : "same text"} (${n} lines)`);
-  if (d) bad++;
+  // (a free-flying design: every phrase of src/report_free.js still finds its text in the report)
+  if (missing.length) console.log(`${name}: phrases of report_free.js without their text:\n  ${missing.join("\n  ")}`);
+  if (d || missing.length) bad++;
 }
 process.exit(bad ? 1 : 0);

@@ -47,7 +47,8 @@ async function one(c) {
       const out = run(`${design(ov)}\n${LAT_SNIPPET}`);
       const unknown = out.warnings.find((w) => /unknown (function|variable|module)/.test(w));
       if (unknown) throw new Error(unknown);
-      return { np: lateral(out.G.LAT_TXT).NP, fails: out.echo.filter((l) => REPORT_FAIL.test(l)).map((l) => l.replace(/^ECHO: "?|"$/g, "")), values: Object.fromEntries(BALANCE_VALUES.map((n) => [n, out.G[n]])) };
+      const lat = lateral(out.G.LAT_TXT);
+      return { np: lat.NP, cg0: lat.CG0, fails: out.echo.filter((l) => REPORT_FAIL.test(l)).map((l) => l.replace(/^ECHO: "?|"$/g, "")), values: Object.fromEntries(BALANCE_VALUES.map((n) => [n, out.G[n]])) };
     });
     Object.assign(res, { fails: b.fails, notes: b.notes });
     const full = optRe !== undefined && new RegExp(optRe).test(tag(c));

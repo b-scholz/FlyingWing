@@ -186,6 +186,23 @@ def balance_flags(sc, txt):
     return out
 
 
+def free_text(md, sc):
+    """the report's words for a free-flying design (web/src/report_free.js, which the web designer's report uses, too)"""
+    if not sc.get("free"):
+        return md
+    t = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "src", "report_free.js"), encoding="utf-8").read().split("export default", 1)[1]
+    T = json.loads(t[t.index("{"):t.rindex("}") + 1])
+    for a, b in T["all"] + T["either"] + ([] if sc["motor"] > 0 else T["glider"]):
+        md = md.replace(a, b)
+    for a, b in T["cut"]:
+        i = md.find(a); j = md.find(b, i)
+        if i >= 0 and j >= 0:
+            md = md[:i] + md[j:]
+    # the sections whose tools model control surfaces (design_io.need_controls)
+    return re.sub(r"(## (?:7|9|10|12|13|14) [^\n]+\n\n)(?:- |\()[^\n]*\n", lambda m: m[1] + "(not for free-flying designs: this analysis models the control surfaces. The web designer estimates "
+                  "stability, Dutch roll, carbon rods and flutter: its Repair wizard.)\n", md)
+
+
 # ---------------------------------------------------------------- performance
 def performance(D):
     sc = D["sc"]; c = D["polar_cols"]; P = np.array(D["polar"])
@@ -286,6 +303,8 @@ def main():
     out = a.out
     D = json.load(open(os.path.join(out, "data.json")))
     sc, name = D["sc"], D["name"]
+    if sc.get("free"):                        # the margin the washout gives is the one to balance for
+        sc["target_sm"] = round(sc["SM_TGT"], 1)
     if any(i["name"] in ("outer sections", "wing panels") for i in D["items"]) and not sc.get("el_two"):   # wing_sections = 1, 2: one elevon part
         PRINTED["elevons"] = "elevon, left/right"
     if sc.get("body_mid"):
@@ -433,7 +452,7 @@ def main():
         ("minimum sink", f"{p['minsink']:.2f} m/s at {p['v_minsink']:.1f} m/s"),
         ("best glide ratio", f"{p['bestld']:.1f} at {p['v_bestld']:.1f} m/s"),
         ("design point", f"CL {cld:g} at {p['v_cruise']:.1f} m/s, trimmed L/D {sc['LD_BUILT']:.1f}"),
-    ] + ([("top speed, level (assumed motor)", f"{p['vmax']:.1f} m/s{p['vmax_note']}"),
+    ] + ([("flies by itself (CG as built)", f"CL {sc['CL_BUILT']:.2f}; no control surfaces, no remote control")] if sc.get("free") else []) + ([("top speed, level (assumed motor)", f"{p['vmax']:.1f} m/s{p['vmax_note']}"),
           ("max climb rate (assumed motor)", f"{p['climb_max']:.1f} m/s at {p['v_climb']:.1f} m/s")] if p["motor"] else
          [("motor", "none (glider): hand launch, bungee or slope")])
     wl_class = ("a light, slow-flying glider (thermal / slope soaring)" if WL < 35 else
@@ -447,7 +466,7 @@ def main():
            f"and some of the elevon travel go into trim. With {WL:.1f} g/dm² the wing loading is that of {wl_class}; "
            f"the aspect ratio {sc['AR']:.1f} is high for a flying wing (induced drag ∝ CL²/(π·AR·e)).*", "",
            "### Exploded views", "", img("exploded.png", "exploded view", out), "",
-           img("exploded_flap.png", "flap section, exploded", out), "",
+           *([] if sc.get("free") else [img("exploded_flap.png", "flap section, exploded", out), ""]),
            "### Planform", "", img("planform.png", "planform", out), "",
            f"*The neutral point (NP, X {sc['NP'] + sc.get('np_shift', 0):.0f} mm) is the point about which the pitching moment does not change "
            f"with the angle of attack: the aerodynamic \"pivot\" of the whole aircraft. The CG must lie ahead of it; the "
@@ -830,7 +849,7 @@ def main():
             names |= {n for _, n, _, _ in pb}
     else:
         md += config_sections(own, set())
-    open(os.path.join(out, "README.md"), "w").write("\n".join(md))
+    open(os.path.join(out, "README.md"), "w").write(free_text("\n".join(md), sc))
     print(f"report -> {out}/README.md")
 
 

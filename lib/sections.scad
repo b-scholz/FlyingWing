@@ -48,7 +48,7 @@ module ribbed(rf, s0, s1_, channels = [], origin = [0, 0], cell = undef,
 //  Wing parts (panel frame, left wing)
 // ---------------------------------------------------------------------
 FOIL   = function(s) foil_ring(s);
-WINGF  = function(s) wing_ring(s);       // flap section, closed by the hinge face
+WINGF  = FREE ? FOIL : function(s) wing_ring(s);       // flap section, closed by the hinge face (free flight: the plain airfoil)
 
 // Flap section and tip: no ribs in the concave hinge face's lips (back to 1 mm behind the axis)
 // nor within one web pitch ahead of the face, plus a web there (with the face it forms a false
@@ -67,20 +67,21 @@ CH_MID  = MIDN < 1 ? [] : ch_mid(0);
 // 2 sections: the "flap" section is the whole outer section (s2 .. S) with the closed wingtip
 FL_END  = two_sec ? S - TCAP : s3;                // end of the flap section's ribs
 FACE_S1 = max(EL_S1 - 2, S - TCAP - 3);        // (the hinge face runs on beyond a short elevon: no rib across its lips up to where the ribs end)
-CH_FLAP = two_sec ? [spar_channel(0, s2, FL_END, main_spar_end), spar_channel(1, s2, FL_END, rear_spar_end), face_channel(s2, FACE_S1)]
-                  : [spar_channel(0, s2, s3), spar_channel(1, s2, s3, rear_spar_end), face_channel(s2, s3)];
-CH_TIP  = two_sec ? [] : [spar_channel(0, s3, S - TCAP, main_spar_end), face_channel(s3, FACE_S1)];
+CH_FLAP = two_sec ? [spar_channel(0, s2, FL_END, main_spar_end), spar_channel(1, s2, FL_END, rear_spar_end), each FREE ? [] : [face_channel(s2, FACE_S1)]]
+                  : [spar_channel(0, s2, s3), spar_channel(1, s2, s3, rear_spar_end), each FREE ? [] : [face_channel(s2, s3)]];
+CH_TIP  = two_sec ? [] : [spar_channel(0, s3, S - TCAP, main_spar_end), each FREE ? [] : [face_channel(s3, FACE_S1)]];
 
-HOLES_ROOT = one_sec ? [] : hole_list(0,  s1, [0, 0], CH_ROOT, undef, sec_face(0), cable = true);
-HOLES_MIDS = [for (k = [0:1:MIDN - 1]) hole_list(mid_s(k), mid_s(k + 1), [0, 0], ch_mid(k), undef, sec_face(k + 1), cable = true)];
+HOLES_ROOT = one_sec ? [] : hole_list(0,  s1, [0, 0], CH_ROOT, undef, sec_face(0), cable = !FREE);
+HOLES_MIDS = [for (k = [0:1:MIDN - 1]) hole_list(mid_s(k), mid_s(k + 1), [0, 0], ch_mid(k), undef, sec_face(k + 1), cable = !FREE)];
 HOLES_MID  = [for (H = HOLES_MIDS) each H];          // all mid sections
 // the servo bay (wing servos only: servo_place = "wing", or the elevons of a flaperon wing)
 SV_CELL = WS && servo_bay == "open" ? servo_cell() : undef;
 HOLES_FLAP = hole_list(s2, FL_END, servo_cell() - [ribgrid/2, 0], CH_FLAP,
-                       SV_CELL, true,
-                       cable = true);
-HOLES_TIP  = two_sec ? [] : hole_list(s3, S - TCAP, [0, 0], CH_TIP, undef, true);
+                       SV_CELL, !FREE,
+                       cable = !FREE);
+HOLES_TIP  = two_sec ? [] : hole_list(s3, S - TCAP, [0, 0], CH_TIP, undef, !FREE);
 
+WSLOT = FREE ? undef : "wing";                 // hinge slots in the hinge-face sections
 module root_section() if (!one_sec) difference() {
   ribbed(sec_face(0) ? WINGF : FOIL, 0, s1, CH_ROOT, sleeve = true, hl = HOLES_ROOT, slots = sec_face(0) ? "wing" : undef);
   root_spar_openings();
@@ -107,7 +108,7 @@ module flap_section()
     ribbed(WINGF, s2, s3, CH_FLAP,
            origin = servo_cell() - [ribgrid/2, 0],
            cell = SV_CELL,
-           sleeve = !two_sec || winglet, neck = !one_sec, hl = HOLES_FLAP, slots = "wing", steps = one_sec ? 32 : 16,
+           sleeve = !two_sec || winglet, neck = !one_sec, hl = HOLES_FLAP, slots = WSLOT, steps = one_sec ? 32 : 16,
            rib_z1 = two_sec ? S - TCAP : undef);
     if (WS && servo_bay == "cutout") servo_cut_guide(servo_cell());
     if (one_sec) root_spar_openings();
@@ -117,4 +118,4 @@ module flap_section()
 // into it) until the hinge axis leaves through the TE; ribs end before the closing cap
 // (S - tip_cap_len) so the final 28 mm seals C1-smoothly into a closed vase-mode wingtip.
 module tip_section() if (!two_sec)
-  ribbed(WINGF, s3, S, CH_TIP, neck = true, hl = HOLES_TIP, rib_z1 = S - TCAP, slots = "wing", sleeve = winglet);
+  ribbed(WINGF, s3, S, CH_TIP, neck = true, hl = HOLES_TIP, rib_z1 = S - TCAP, slots = WSLOT, sleeve = winglet);

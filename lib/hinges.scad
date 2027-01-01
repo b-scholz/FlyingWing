@@ -39,7 +39,7 @@ HS_AUTOF = hs_auto(HS_FREEF, [0, 0], 2);
 HS_JS = [for (sj = WJ) if ((sj > EL_S0 + 5 && sj < EL_S1 - 5) || (flaperon && sj > FP_S0 + 5 && sj < FP_S1 - 5)) sj];
 function hs_on_joint(i) = let(z = hs_span(i)) len([for (sj = HS_JS) if (z[0] < sj + SL_H && z[3] > sj - 1) 1]) > 0;
 // hinge centre stations: the flaperon's (flaperon_hinge_stations, fractions of its span), then the elevon's
-HS_SS = concat(!flaperon ? [] : len(flaperon_hinge_stations) ? [for (f = flaperon_hinge_stations) lerp(FP_S0, FP_S1 - elevon_cap, f)] : HS_AUTOF,
+HS_SS = FREE ? [] : concat(!flaperon ? [] : len(flaperon_hinge_stations) ? [for (f = flaperon_hinge_stations) lerp(FP_S0, FP_S1 - elevon_cap, f)] : HS_AUTOF,
                len(hinge_stations) ? [for (f = hinge_stations) lerp(EL_S0, EL_S1 - elevon_cap, f)] : HS_AUTO);
 HS_N = len(HS_SS);
 HS_TM = elevon_throw + 3;                         // half angle of the fan relief in the elevon nose
@@ -137,9 +137,9 @@ module tpu_hinge(i) {
 }
 // all hinges of one wing laid flat for printing (groove up); parallelograms (HS_SH) like their slots
 module tpu_hinges_print()
-  for (i = [0:HS_N - 1])
+  for (i = [0:1:HS_N - 1])
     translate([-hs_x0(i), i*(HS_LW + 4 + abs(HS_K)*25) + HS_LW/2, hinge_tpu[0]/2]) rotate([90, 0, 0]) multmatrix(HS_SH) tpu_hinge(i);
-function hs_mass() = hinge_density/1000*sumv([for (i = [0:HS_N - 1])
+function hs_mass() = hinge_density/1000*sumv([for (i = [0:1:HS_N - 1])
   hs_len(i)*HS_LW*hinge_tpu[0] - hinge_tpu[2]*HS_LW*(hinge_tpu[0] - hinge_tpu[1])
   - len(hs_holes(i))*HS_NZ*PI*pow(hinge_tpu[3]/2, 2)*hinge_tpu[0]]);
 
@@ -149,7 +149,7 @@ function hs_mass() = hinge_density/1000*sumv([for (i = [0:HS_N - 1])
 // end - the print goes up the span - it runs on inside a hat taper, so the ribs that come back there grow in from the
 // skins at rib_taper_angle)
 module hinge_slot_zones(side)
-  for (i = [0:HS_N - 1]) let(sp = hs_span(i), d = hs_dir(side), b = (hs_nweb(side, i) + 1)*HS_P + slit_w,
+  for (i = [0:1:HS_N - 1]) let(sp = hs_span(i), d = hs_dir(side), b = (hs_nweb(side, i) + 1)*HS_P + slit_w,
                              se = sp[3] + (thick(30, sp[3])/2 + 2)/tan(rib_taper_angle) + 1)
     if (side == "wing") {
       intersection() {
@@ -177,7 +177,7 @@ module hinge_slot_zones(side)
 function hs_s0(i) = (hinge_pt(hs_s(i)) - HS_W/2*HS_AX)[2];
 // webs + slot (subtracted from the part)
 module hinge_slot_cuts(side, n = 16)
-  for (i = [0:HS_N - 1]) let(sp = hs_span(i), d = hs_dir(side), D = hs_depth(side, i)) {
+  for (i = [0:1:HS_N - 1]) let(sp = hs_span(i), d = hs_dir(side), D = hs_depth(side, i)) {
     // webs from the upper (k = 1) and lower (k = -1) skin to 2 lines short of the slot
     // (elevon: below the slot's start HS_S0 they run on to a camber bridge on the slot plane, so the slot opens into the webs'
     // fused lines - stopped short of it there too, they would leave a hollow band its first layer's walls span unsupported)
@@ -230,5 +230,5 @@ module hs_fan_room(sa, sb) let(n = max(2, ceil((sb - sa)/3)))
   loft([for (i = [0:n]) let(s = lerp(sa, sb, i/n)) ring3d(el_eroded_ring(s, 2*line_width), s)]);
 // how the hinges sit (lib/report.scad: hinge seats; web/src/wizard.js): [least lip beside a hinge in the elevon, least leaf
 // depth in the elevon, least leaf depth in the wing] (mm), and what they need
-HS_SEAT = [min([for (i = [0:HS_N - 1]) hs_gap(i, 0, 0)]), min([for (i = [0:HS_N - 1]) hs_depth("elevon", i)]), min([for (i = [0:HS_N - 1]) hs_depth("wing", i)])];
+HS_SEAT = FREE ? [99, 99, 99] : [min([for (i = [0:1:HS_N - 1]) hs_gap(i, 0, 0)]), min([for (i = [0:1:HS_N - 1]) hs_depth("elevon", i)]), min([for (i = [0:1:HS_N - 1]) hs_depth("wing", i)])];
 HS_NEED = [line_width, 2.5, 2.5];

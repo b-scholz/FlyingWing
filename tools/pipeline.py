@@ -300,7 +300,7 @@ def plan(design, new, a):
         S += [Step("copy", "New design file", 1, lambda say: copy_design(ab(design), ab(d1), say), secs=1, must=True),
               Step("shape", "Wing shape: airfoils, twist, sweep, fins", 1, tool("optimize_vlm.py", "--design", d1, "--apply", "--min-gain", "1", "--no-structure", "--rounds", str(a.rounds), "--jobs", str(par),
                    *[x for x in D.tool_args(design, "optimize_vlm_args")]), ["copy"], secs=300, cores=par),
-              Step("balance", "Balance and fits", 1, lambda say: (a.quick or set_np_shift(d1, say), fix(d1, say))[1], ["copy" if a.keep_shape else "shape"], secs=60, cores=2),
+              Step("balance", "Balance and fits", 1, lambda say: (a.quick or D.is_free(ab(d1)) or set_np_shift(d1, say), fix(d1, say))[1], ["copy" if a.keep_shape else "shape"], secs=60, cores=2),
               Step("structure", "Carbon rods and hinges", 1, tool("optimize_structure.py", d1, "--apply", "--jobs", str(par)), ["balance"], secs=240, cores=par),
               Step("refit", "Balance and fits with the new rods", 1, lambda say: fix(d1, say), ["structure"], secs=10, must=False)]
         if a.keep_shape:
@@ -328,8 +328,18 @@ def plan(design, new, a):
     A("loaded", "Wing under load", 2, tool("loaded_shape.py", d1, "--out", out), needs=["flutter"], secs=30)
     A("service", "Service loads", 2, tool("service_loads.py", d1, "--out", out), needs=["fem", *(["motor"] if motor else [])], secs=40)
     A("controller", "Flight controller", 2, tool("fc_params.py", d1, "--out", out), needs=["flight", "fem", *(["motor"] if motor else [])], secs=30)
+    # a free-flying design has no control surfaces: the tools that model them stay out; what remains: balance, parts, checks, documents
+    free = D.is_free(ab(design))
+    if free:
+        print("free flying: this run balances, checks and documents the design; the vortex-lattice optimiser, FEM and flutter tools need control surfaces "
+              "and are left out (the browser's own optimiser works on it)", flush=True)
+        drop = {"before_vlm", "before_flutter", "shape", "structure", "refit", "vlm", "fem", "flutter", "rods", "holes", "robust", "flight", "loaded", "service", "controller"}
+        S = [s for s in S if s.name not in drop]
+        for s in S:
+            s.needs = tuple(dict.fromkeys({"refit": "balance", "shape": "copy"}.get(n, n) for n in s.needs if n not in drop - {"refit", "shape"}))
+        ready = ["balance" if n == "refit" else n for n in ready]
     pics = a.pictures and shutil.which(os.environ.get("OPENSCAD", "openscad")) is not None
-    for p in CAM if pics else ():
+    for p in [c for c in CAM if not (free and c == "exploded_flap")] if pics else ():
         A("pic_" + p, {"assembly": "Picture: assembly", "exploded": "Picture: exploded view", "exploded_flap": "Picture: flap section"}[p], 2,
           lambda say, p=p: picture(d1, p, ab(out, p + ".png"), say), secs=80, cores=2)
     every = [s.name for s in S]

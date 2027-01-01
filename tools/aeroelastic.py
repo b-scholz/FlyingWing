@@ -1037,6 +1037,7 @@ def main():
     ap.add_argument("--apply", action="store_true", help="write the recommended hinge stations into the design")
     ap.add_argument("--quick", action="store_true")
     a = ap.parse_args()
+    import design_io; design_io.need_controls(a.design)  # noqa: E702
     self_test()
     name = os.path.splitext(os.path.basename(a.design))[0]
     a.out = a.out or os.path.join(ROOT, "output", name, "report")

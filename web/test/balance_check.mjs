@@ -25,7 +25,8 @@ if (process.argv[2] === undefined) {
 const [name, change, want] = CASES[+process.argv[2]], files = readFiles(), path = "designs/zz_balance.scad";
 const run = (ov) => {
   const o = loadDesign({ ...files, [path]: `include <${name}.scad>\n${Object.entries({ ...change, ...ov }).map(([k, v]) => `${k} = ${v};`).join("\n")}\n${LAT_SNIPPET}` }, path, { part: '"none"' }).run({});
-  return { np: lateral(o.G.LAT_TXT).NP, fails: o.echo.filter((l) => REPORT_FAIL.test(l)), values: Object.fromEntries(BALANCE_VALUES.map((n) => [n, o.G[n]])), G: o.G };
+  const lat = lateral(o.G.LAT_TXT);
+  return { np: lat.NP, cg0: lat.CG0, fails: o.echo.filter((l) => REPORT_FAIL.test(l)), values: Object.fromEntries(BALANCE_VALUES.map((n) => [n, o.G[n]])), G: o.G };
 };
 const a = run({}), b = await balance({ base: `designs/${name}.scad`, overrides: {}, notes: [], fuselageServos: a.G.servo_place === "fuselage" }, a.G.motor, async (_, ov) => run(ov), false, 1.5);
 const z = run(b.overrides).values, v = a.values, off = Math.max(z.BAY[0] - z.X_BATT_TGT, z.X_BATT_TGT - z.BAY[1]);

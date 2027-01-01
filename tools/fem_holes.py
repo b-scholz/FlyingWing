@@ -193,6 +193,7 @@ def main():
     ap.add_argument("--clmin", type=float, default=-0.35); ap.add_argument("--vcrash", type=float, default=10.0)
     ap.add_argument("--quick", action="store_true", help="coarser FE mesh (lw) and fewer depths")
     a = ap.parse_args()
+    import design_io; design_io.need_controls(a.design)  # noqa: E702
     name = os.path.splitext(os.path.basename(a.design))[0]
     a.out = a.out or os.path.join(F.ROOT, "output", name, "report")
     os.makedirs(a.out, exist_ok=True)

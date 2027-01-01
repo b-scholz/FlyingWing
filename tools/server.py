@@ -96,6 +96,13 @@ def design_path(name):
     return os.path.join(ROOT, "designs", name + ".scad")
 
 
+def missing_includes(text):
+    """the files a design in designs/ includes that are not in this project folder"""
+    base = os.path.join(ROOT, "designs")
+    return [os.path.basename(f) for f in re.findall(r"^[ \t]*(?:include|use)[ \t]*<([^>\n]+)>", text, re.M)
+            if not os.path.exists(os.path.join(base, f))]
+
+
 class Job:
     def __init__(self, design, task, args, apply):
         self.id = uuid.uuid4().hex[:10]
@@ -391,6 +398,10 @@ def make_handler(jobs, allowed_hosts):
                 return self.err(400, "text missing")
             if re.search(rf"^\s*include\s*<(\.\./designs/)?{re.escape(n)}\.scad>", text, re.M):
                 return self.err(400, f"the design includes itself ({n}.scad): choose another name")
+            miss = missing_includes(text)
+            if miss:                                                   # (a page newer than this folder has designs and airfoils that are not here)
+                return self.err(400, f"this server's project folder has no {', '.join(miss)}: the page is newer than the folder. "
+                                     "Update the folder (git pull), start the server again and reload the page")
             f = design_path(n)
             if os.path.exists(f) and not b.get("overwrite"):
                 return self.err(409, f"designs/{n}.scad exists (overwrite: true to replace it)")

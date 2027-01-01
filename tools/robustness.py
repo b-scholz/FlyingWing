@@ -78,6 +78,7 @@ def main():
     ap.add_argument("--nc", type=int, default=10)
     ap.add_argument("--ns", type=int, default=32)
     a = ap.parse_args()
+    import design_io; design_io.need_controls(a.design)  # noqa: E702
     name = os.path.splitext(os.path.basename(a.design))[0]
     out = a.out or os.path.join(ROOT, "output", name, "report")
     m0 = VW.Model(a.design, a.nc, a.ns, flap=False); sc = m0.sc

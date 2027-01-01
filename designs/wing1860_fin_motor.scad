@@ -204,10 +204,12 @@ nose_spokes   = 3;      // spokes fanned evenly from straight up over the nose t
                         // down (the up/down pair forms the aft wall), >= 3
 
 /* [Servo placement] */
-servo_place   = "wing";   // [wing, fuselage] wing: a servo in each wing's bay with a horn on the elevon; fuselage: the servos
+servo_place   = "wing";   // [wing, fuselage, none] wing: a servo in each wing's bay with a horn on the elevon; fuselage: the servos
                           // lie in the fuselage with their shafts on the hinge axis and turn the elevons (or flaperons) directly
                           // (needs elevon_root or flaperon): the stock horn, cut to the surface's root profile, is glued into a
                           // slot in its inboard end; each servo sits in a bay of a local pod of the fuselage (lib/fservo.scad)
+                          // none: free flying without remote control - no control surfaces, hinges, servos, receiver; the washout and
+                          // the CG trim the wing (report: "free flight"), without a motor the battery is a trim ballast
 // the fuselage servo ([] / 0: the same as servo_size, servo_shaft ... below; designs with wing servos too can give their own)
 fservo_size   = [];       // (fuselage) case length, height to the case top, thickness
 fservo_shaft  = [];       // (fuselage) shaft off the case's centre, the horn's plate above the case top
@@ -335,9 +337,9 @@ cam_floor     = 1.2;    // base over the skin's highest point
 cam_mass      = 6;      // camera with lead
 fc_size       = [0, 0, 0];  // flight controller footprint (length, width, height) for the report's fit check at fc_x (0: none)
 ledge_len     = 10;     // joint ledge: body_tail's tub wall continued into body_nose's cavity
-align_rod     = [1.0, 15];   // alignment rods across both fuselage joints (lib/alignrods.scad): rod diameter, length into each
-                        // part (shorter where the wall gets too thin); two per joint, left and right, in the side walls. [0, 0]: none
-align_clear   = 0.15;   // the rods' channel: rod + align_clear
+align_rod     = [1.0, 15];   // alignment pins (rods) across both fuselage joints (lib/alignrods.scad): pin diameter (to 3), depth of its hole in each
+                        // part (to 30; less where the wall gets too thin, at the tail cone at most 20); two per joint, left and right, in the side walls. [0, 0]: none
+align_clear   = 0.15;   // the hole's diameter: pin + align_clear (0 .. 0.5; more for a printer that prints small holes tight)
 ledge_clear   = 0.15;
 ledge_hat_h   = 4;      // body_end's ledge (into body_tail's cavity) is hat-shaped: vertical side walls where the cavity is
                         // this high, instead of following the cavity into its sharp V-tips (a printed ledge would bind there);
@@ -459,10 +461,12 @@ np_shift      = 10.4;   // (mm) the target CG (target_sm, CG mark, battery) is p
                         // moved this far aft: set it to the VLM neutral point minus the lifting line's (tools/vlm_wing.py)
 np_flex       = 0;      // (mm) and further by the flexible wing's NP shift at the cruise speed (tools/loaded_shape.py
                         // --apply): the static margin is then that of the loaded wing
+trim_shift    = 0;      // (mm) only free flight (servo_place = "none"): the CG at which the wing flies by itself lies that far aft (+) of the lifting
+                        // line's: winglets, which the lifting line does not have (web page: set from the vortex lattice)
 target_sm     = 10;     // static margin (% MAC) to fly at: the report gives the CG, battery position and
                         // elevon trim for it (the zero-trim CG follows from the bell and cm_ac)
-cg_mark       = 0.5;    // CG marker: V-groove this deep (45 deg flanks) in the fuselage skin at the target_sm CG, across the
-                        // underside and over the top beside the hatch seat (0 = none)
+cg_mark       = 0.5;    // CG marker at the target_sm CG on the fuselage's underside: a short V-groove this deep on each side, beside
+                        // the wing root, with the letters CG next to it, raised 0.6 mm (0 = none)
 bed           = [256, 256, 250];   // Bambu Lab X1C: 256 x 256 bed, 250 mm printable height
 
 /* [Build and analysis] */

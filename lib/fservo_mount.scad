@@ -220,7 +220,7 @@ ST_PTS = !ST_ON ? [] : ST_UP ? [for (e = [-1, 1]) let(p = fs2a([FS_CX + e*ST_ES,
        : [for (X = [ST_SX2 - ST_SS, ST_SX2]) [X, ST_SY, st_wall(X, ST_SY)]];
 ST_PL  = [for (p = ST_PTS) fs_a2(p - FS_O)];
 ST_FX0 = ST_UP || !ST_ON ? 0 : min(ST_PL[0][0] - ST_ER, ST_GX - ST_GW[1] - 1);         // the foot's front and inboard side
-ST_FY0 = ST_UP || !ST_ON ? 0 : ST_PL[1][1] - ST_ER;
+ST_FY0 = ST_UP || !ST_ON ? 0 : min(ST_PL[0][1], ST_PL[1][1]) - ST_ER;                    // (the bay is swept: the front screw lies further inboard)
 ST_TF  = ST_UP || !ST_ON ? 0 : st_z(ST_GX, ST_TI);                                     // the floor at the wall
 // fit: the plate's corners round the screws and their heads in the cavity; the foot clear of the joiner's base; the driver within the hatch slot
 function st_ear_fit() = min([for (q = ST_PL, dx = [-1, 1], dy = [-1, 1]) let(x = q[0] + dx*ST_ER, y = q[1] + dy*ST_ER, s = ST_UP ? -1 : 1)
@@ -278,8 +278,8 @@ module st_foot_local() if (ST_ON && !ST_UP) difference() {
     intersection() {                                                                                               // the plate
       height_slab(ST_FX0 - 1, ST_FA + 1, ST_FY0 - 1, ST_TY + 1, 12, 12, function(x, y) st_z(x, y) + ST_T, function(x, y) st_z(x, y));
       translate([0, 0, -100]) linear_extrude(height = 200) hull() {
-        translate([ST_PL[0][0], ST_PL[0][1]]) circle(r = ST_ER, $fn = 32);
-        translate([ST_FA - 1, ST_FY0]) square([1, ST_TY - ST_FY0]);
+        for (q = ST_PL) translate([q[0], q[1]]) circle(r = ST_ER, $fn = 32);
+        let(y0 = ST_PL[1][1] - ST_ER) translate([ST_FA - 1, y0]) square([1, ST_TY - y0]);
         translate([ST_GX - ST_GW[1] - 1, ST_TI]) square([1, ST_FB]);
       }
     }

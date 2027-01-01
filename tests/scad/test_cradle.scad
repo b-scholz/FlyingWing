@@ -9,6 +9,8 @@ check("the bay is as long as the tabs", FS_L >= fservo_tabs[0], FS_L);
 check("the posts carry the tabs' screws", ST_POST >= fservo_tab_screw[0] + 2 && ST_PWALL >= 1 && ST_PLEN >= fservo_tab_screw[1], [ST_POST, ST_PWALL, ST_PLEN]);
 check("the foot's plate in the cavity", st_ear_fit() >= 0, st_ear_fit());
 check("two screws per side, apart along X", len(ST_PTS) == 2 && abs(ST_PTS[1][0] - ST_PTS[0][0]) >= 8, ST_PTS);
+// (local: the slab that carries the plate starts 1 mm further out; the aft end is flat, 2.8 mm behind the aft screw)
+check("the foot's plate goes round both screws", min([for (q = ST_PL) min(q[0] - ST_FX0, q[1] - ST_FY0)]) >= ST_ER - 1e-6 && ST_FA - ST_PL[1][0] >= 2.79, [ST_PL, ST_FX0, ST_FY0]);
 check("both straight below the hatch slot", st_reach() >= 0 && min([for (p = ST_PTS) ht_wi(p[0]) - p[1]]) >= 2.2, [st_reach(), ST_PTS]);
 check("the foot goes in below the ceiling", st_lift() >= 0.5, st_lift());
 check("the key's ground leaves a wall of the block", ST_BLK - ST_GD >= 1.5 && ST_GD - 0.15 >= 2, [ST_BLK, ST_GD]);

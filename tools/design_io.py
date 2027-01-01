@@ -51,6 +51,31 @@ def evaluate(design, exprs, part="none"):
     return json.loads(js), lines
 
 
+def value_text(design, name):
+    """the text of a parameter without evaluating the design: its own last assignment, else that of the design it includes"""
+    text = open(design if os.path.isabs(design) or os.path.exists(design) else os.path.join(ROOT, design), encoding="utf-8").read()
+    own = re.findall(rf"^{name}\s*=\s*([^;]*);", text, re.M)
+    if own:
+        return own[-1].strip()
+    for f in re.findall(r"^include\s*<([^>/]+\.scad)>", text, re.M):
+        p = os.path.join(ROOT, "designs", f)
+        if os.path.exists(p) and (v := value_text(p, name)) is not None:
+            return v
+    return None
+
+
+def is_free(design):
+    """a free-flying design: servo_place = "none", no control surfaces"""
+    return (value_text(design, "servo_place") or "").strip('"') == "none"
+
+
+def need_controls(design):
+    """ends a tool that models elevons on a design that has none"""
+    if is_free(design):
+        sys.exit(f"{os.path.basename(sys.argv[0])}: {os.path.basename(design)} is a free-flying design (servo_place = \"none\"); this tool models its control surfaces. "
+                 "The web designer checks and optimises it: Design (Repair wizard) and Optimise.")
+
+
 def tool_args(design, key):
     """the design's own options for a tool (a string parameter such as optimize_args), split like a shell"""
     try:

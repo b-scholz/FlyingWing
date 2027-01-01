@@ -95,6 +95,18 @@ await wizard([58, "Sport", "Electric", "Vertical fin", "Full-span elevons, servo
 s = await saved();
 if (+s.overrides.span !== 580 || s.overrides.wing_sections !== "1") fail("a wing of 58 cm: " + JSON.stringify(s.overrides));
 
+// no remote control: no question about control surfaces, no elevons, servos or hinges among the parts, balanced by its twist
+await wizard([100, "Free flying", "Glider", "Vertical fin"], "wiz_free");
+s = await saved();
+if (s.overrides.servo_place !== '"none"' && !/servo_place\s*=\s*"none"/.test(await js(`document.querySelector("#scadText").textContent`)) && !/freeflight/.test(s.base)) fail("free flying: " + s.base + JSON.stringify(s.overrides));
+const freeSum = await js(`document.querySelector("#t-summary").textContent`);
+if (/TOO (TAIL|NOSE)-HEAVY|undefined|NaN/.test(freeSum)) fail("free flying: " + freeSum.slice(0, 800));
+await js(`document.querySelector('#tabs [data-tab="export"]').click(); true`);
+await until(`document.querySelectorAll('[id^="x-"]').length > 4`, "the parts of the free-flying design", 60);
+const freeParts = await js(`[...document.querySelectorAll('[id^="x-"]')].map((e) => e.id).join(" ")`);
+await js(`document.querySelector('#tabs [data-tab="summary"]').click(); true`);
+if (!/joiner/.test(freeParts) || /elevon|hinge|servo/.test(freeParts)) fail("free flying: parts " + freeParts);
+
 // the panes: dragging the right splitter widens the 3D view, a double click puts the default back
 const paneW = () => js(`document.querySelector("#center").getBoundingClientRect().width`);
 const w0 = await paneW();

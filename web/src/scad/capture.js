@@ -264,9 +264,9 @@ const boxOf = (ms) => {
   return { lo, hi };
 };
 // modules whose shape the preview does cut out of a difference's first child
-const CUTS = new Set(["fin_slot", "hatch_cut", "drop_cut"]);
+const CUTS = new Set(["fin_slot", "hatch_cut", "drop_cut", "cg_marker"]);
 // modules drawn exactly
-const SMALL = new Set(["st_cradle_local", "st_foot_local", "servo_box_local", "servo_cover_local", "servo_horn_local", "motor_mount_local", "cam_half", "release_mount_ac", "drop_latch_ac", "joiner_half", "joiner_base", "joiner_collar_ac"]);
+const SMALL = new Set(["st_cradle_local", "st_foot_local", "servo_box_local", "servo_cover_local", "servo_horn_local", "motor_mount_local", "cam_half", "release_mount_ac", "drop_latch_ac", "joiner_half", "joiner_base", "joiner_collar_ac", "cg_letters"]);
 
 export class CaptureBuilder {
   constructor(opts = {}) {

@@ -27,7 +27,7 @@ VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "
                        "layer_height", "slit_w", "one_sec", "two_sec", "MIDN", "BM_ON", "FS", "ST_UP", "ST_WAY",
                        "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "drop_bay", "RL_ON", "JB_FLOOR", "JP_ON", "cam_mount", "AR_ON",
                        "ALL_PARTS", "HS_N", "cg_mark", "tail_ballast", "DE_BUILT", "servo_place", "build_notes",
-                       "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed")}
+                       "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed", "FREE", "washout", "CL_BUILT", "BAY", "align_rod")}
 VALS.update(xle0="xle(0)", ar_on=f"[for (j = [0, 1]) AR_ON && ar_on(j)]", dr_name="FS ? DR_NAME : \"\"",
             fp_n="flaperon ? FP_N : 0", el_n="EL_N", af_st="[for (a = airfoils) [a[0], bw + a[0]*S, chord(a[0]*S), xle(a[0]*S)]]")
 
@@ -73,7 +73,7 @@ def turbulators(design, v):
           "thick, 3 - 4 mm wide, the points facing forward) on the upper surface of both wings, its front edge at:", ""]
     md += table(["station u", "from the centre (mm)", "chord (mm)", "turbulator", "behind the leading edge (mm)"], rows,
                 ["r", "r", "r", "r", "r"])
-    md += ["", "Between two stations with a strip it runs straight; it ends at the last station that has one, and 5 mm short of the elevon hinge line. "
+    md += ["", "Between two stations with a strip it runs straight; it ends at the last station that has one" + (". " if v.get("FREE") else ", and 5 mm short of the elevon hinge line. ") +
            "Without the strips the wing still flies, with a little more drag at low speed.", ""]
     return md
 
@@ -108,15 +108,16 @@ def main():
     md += table(["", ""], [
         ("span", f"{f1(v['span'])} mm"), ("wing area", f"{v['AREA']/1e4:.2f} dm²"),
         ("empty / all-up weight", f"{f1(v['M_EMPTY'])} g / {f1(v['AUW'])} g"),
+        ("trim ballast", f"{f1(v['battery_mass'])} g, at most {' x '.join(f1(x) for x in v['battery_size'])} mm") if T("FREE") and not T("motor") else
         ("battery", f"{v['battery_cells']}S, {f1(v['battery_mass'])} g, {' x '.join(f1(x) for x in v['battery_size'])} mm"),
         ("balance point (CG)", f"{cg_nose:.0f} mm behind the nose tip (X = {v['CG_TGT']:.1f} mm), {v['target_sm']:g} % static margin"),
         ("speed at the design lift", f"{v['V_CRUISE']:.1f} m/s"),
-        ("control throw", f"elevons ±{v['elevon_throw']:g}°"),
+        ("control", "none: free flying, no remote control") if T("FREE") else ("control throw", f"elevons ±{v['elevon_throw']:g}°"),
     ])
     md += [""]
     pics = [(p, t) for p, t in (("assembly.png", "assembly"), ("exploded.png", "exploded view"),
                                 ("exploded_drive.png", "control drive"), ("exploded_flap.png", "wing servo installation"))
-            if os.path.exists(os.path.join(out, p))]
+            if os.path.exists(os.path.join(out, p)) and not (T("FREE") and p != "assembly.png" and p != "exploded.png")]
     if pics:
         md += [f"![{pics[0][1]}]({pics[0][0]})", ""]
 
@@ -147,7 +148,7 @@ def main():
     md += ["### Tools and consumables", "",
            "30-min epoxy and thin CA, a sharp hobby knife and a razor saw, sanding sticks (240 / 400), a flat building "
            "board, masking tape, a soldering iron" + (" (heat-set inserts)" if T("motor") else "")
-           + (f", drills {drill_txt} mm" if drill_txt else "") + ", a CG balancer or two fingertips, a servo tester or the radio.", ""]
+           + (f", drills {drill_txt} mm" if drill_txt else "") + ", a CG balancer or two fingertips" + ("." if T("FREE") else ", a servo tester or the radio."), ""]
 
     # ---- 2 slicer
     md += ["## 2. Printing", "",
@@ -170,7 +171,7 @@ def main():
     st = []
     if T("FS") or True:
         st.append(("Clean up the prints", "Cut the sacrificial hole covers off the fuselage's root faces flush (they print the "
-                   "spar and drive bores closed); open any tube end the slicer closed with a drill of the rod diameter; "
+                   "spar " + ("" if T("FREE") else "and drive ") + "bores closed); open any tube end the slicer closed with a drill of the rod diameter; "
                    "drill the printed hole markers where the bill of materials says so."))
     spars = [r for r in bom if "spar" in r[0]]
     st.append(("Cut the spars", "Cut the carbon rods to length: " + "; ".join(f"{r[1]} x {r[0]}: {r[2]}" for r in spars)
@@ -188,7 +189,8 @@ def main():
           + " on a flat surface" + (f" with the steel joint pin{'s' if many else ''} on the hinge axis" if T("EL_PIN") else "") + ". ") if T("EL_TWO") else ""
     if v.get("fp_n"):
         el += f"Glue the {v['fp_n']} flaperon parts together. "
-    st.append(("Control surfaces", el + f"Glue the {int(v['HS_N'])} TPU hinges per side into the wing's slots, then into the "
+    if not T("FREE"):
+        st.append(("Control surfaces", el + f"Glue the {int(v['HS_N'])} TPU hinges per side into the wing's slots, then into the "
                "control surface (keep glue off the flex zone); check free travel."))
     if T("FS"):
         srf = v["dr_name"] or "elevon"
@@ -213,9 +215,9 @@ def main():
                   "carries the wing's load into the fuselage); " if T("JP_ON") else "") + "glue the feet and the centre "
                "butt, drive the joiner screws, then push the spars in from the root faces to align the sleeves before the "
                "epoxy cures." + (" Glue the `joiner_collar`s onto the sleeve mouths at the side walls." if any(p == "joiner_collar" for p, _ in v["ALL_PARTS"]) else "")))
-    fus = ["Fit the electronics (positions in the bill of materials)."]
+    fus = [] if T("FREE") and not T("motor") else ["Fit the electronics (positions in the bill of materials)."]
     if any(v.get("ar_on") or []):
-        fus.append("Glue the 1 mm alignment rods into one part of each fuselage joint; they slide into the other part's channels.")
+        fus.append(f"Glue the {v['align_rod'][0]:g} mm alignment rods (pins) into one part of each fuselage joint; they slide into the other part's channels.")
     if T("BM_ON"):
         fus.append("Fit `body_nose` over `body_mid`'s ledge and `body_mid` over `body_tail`'s ledge, screw both joints and glue them (the long nose bends them); glue `body_end` into `body_tail`'s base.")
     else:
@@ -247,19 +249,31 @@ def main():
     st.append(("Wings to fuselage", "Slide the wing halves onto the spars in the joiner and glue the root faces against the "
                "fuselage's side faces" + (" (glue the cut servo horns into the control surfaces at the same time, servos and "
                "surfaces centred)" if T("FS") else "") + "; check the wing is straight and untwisted before the epoxy cures."))
-    bal = (f"Put the battery into its bay, centred at X = {v['X_BATT_BUILT']:.0f} mm ({v['X_BATT_BUILT'] - v['X_NOSE']:.0f} mm "
+    lump = "trim ballast" if T("FREE") and not T("motor") else "battery"
+    bal = (f"Put the {lump} into its bay, centred at X = {v['X_BATT_BUILT']:.0f} mm ({v['X_BATT_BUILT'] - v['X_NOSE']:.0f} mm "
            f"behind the nose tip). Balance the model at {cg_nose:.0f} mm behind the nose tip"
-           + (f" - the V-groove across the underside marks it" if v.get("cg_mark", 0) > 0 else "") + ". ")
+           + (f" - the two short lines marked CG on the underside, beside the wing roots, show it" if v.get("cg_mark", 0) > 0 else "") + ". ")
     if v.get("tail_ballast") and v["tail_ballast"][0] > 0:
         bal += f"Add {v['tail_ballast'][0]:g} g ballast at X = {v['tail_ballast'][1]:g} mm. "
-    bal += f"As built the estimate gives {v['SM_BUILT']:.0f} % static margin and {v['DE_BUILT']:+.1f}° elevon trim (+ = trailing edge down)."
+    bal += f"As built the estimate gives {v['SM_BUILT']:.0f} % static margin" + (f". Nothing trims this wing in the air: the balance point must be right to the millimetre, and both wing tips twisted alike ({v['washout']:g}° nose-down against the root)." if T("FREE") else f" and {v['DE_BUILT']:+.1f}° elevon trim (+ = trailing edge down).")
     st.append(("Balance", bal))
-    st.append(("Radio and controls", f"Elevons mixed for pitch and roll, at most ±{v['elevon_throw']:g}°; start with about "
+    if not T("FREE"):
+        st.append(("Radio and controls", f"Elevons mixed for pitch and roll, at most ±{v['elevon_throw']:g}°; start with about "
                "±10° pitch and ±15° roll and 30 % expo." + (" The flaperons: ailerons with the elevons, down together "
                "as flaps for landing." if T("flaperon") else "") + " Flight-controller parameters: [fc.md](fc.md) (if built)."))
     for i, n in enumerate(v.get("build_notes") or []):
         st.append((f"Note {i + 1}", str(n)))
-    st.append(("Before the first flight", "Controls move the right way (stick back: both elevons up; stick right: right elevon "
+    if T("FREE"):
+        step, arm = 0.5*v["AUW"]/v["battery_mass"], v["CG_TGT"] - v["X_BATT_BUILT"]
+        grams = "" if T("motor") else f"; where the bay ends, take out or add {0.5*v['AUW']/arm:.1f} g instead"
+        st.append(("Trim it by test glides", f"In calm air over long grass, launch it from the shoulder: wings level, nose slightly down, with a steady push at about its flying speed ({v['V_CRUISE']:.0f} m/s, "
+                   f"a fast run and a throw), not harder. If it dives, move the {lump} {step:.0f} mm back; if it rises, slows down and drops its nose, {step:.0f} mm forward (that moves the balance point by half a millimetre){grams}; repeat until it glides evenly. "
+                   f"If it turns, look for a twisted wing or a crooked fin first; then add a gram of clay to the wing tip on the outside of the turn. A wide circle is good: it keeps the model near. Mark the place of the {lump} and fix it there."
+                   + (" Then fly with the motor: a short run (3 - 5 s) at low power first; set the timer so that the motor stops well before the height you allow." if T("motor") else "")))
+        st.append(("Before the first flight", f"Nobody can steer it once it flies: choose a large open field away from roads, people, animals and airports, calm air, and follow the local rules for free-flight models. "
+                   f"The CG is at the mark, the {lump} cannot slide, the hatch is closed, a label carries your name and telephone number. In thermals a free-flying model can climb out of sight: fly it early or late in the day."))
+    else:
+        st.append(("Before the first flight", "Controls move the right way (stick back: both elevons up; stick right: right elevon "
                "up), nothing binds over the full throw, the CG is at the mark, the battery cannot slide, the hatch is "
                "closed. Hand launch level, holding the fuselage just ahead of the CG, into the wind."))
     md += ["## 3. Assembly", ""]

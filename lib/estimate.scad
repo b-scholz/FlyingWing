@@ -120,7 +120,7 @@ LL_RT = [for (th = LL_TH) let(y = LL_B/2*cos(th)) ll_mu(th)*sin(th)*(-(ll_tw(y) 
 // elevon (symmetric deflection, 1 rad, + TE down): thin-airfoil effectiveness tau(cf/c)
 function ll_tau(y) = let(s = y - bw) flap_tau(1 - (xte(s) - hinge_x_mm(s))/chord(s));
 function ll_dcm(y) = let(s = y - bw) flap_dcm(1 - (xte(s) - hinge_x_mm(s))/chord(s));   // flap cm_c/4 per rad
-function on_el(y) = y >= bw + EL_S0 && y <= bw + EL_S1;
+function on_el(y) = !FREE && y >= bw + EL_S0 && y <= bw + EL_S1;
 function on_fp(y) = flaperon && y >= bw + FP_S0 && y <= bw + FP_S1;
 LL_RD = [for (th = LL_TH) let(y = LL_B/2*cos(th)) on_el(y) ? ll_mu(th)*sin(th)*ll_tau(y) : 0];
 LL_AA = gauss(LL_M, LL_RA);
@@ -145,6 +145,12 @@ LL_XL  = ll_int(function(q) q[4]*q[2]*q[3])/ll_int(function(q) q[4]*q[2]);
 function ll_cm(y) = y < bw ? b_cm(y) : af_blend(y - bw, function(i) airfoils[i][3]);
 LL_CG  = LL_XL - ll_int(function(q) ll_cm(q[0])*q[2]*q[2])/ll_int(function(q) q[4]*q[2]);
 LL_SM  = (LL_NP - LL_CG)/MAC*100;
+// Free flight (FREE): nothing trims the wing but its own twist and the CG, so the CG belongs where the pitching moment is zero at
+// cl_design. That margin (LL_SM = cm at zero lift / cl_design) is the wing's; its distance counts from the design's neutral point (np_shift,
+// np_flex: the VLM's; trim_shift: what its zero-trim CG differs by). FF_WASHOUT: the bell washout whose zero-trim margin is target_sm (without load_shape).
+FF_DX  = FREE ? np_shift + np_flex + trim_shift : 0;
+LL_AW  = !FREE || LS_ON ? [] : gauss(LL_M, [for (th = LL_TH) let(y = LL_B/2*cos(th), u = max(0, y - bw)/S)
+           -ll_mu(th)*sin(th)*(prandtl_twist_k[0]*u + prandtl_twist_k[1]*u*u + prandtl_twist_k[2]*u*u*u)*PI/180]);     // the loading of 1 deg of washout
 LL_CLMAX_ETA = let(m = max([for (q = LL_G) q[4]])) [for (q = LL_G) if (q[4] == m) q[0]/(LL_B/2)][0];
 
 // section pitching moment (root -> tip blend), weighted by c^2 over wing and body strips;
@@ -164,18 +170,18 @@ function mpt_sum(L) = let(m = sumv([for (q = L) q[0]])) [m, m > 0 ? sumv([for (q
 WSEC = one_sec ? [[0, S]] : two_sec ? [[0, s2], [s2, S]] : concat([[0, s1]], [for (k = [0:1:MIDN - 1]) [mid_s(k), mid_s(k + 1)]], [[s2, s3], [s3, S]]);
 NWS   = len(WSEC);
 // hinge mass point (station): middle of the flap section, or of the elevon
-HINGE_MID_S = flaperon || EL_N > 2 ? sumv(HS_SS)/HS_N : two_sec ? (EL_S0 + EL_S1)/2 : (s2 + s3)/2;
+HINGE_MID_S = !FREE && (flaperon || EL_N > 2) ? sumv(HS_SS)/HS_N : two_sec ? (EL_S0 + EL_S1)/2 : (s2 + s3)/2;
 ITEMS = concat(
   [for (e = two_sec
         ? [each one_sec ? [sec_est(WINGF, 0, S, 9, 0.41, HOLES_FLAP)]
-                        : [sec_est(elevon_root ? WINGF : FOIL, 0, s2, 4, 0.42, HOLES_ROOT), sec_est(WINGF, s2, S, 5, 0.40, HOLES_FLAP)],
-           sec_est(ELEVON, EL_S0, EL_S1, 1, 0.86, nose = false)]
+                        : [sec_est(sec_face(0) ? WINGF : FOIL, 0, s2, 4, 0.42, HOLES_ROOT), sec_est(WINGF, s2, S, 5, 0.40, HOLES_FLAP)],
+           FREE ? [0, 0] : sec_est(ELEVON, EL_S0, EL_S1, 1, 0.86, nose = false)]
         : concat([sec_est(sec_face(0) ? WINGF : FOIL, 0,  s1, 4, 0.42, HOLES_ROOT)],
                  [for (k = [0:1:MIDN - 1]) sec_est(sec_face(k + 1) ? WINGF : FOIL, mid_s(k), mid_s(k + 1), 4, 0.42, HOLES_MIDS[k])],
                  [sec_est(WINGF, s2, s3, 5, 0.40, HOLES_FLAP),
                   sec_est(FOIL, s3, S,  2, 0.42, HOLES_TIP),
                   // control surfaces: elevon (+ flaperon) in one item
-                  let(el = sec_est(ELEVON, EL_S0, EL_S1, 1, 0.86, nose = false),
+                  FREE ? [0, 0] : let(el = sec_est(ELEVON, EL_S0, EL_S1, 1, 0.86, nose = false),
                       fp = flaperon ? sec_est(ELEVON, FP_S0, FP_S1, 1, 0.86, nose = false) : [0, 0])
                     [el[0] + fp[0], (el[0]*el[1] + fp[0]*fp[1])/(el[0] + fp[0])]])) [2*e[0], e[1]]],
   [body_est()],
@@ -187,7 +193,8 @@ ITEMS = concat(
                   WS ? [[2*servo_box_mass, servo_cell()[0]]] : [])),   // (wing) servo boxes, covers, horns, pushrods
    [2*hs_mass(), hinge_x_mm(HINGE_MID_S)],               // printed TPU hinges
    [motor_mass, CONE_X1 + mount_t + 18],
-   [esc_mass, esc_x], [rx_mass, rx_x], [fc_mass, fc_x], [wiring_mass, (esc_x + fc_x)/2],
+   // (free flight: no receiver, flight controller or servo wiring; with a motor the ESC and, in the receiver's place, a motor timer)
+   [FREE && !motor ? 0 : esc_mass, esc_x], [FREE && !motor ? 0 : rx_mass, rx_x], [FREE ? 0 : fc_mass, fc_x], [FREE && !motor ? 0 : wiring_mass, (esc_x + fc_x)/2],
    mpt_sum(concat(FS ? [[2*FSV_MASS, FS_X]] : [], WS ? [[2*servo_mass, servo_cell()[0]]] : [])),   // servos
    [tail_ballast[0], tail_ballast[1]],                  // ballast (e.g. lead in the tail cone of a glider)
    [2*WL_M, WL_CG[0]]],                                  // winglets (winglet_root + winglet, both sides)
@@ -198,7 +205,7 @@ ITEMS = concat(
 IT_SERVO = [NWS + 6, NWS + 13]; IT_HINGE = NWS + 7; IT_MOTOR = [NWS + 5, NWS + 8]; IT_WL = NWS + 15;
 M_EMPTY = sumv([for (i = ITEMS) i[0]]);
 MX      = sumv([for (i = ITEMS) i[0]*i[1]]);
-X_BATT  = (CG*(M_EMPTY + battery_mass) - MX)/battery_mass;
+X_BATT  = ((CG + FF_DX)*(M_EMPTY + battery_mass) - MX)/battery_mass;
 AUW     = M_EMPTY + battery_mass;
 WING_M  = sumv([for (i = [0:NWS]) ITEMS[i][0]]);       // root, mid, flap, tip (or root, outer), elevon
 
@@ -242,9 +249,16 @@ function ll_mom(xcg, i) = 2*ll_int(function(q) q[i]*q[2]*(xcg - q[3]))/(AREA*MAC
 LL_CM0 = 2*ll_int(function(q) ll_cm(q[0])*q[2]*q[2])/(AREA*MAC);
 LL_CMF = 2*ll_int(function(q) on_el(q[0]) ? ll_dcm(q[0])*q[2]*q[2] : 0)/(AREA*MAC);
 CL_T = PI*AR*LL_AT[0]; CL_A = PI*AR*LL_AA[0]; CL_D = PI*AR*LL_AD[0];
-function ll_trim(CL, xcg) = let(mt = ll_mom(xcg, 7), ma = ll_mom(xcg, 6), md = ll_mom(xcg, 8) + LL_CMF,
+// (free flight: no elevon; the wing then flies at the one CL where the moment is zero, ff_cl)
+function ll_trim(CL, xcg) = FREE ? [(CL - CL_T)/CL_A, 0] : let(mt = ll_mom(xcg, 7), ma = ll_mom(xcg, 6), md = ll_mom(xcg, 8) + LL_CMF,
                                 det = CL_A*md - CL_D*ma)
   [((CL - CL_T)*md - CL_D*(-LL_CM0 - mt))/det, (CL_A*(-LL_CM0 - mt) - ma*(CL - CL_T))/det];
+function ff_cl(xcg) = let(x = xcg - FF_DX, mt = ll_mom(x, 7), ma = ll_mom(x, 6)) ma >= 0 ? 0 : CL_T - CL_A*(LL_CM0 + mt)/ma;   // 0: unstable
+FF_WASHOUT = !FREE ? 0 : LS_ON ? washout :
+  let(x = NP - target_sm/100*MAC - trim_shift, CLw = PI*AR*LL_AW[0], ma = ll_mom(x, 6),
+      clw = function(q) let(th = acos(min(1, q[0]/(LL_B/2)))) 4*LL_B*sumv([for (j = [0:LL_N - 1]) LL_AW[j]*sin((2*j + 1)*th)])/q[2],
+      mw = 2*ll_int(function(q) clw(q)*q[2]*(x - q[3]))/(AREA*MAC))
+  washout - (LL_CM0 + ll_mom(x, 7) + (cl_design - CL_T)/CL_A*ma)/(mw - CLw/CL_A*ma);
 function ll_e_trim(CL, xcg) = let(t = ll_trim(CL, xcg), A = LL_AT + t[0]*LL_AA + t[1]*LL_AD)
   1/(1 + sumv([for (j = [1:LL_N - 1]) (2*j + 1)*pow(A[j]/A[0], 2)]));
 function ld_trim(CL, xcg) =
@@ -301,7 +315,7 @@ CG_POLAR = CG + ((CM_AC - CM_AC_POLAR)/cl_design)*MAC;
 SM_POLAR = (NP - CG_POLAR)/MAC*100;
 BAY_XF  = bisect(function(X) min(min(cav_a(X), hatch_ho(X)) - battery_size[1]/2 - 1, cav_h(X, battery_size[1]/2) - battery_size[2] - 1), CAV_X0, hatch_x[1], true, 18);   // slot and cavity fit the battery from here
 BAY     = [BAY_XF + battery_size[0]/2, min(JOINER_X0, drop_bay ? DR_X0 - 4 : 1e4) - 2 - battery_size[0]/2];   // battery centre range (cavity front .. main joiner)
-CG_TGT  = NP + np_shift - target_sm/100*MAC;           // (np_shift: the VLM's neutral point lies that far aft)
+CG_TGT  = FREE ? CG + FF_DX : NP + np_shift - target_sm/100*MAC;   // (free flight: the zero-trim CG; np_shift: the VLM's neutral point lies that far aft)
 // as built: battery_pos "auto" = as close to the zero-trim position as the bay allows; "target" = as close to the
 // target_sm position; "front" / "aft" = that end of the bay; a number = that X
 X_BATT_BUILT = battery_pos == "front" ? BAY[0] : battery_pos == "aft" ? BAY[1] : is_num(battery_pos) ? battery_pos
@@ -312,9 +326,10 @@ CG_BUILT = (MX + battery_mass*X_BATT_BUILT)/AUW;
 // the as-built margin on it is the one comparable with target_sm (CG_TGT is placed on it too)
 NP_EFF   = NP + np_shift + np_flex;
 SM_BUILT = (NP_EFF - CG_BUILT)/MAC*100;
+SM_TGT   = FREE ? (NP_EFF - CG_TGT)/MAC*100 : target_sm;                 // margin at CG_TGT (free flight: what the washout gives)
 SM_BUILT_LL = (NP - CG_BUILT)/MAC*100;                   // ... on the lifting line's own neutral point
 // elevon strips (both sides): [tau, chord, width, x of the lift increment]
-EL_STRIPS = [for (i = [0:15]) let(s = lerp(EL_S0, EL_S1, (i + 0.5)/16), c = chord(s), cf = xte(s) - hinge_x_mm(s),
+EL_STRIPS = FREE ? [] : [for (i = [0:15]) let(s = lerp(EL_S0, EL_S1, (i + 0.5)/16), c = chord(s), cf = xte(s) - hinge_x_mm(s),
                                    th = acos(max(-1, min(1, 2*cf/c - 1))), tau = 1 - (th*PI/180 - sin(th))/PI)
              [tau, c, 2*(EL_S1 - EL_S0)/16, xle(s) + 0.45*c]];
 function cm_de(cg) = -CLA*sumv([for (q = EL_STRIPS) q[0]*q[1]*q[2]*(q[3] - cg)])/(AREA*MAC)*PI/180;   // per deg
@@ -327,12 +342,13 @@ FP_STRIPS = !flaperon ? [] : [for (i = [0:15]) let(s = lerp(FP_S0, FP_S1, (i + 0
 function cm_df(cg) = -CLA*sumv([for (q = FP_STRIPS) q[0]*q[1]*q[2]*(q[3] - cg)])/(AREA*MAC)*PI/180;  // per deg
 CL_DF   = CLA*sumv([for (q = FP_STRIPS) q[0]*q[1]*q[2]])/AREA*PI/180;                                // per deg
 FP_AREA = 2*sumv([for (q = FP_STRIPS) q[4]*q[2]/2]);                     // both flaperons aft of the axis (mm2)
-EL_AREA = 2*sumv([for (i = [0:15]) let(s = lerp(EL_S0, EL_S1, (i + 0.5)/16)) (xte(s) - hinge_x_mm(s))*(EL_S1 - EL_S0)/16]);
+EL_AREA = FREE ? 0 : 2*sumv([for (i = [0:15]) let(s = lerp(EL_S0, EL_S1, (i + 0.5)/16)) (xte(s) - hinge_x_mm(s))*(EL_S1 - EL_S0)/16]);
 X_BATT_TGT = (CG_TGT*AUW - MX)/battery_mass;
 DE_TRIM = ll_trim(cl_design, CG_TGT)[1]*180/PI;                   // deg, negative = TE up (lifting line)
 DE_BUILT = ll_trim(cl_design, CG_BUILT)[1]*180/PI;                // elevon trim with the battery in its bay
 DE_ZERO  = ll_trim(cl_design, CG)[1]*180/PI;                       // check: ~0 at the zero-trim CG
-LD_BUILT = ld_trim(cl_design, CG_BUILT);                           // trimmed L/D as built
+CL_BUILT = FREE ? ff_cl(CG_BUILT) : cl_design;                     // (free flight: the CL it flies at with the CG as built)
+LD_BUILT = CL_BUILT <= 0.05 ? 0 : ld_trim(CL_BUILT, CG_BUILT);                           // trimmed L/D as built
 LD_TGT   = ld_trim(cl_design, CG_TGT);
 LD_BUILT_BEST = let(sc = [for (c = [0.3:0.02:0.8]) [c, ld_trim(c, CG_BUILT)]], m = max([for (q = sc) q[1]])) [for (q = sc) if (q[1] == m) q][0];
 // stall: lowest CL at which a strip reaches its cl_max (scan), and the eta of that strip

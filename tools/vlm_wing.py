@@ -705,6 +705,7 @@ def main():
     ap.add_argument("--plot", default=None)
     ap.add_argument("--no-flap", action="store_true", help="skip the flaperon polars and study (flaperons fixed at 0)")
     a = ap.parse_args()
+    import design_io; [design_io.need_controls(d) for d in a.designs]  # noqa: E702
     plots = []
     for d in a.designs:
         m = Model(d, a.nc, a.ns, flap=not a.no_flap); sc = m.sc

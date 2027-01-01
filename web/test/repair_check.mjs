@@ -24,6 +24,10 @@ CASES.push(["wing580_fin_motor_bodyservo", { body_width: "72" }, "fits", "gone",
 // a 3 m wing whose rods and skin are too soft: it flutters and its elevons reverse below V_D x 1.2
 CASES.push(["wing2500_winglet_motor_flaperon", { span: "3000", sweep: "13.3", mid_count: "3", root_len: "234", mid_len: "234", flap_len: "234", hinge_axis_s: "1370", main_spar_end: "1047", rear_spar_end: "917", servo_span_pos: "0.458", hinge_stations: "[]", flaperon_hinge_stations: "[]", dihedral: "0" },
   "reversal", "gone", "hinges,fits,tip,nose,pitch"]);
+// free flying: the supplied glider is sound but for its soft rods (as wing1000_fin); with too little twist it does not fly by itself
+CASES.push(["wing1000_fin_freeflight", { washout: "8" }, "nose", "gone", "rods"]);
+// pins too thick for the fuselage wall
+CASES.push(["wing1000_fin_motor", { align_rod: "[3, 15]" }, "fits", "gone", ""]);
 const all = [...Object.keys(AVL).map((d) => `lattice ${d}`), ...CASES.map(([d, , f]) => `repair ${f ?? "none"} ${d}`)];
 
 const one = process.argv[2];

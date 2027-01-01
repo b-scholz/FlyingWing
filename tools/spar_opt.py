@@ -208,6 +208,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=min(10, max(1, (os.cpu_count() or 2) - 2)), help="parallel processes")
     ap.add_argument("--apply", action="store_true"); ap.add_argument("--quick", action="store_true")
     a = ap.parse_args()
+    import design_io; design_io.need_controls(a.design)  # noqa: E702
     name = os.path.splitext(os.path.basename(a.design))[0]
     a.out = a.out or os.path.join(ROOT, "output", name, "report"); os.makedirs(a.out, exist_ok=True)
     st = Study(a); D0 = st.D0; sc = D0.sc; S_END = sc["S_END"]

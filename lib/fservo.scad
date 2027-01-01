@@ -24,7 +24,7 @@
 // inboard end of the surface the servo drives: the flaperon, else the elevon
 DR_S0 = flaperon ? FP_S0 : EL_S0;
 DR_NAME = flaperon ? "flaperon" : "elevon";
-assert(servo_place == "wing" || servo_place == "fuselage", "servo_place must be \"wing\" or \"fuselage\"");
+assert(servo_place == "wing" || servo_place == "fuselage" || FREE, "servo_place must be \"wing\", \"fuselage\" or \"none\" (free flight)");
 assert(!FS || HF_ROOT, "servo_place = \"fuselage\" needs elevon_root = true or flaperon = true (the servo turns the surface at the root)");
 assert(!flaperon || FS, "flaperon needs servo_place = \"fuselage\" (fuselage servos drive the flaperons, wing servos the elevons)");
 function fs_ax(y) = let(p = hinge_pt(y - bw)) [p[0], y, p[1] + wing_z];    // hinge axis (aircraft frame, right side)

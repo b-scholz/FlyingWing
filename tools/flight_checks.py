@@ -348,6 +348,7 @@ def main():
     ap.add_argument("--zeta-s", type=float, default=0.02, help="structural damping ratio of the elastic modes (gust response, ASSUMED)")
     ap.add_argument("--quick", action="store_true")
     a = ap.parse_args()
+    import design_io; design_io.need_controls(a.design)  # noqa: E702
     name = os.path.splitext(os.path.basename(a.design))[0]
     a.out = a.out or os.path.join(ROOT, "output", name, "report"); os.makedirs(a.out, exist_ok=True)
     rep = os.path.join(ROOT, "output", name, "report")
