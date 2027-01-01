@@ -343,7 +343,8 @@ module report_fuselage() {
     echo(str("alignment rods: 4 x ", align_rod[0], " mm (channels ", 2*AR_R, " mm, slit to the cavity) in the side walls at mid height across the joints; ",
              BM_ON ? "body_mid" : "body_nose", "|body_tail at X ", body_split, ": |Y| ", ar_y(0), ", Z ", ar_z(0), ", ", AR_L[0][0], " + ", AR_L[0][1], " mm",
              ar_on(0) ? "" : " - too short, none", "; body_tail|body_end at X ", tail_x, ": |Y| ", ar_y(1), ", Z ", ar_z(1), ", ", AR_L[1][0], " + ", AR_L[1][1], " mm",
-             ar_on(1) ? "" : " - too short, none", "; rods ", ar_on(0) ? AR_L[0][0] + AR_L[0][1] - 1 : 0, " and ", ar_on(1) ? AR_L[1][0] + AR_L[1][1] - 1 : 0, " mm long"));
+             ar_on(1) ? "" : " - too short, none", "; rods ", ar_on(0) ? AR_L[0][0] + AR_L[0][1] - 1 : 0, " and ", ar_on(1) ? AR_L[1][0] + AR_L[1][1] - 1 : 0, " mm long",
+             AR_THIN ? str(" -> TOO THICK for the fuselage wall: a joint has no holes (a thinner pin: align_rod)") : ""));
   if (JB_GR)
     echo(str("joiner base locating groove: a V-groove ", joiner_groove_h, " mm deep along the cavity floor's centre line from X ", JB_GX[0], " to ", JB_GX[1],
              " (vertical in body_tail's print, 45 deg ends); the base's ridge seats in it and fixes Y"));

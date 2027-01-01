@@ -337,9 +337,9 @@ cam_floor     = 1.2;    // base over the skin's highest point
 cam_mass      = 6;      // camera with lead
 fc_size       = [0, 0, 0];  // flight controller footprint (length, width, height) for the report's fit check at fc_x (0: none)
 ledge_len     = 10;     // joint ledge: body_tail's tub wall continued into body_nose's cavity
-align_rod     = [1.0, 15];   // alignment rods across both fuselage joints (lib/alignrods.scad): rod diameter, length into each
-                        // part (shorter where the wall gets too thin); two per joint, left and right, in the side walls. [0, 0]: none
-align_clear   = 0.15;   // the rods' channel: rod + align_clear
+align_rod     = [1.0, 15];   // alignment pins (rods) across both fuselage joints (lib/alignrods.scad): pin diameter (to 3), depth of its hole in each
+                        // part (to 30; less where the wall gets too thin, at the tail cone at most 20); two per joint, left and right, in the side walls. [0, 0]: none
+align_clear   = 0.15;   // the hole's diameter: pin + align_clear (0 .. 0.5; more for a printer that prints small holes tight)
 ledge_clear   = 0.15;
 ledge_hat_h   = 4;      // body_end's ledge (into body_tail's cavity) is hat-shaped: vertical side walls where the cavity is
                         // this high, instead of following the cavity into its sharp V-tips (a printed ledge would bind there);

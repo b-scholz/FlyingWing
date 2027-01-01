@@ -26,6 +26,8 @@ CASES.push(["wing2500_winglet_motor_flaperon", { span: "3000", sweep: "13.3", mi
   "reversal", "gone", "hinges,fits,tip,nose,pitch"]);
 // free flying: the supplied glider is sound but for its soft rods (as wing1000_fin); with too little twist it does not fly by itself
 CASES.push(["wing1000_fin_freeflight", { washout: "8" }, "nose", "gone", "rods"]);
+// pins too thick for the fuselage wall
+CASES.push(["wing1000_fin_motor", { align_rod: "[3, 15]" }, "fits", "gone", ""]);
 const all = [...Object.keys(AVL).map((d) => `lattice ${d}`), ...CASES.map(([d, , f]) => `repair ${f ?? "none"} ${d}`)];
 
 const one = process.argv[2];

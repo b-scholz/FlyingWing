@@ -18,6 +18,7 @@ const NUMBERS = {
   motor_mass: { label: "Motor weight", unit: "g", step: 1, min: 0, max: 1000 },
   battery_mass: { label: "Battery weight", unit: "g", step: 1, min: 1, max: 5000 },
   ballast: { label: "Trim ballast", unit: "g", step: 1, min: 1, max: 5000, tip: "a weight in the battery bay that puts the centre of gravity on the CG marks" },
+  align_clear: { label: "Hole clearance", unit: "mm", step: 0.05, min: 0, max: 0.5, tip: "the holes are this much wider than the pin; more if your printer prints small holes tight" },
   battery_cells: { label: "Battery cells", unit: "S", step: 1, min: 1, max: 12 },
 };
 export const TAIL = { fin: "Vertical fin", winglet: "Winglets", both: "Fin and winglets" };
@@ -76,6 +77,14 @@ export function settingRows({ el, values, start, set }) {
     return row("battery_size", `${what} size (l × w × h)`, ["battery_size"], el("span", { class: "unit trio" }, ["length", "width", "height"].map((t, i) =>
       el("input", { type: "number", min: 1, step: 1, value: v[i], "aria-label": `${what.toLowerCase()} ${t}`, onchange: (e) => { const y = parseFloat(e.target.value); if (y > 0) { v[i] = y; set({ battery_size: `[${v.join(", ")}]`, ...(i === 0 && has("battery_len") ? { battery_len: String(y) } : {}) }); } } })), "mm"));
   };
+  // the alignment pins across the fuselage joints: [diameter, hole depth in each part]
+  const pins = () => {
+    const v = nums(value("align_rod") ?? ""), L = [["pin diameter", 0, 3, 0.1], ["hole depth in each part", 5, 30, 1]];
+    if (v.length !== 2) return null;
+    return row("align_rod", "Pin diameter × hole depth", ["align_rod"], el("span", { class: "unit trio" }, L.map(([t, min, max, step], i) =>
+      el("input", { type: "number", min, max, step, value: v[i], "aria-label": t, title: t, onchange: (e) => { const y = parseFloat(e.target.value); if (Number.isFinite(y)) { v[i] = Math.min(max, Math.max(min, y)); set({ align_rod: `[${v.join(", ")}]` }); } } })), "mm"),
+      "two pins (carbon or steel rod) line up the parts at each fuselage joint; the holes are as deep as the wall allows, at most this, and at the tail cone at most 20 mm; diameter 0: no pins");
+  };
   return [
     ["Aircraft", [
       number("span"),
@@ -87,5 +96,6 @@ export function settingRows({ el, values, start, set }) {
     ]],
     ["Flight", [number("sweep"), number("target_sm")]],
     ["Equipment", [motor ? number("motor_mass") : null, ...(!motor && isFree(value) ? [number("battery_mass", "ballast"), size("Ballast")] : [number("battery_mass"), number("battery_cells"), size("Battery")])]],
+    ["Fuselage pins", [pins(), nums(value("align_rod") ?? "")[0] > 0 ? number("align_clear") : null]],
   ].map(([g, rows]) => [g, rows.filter(Boolean)]);
 }

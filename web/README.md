@@ -17,7 +17,7 @@ optimiser's result is in the design, all its parts are exported.
   with a third fuselage section, `body_mid_len`) where the battery must sit further forward for the target static margin, a lighter battery where a glider is nose-heavy, up to 15 % static margin where the battery cannot go further aft; what
   still misses is listed below the choices. The chosen combination is balanced and checked first, then what every other choice would give: those that fail a design check are marked.
   `node test/wizard_combos.mjs` checks all combinations from the command line, also that the optimiser has a feasible start.
-* **Design**: the settings on the left in plain words and units (`src/settings.js`): wingspan, printer, propulsion, tail, control surfaces, sweep, stability, motor and battery. One
+* **Design**: the settings on the left in plain words and units (`src/settings.js`): wingspan, printer, propulsion, tail, control surfaces, sweep, stability, motor and battery, the alignment pins of the fuselage joints (diameter, hole depth, clearance). One
   choice can stand for several parameters; the tooltip names them. Changed settings are marked, ↺ takes one back, *Undo all changes* all of them, to the design as it was made or opened.
   **Expert settings** has every parameter in its Customizer group (as in `designs/wing1860_fin_motor.scad`, with their documentation), with a search. Values there are OpenSCAD
   expressions; an airfoil-station editor for `airfoils`; settings that need each other change together (`flaperon`, `elevon_root`, `servo_place`: `controlPartners`), with a note above the list.

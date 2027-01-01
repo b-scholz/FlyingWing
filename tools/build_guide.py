@@ -27,7 +27,7 @@ VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "
                        "layer_height", "slit_w", "one_sec", "two_sec", "MIDN", "BM_ON", "FS", "ST_UP", "ST_WAY",
                        "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "drop_bay", "RL_ON", "JB_FLOOR", "JP_ON", "cam_mount", "AR_ON",
                        "ALL_PARTS", "HS_N", "cg_mark", "tail_ballast", "DE_BUILT", "servo_place", "build_notes",
-                       "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed", "FREE", "washout", "CL_BUILT", "BAY")}
+                       "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed", "FREE", "washout", "CL_BUILT", "BAY", "align_rod")}
 VALS.update(xle0="xle(0)", ar_on=f"[for (j = [0, 1]) AR_ON && ar_on(j)]", dr_name="FS ? DR_NAME : \"\"",
             fp_n="flaperon ? FP_N : 0", el_n="EL_N", af_st="[for (a = airfoils) [a[0], bw + a[0]*S, chord(a[0]*S), xle(a[0]*S)]]")
 
@@ -217,7 +217,7 @@ def main():
                "epoxy cures." + (" Glue the `joiner_collar`s onto the sleeve mouths at the side walls." if any(p == "joiner_collar" for p, _ in v["ALL_PARTS"]) else "")))
     fus = [] if T("FREE") and not T("motor") else ["Fit the electronics (positions in the bill of materials)."]
     if any(v.get("ar_on") or []):
-        fus.append("Glue the 1 mm alignment rods into one part of each fuselage joint; they slide into the other part's channels.")
+        fus.append(f"Glue the {v['align_rod'][0]:g} mm alignment rods (pins) into one part of each fuselage joint; they slide into the other part's channels.")
     if T("BM_ON"):
         fus.append("Fit `body_nose` over `body_mid`'s ledge and `body_mid` over `body_tail`'s ledge, screw both joints and glue them (the long nose bends them); glue `body_end` into `body_tail`'s base.")
     else:

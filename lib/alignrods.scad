@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------
 //  align_rod = [d, L]: a d rod (carbon or steel) pushed into channels in the side walls across both joints, body_nose |
 //  body_tail at body_split and body_tail | body_end at tail_x, up to L into each part (less where the wall gets too thin
-//  for the straight channel), so the three parts go together exactly in line (the joints' ledges centre them only to
+//  for the straight channel or a spar tube crosses it), so the three parts go together exactly in line (the joints' ledges centre them only to
 //  their glue gap). Each channel runs along X - vertical in the nose-up vase prints of all three parts - at mid height,
 //  close beside the cavity: a hole d + align_clear wide, 1.0 mm (2 fused lines) from the cavity's line and >= 1.0 mm
 //  under the skins. In vase mode the wall between the cavity and the skin is only its outline: a closed hole in it would
@@ -43,7 +43,9 @@ function ar_z(j) = b_mid(AR_XJ[j], ar_y(j));
 // fits at X: 1.0 mm to the skins over the tube's line, 0.8 mm (+ the hole) to the cavity's line at mid height
 function ar_fits(j, X) = let(y = ar_y(j), z = ar_z(j), o1 = ring_ud(ar_out(j, X), y + AR_R + body_lw),
                              o0 = ring_ud(ar_out(j, X), y), w = ar_cw(j, X, z))
-  min(o1[0], o0[0]) - z >= AR_R + 1.0 && z - max(o1[1], o0[1]) >= AR_R + 1.0 && (ar_boss_on(j) || y - AR_R - w >= 0.8);
+  min(o1[0], o0[0]) - z >= AR_R + 1.0 && z - max(o1[1], o0[1]) >= AR_R + 1.0 && (ar_boss_on(j) || y - AR_R - w >= 0.8) && ar_ch_gap(X, y, z) >= AR_R + 1.5;
+// from the channel's axis at X to the nearest bore across the fuselage (spar tubes, pushrods, leads): a deep hole would run into it
+function ar_ch_gap(X, y, z) = min([99, for (c = CHANNELS) let(t = (y - c[0][1])/(c[1][1] - c[0][1])) if (t >= 0) let(p = ch_pt(c, t)) norm([X - p[0], z - p[2]]) - c[2]]);
 // At the tail joint body_tail's cavity widens forward of the cone's ledge and the cone's cavity aft of its base (45 deg): a
 // straight channel beside the narrow joint would come out into them a few mm from it. There the wall is kept round the
 // channel: a boss (AR_R + 1.0: 2 fused lines round the hole, the cavity's line wrapping round it, vertical in the prints) is
@@ -66,14 +68,20 @@ module ar_bosses(j, xa, xb, chamfer) if (AR_ON && ar_on(j) && ar_boss_on(j)) let
     else let(L = FS ? max(1, min(P, xa - fs2a([FS_X1, 0, 0])[0])) : P)
       hull() { ar_boss_xs(y, z, xa, xa + 0.01); ar_boss_xs(y + P, z, xa - L, xa - L + 0.01); }
   }
+// body_tail's boss runs out over 12 mm (ar_bosses): how much of the cavity is still outboard of its end, for a channel that ends at X. More than
+// 16 mm would open in one layer, as an overhang: the channel stays shorter
+function ar_open(X) = ar_cw(1, X - 12, ar_z(1)) - ar_y(1) + AR_RB;
+// (the tail cone's joint: at most 20 mm each way, deeper ones come out of the bosses' run-outs)
 // length into each side (s = -1: forward, into the part ahead of the joint; +1: aft), in 0.5 mm steps up to align_rod[1]; ahead of the tail cone's joint it
 // ends 6.5 mm behind the fuselage servos' bay: room for the lead-in of its boss
-function ar_len(j, s) = let(n = floor(align_rod[1]/0.5), xs = FS && j == 1 && s < 0 ? fs2a([FS_X1, 0, 0])[0] + 6.5 : -1e9,
-                      bad = [for (i = [1:n]) let(X = AR_XJ[j] + s*(i*0.5 - 0.25)) if (X < xs || !ar_fits(j, X)) i])
+function ar_len(j, s) = let(n = floor(min(align_rod[1], j == 1 ? 20 : 999)/0.5), xs = FS && j == 1 && s < 0 ? fs2a([FS_X1, 0, 0])[0] + 6.5 : -1e9,
+                      bad = [for (i = [1:n]) let(X = AR_XJ[j] + s*(i*0.5 - 0.25)) if (X < xs || !ar_fits(j, X) || (!FS && j == 1 && s < 0 && ar_open(X) > 16)) i])
   len(bad) ? (bad[0] - 1)*0.5 : n*0.5;
 AR_L = [for (j = AR_J) [ar_len(j, -1), ar_len(j, 1)]];
 // (beside a fuselage servo's bay at least 6 mm: the boss of a shorter one starts over the cavity; none there, the cone's ledge aligns the joint)
 function ar_on(j) = AR_ON && AR_L[j][0] >= (FS && j == 1 ? 6 : 5) && AR_L[j][1] >= 5;
+// a pin thicker than the usual 1 mm that leaves a joint without holes (a 1 mm one does without them where a small fuselage has no room)
+AR_THIN = AR_ON && align_rod[0] > 1 && min([for (j = AR_J) ar_on(j) || (FS && j == 1) ? 1 : 0]) == 0;
 // the holes and their slits to the cavity (both sides), and (z: the rib slits' zone) grown by BR_B
 module ar_channel(j, g = 0) let(y = ar_y(j), z = ar_z(j), xa = AR_XJ[j] - AR_L[j][0], xb = AR_XJ[j] + AR_L[j][1], r = AR_R + g,
                                 yc = min(cav_a(AR_XJ[j]) - LG_I, j == 1 ? LH_Y - LG_T : 999) - 1)   // (inside the joint's inset cavities)

@@ -63,7 +63,7 @@ if (start.name !== "ui_test" || start.overrides.winglet !== "true" && !/winglet/
 if (await text("#pcount") !== "nothing changed yet" || !(await js(`document.querySelector("#resetBtn").hidden`))) fail("a new design counts as changed: " + await text("#pcount"));
 
 // the settings
-if (await js(`document.querySelectorAll("#settings .srow").length`) !== 11) fail("settings: " + await text("#settings"));
+if (await js(`document.querySelectorAll("#settings .srow").length`) !== 13) fail("settings: " + await text("#settings"));
 await set("span", 104); await settled("the longer span");
 if ((await saved()).overrides.span !== "1040") fail("Wingspan 104 cm: " + JSON.stringify((await saved()).overrides.span));
 if ((await saved()).overrides.wing_sections !== "3") fail("104 cm need three sections per wing on this printer: " + JSON.stringify((await saved()).overrides));
@@ -74,6 +74,16 @@ if (o.servo_place !== '"fuselage"' || o.elevon_root !== "true") fail("Control su
 await js(`document.querySelector('.srow[data-s="controls"] .reset').click(); true`); await settled("the controls back");
 o = (await saved()).overrides;
 if (o.servo_place !== start.overrides.servo_place || o.elevon_root !== start.overrides.elevon_root) fail("back to the start: " + JSON.stringify(o));
+// the fuselage pins: thicker and deeper holes; one too thick for the wall fails a check; none
+await set("align_rod", 1.5); await settled("1.5 mm pins"); await set("align_rod", 12, 1); await settled("12 mm deep"); await set("align_clear", 0.25); await settled("the pins' clearance");
+o = (await saved()).overrides;
+if (o.align_rod !== "[1.5, 12]" || o.align_clear !== "0.25" || await js(`document.querySelector("#status").className`) !== "ok") fail("fuselage pins: " + JSON.stringify(o) + await text("#checks"));
+await set("align_rod", 3); await settled("3 mm pins");
+if (!/TOO THICK/i.test(await text("#checks"))) fail("3 mm pins on a 1 m wing pass: " + await text("#checks"));
+await set("align_rod", 0); await settled("no pins");
+if (await js(`document.querySelectorAll('.srow[data-s="align_clear"]').length`)) fail("a clearance without pins");
+await js(`document.querySelector('.srow[data-s="align_rod"] .reset').click(); true`); await settled("the pins back");
+await js(`document.querySelector('.srow[data-s="align_clear"] .reset').click(); true`); await settled("their clearance back");
 // no remote control: neither elevons nor servos nor a trim table over elevon angles; and back
 await set("controls", "free"); await settled("free flying");
 if ((await saved()).overrides.servo_place !== '"none"' || await js(`document.querySelector("#status").className`) === "err") fail("free flying: " + JSON.stringify((await saved()).overrides) + await text("#checks"));
