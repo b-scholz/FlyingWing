@@ -30,5 +30,5 @@
   "winglet": {"material": "LW-PLA", "mode": "vase", "orientation": "flat tip down", "bottom": "3", "what": "winglet"},
   "joiner": {"material": "PLA", "mode": "normal, 4 walls", "orientation": "flat top down", "bottom": "-", "what": "spar joiner half", "bambu": {"wall_loops": "4"}},
   "joiner_base": {"material": "PLA", "mode": "normal, 4 walls", "orientation": "flat top down", "bottom": "-", "what": "joiner base plate", "bambu": {"wall_loops": "4"}},
-  "joiner_collar": {"material": "PLA", "mode": "solid", "orientation": "standing on the mouth faces", "bottom": "-", "what": "spar joiner collar", "bambu": {"sparse_infill_density": "100%"}}
+  "joiner_collar": {"material": "PLA", "mode": "solid", "orientation": "standing on the closed ends, sockets up", "bottom": "-", "what": "spar joiner collars: rod hole lining and socket for the joiner halves", "bambu": {"sparse_infill_density": "100%"}}
 }

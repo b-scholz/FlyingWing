@@ -304,9 +304,9 @@ module report_fuselage() {
              " % static margin), a short line on each side (|Y| ", CGM_Y[1], " .. ", CGM_Y[0], ") with the raised letters CG next to it"));
   if (root_cap)
     echo(str("root-face hole covers: bores through the side wall for the main spar (", 2*rc_r(0), " mm), rear spar (", 2*rc_r(1),
-             " mm; both widened forward into a 45 deg V, tip ", sqrt(2)*rc_r(0), " / ", sqrt(2)*rc_r(1), " mm ahead of the axis: no overhang in the nose-up vase print, the rods lie loose in it, located by the joiner's glued sleeves)",
+             " mm; both widened fore and aft into a 45 deg V, tips ", sqrt(2)*rc_r(0), " / ", sqrt(2)*rc_r(1), " mm from the axis, and the slit to the cavity grows outward from it at 45 deg below the hole: no overhang in the nose-up vase print, the rods lie loose in it, located by the joiner's glued sleeves)",
              FS ? str(", servo gear dome (", 2*rc_r(2), " mm, V)") : "", WS ? str(", servo lead (", 2*rc_r(RC_K), " mm, V)") : "",
-             ", each closed at the flat face |Y| = ", bw, " by a cap whose walls are ", root_cap_t, " mm (2 fused lines) wide in every print layer (the exit grown by that in Z, over the exit's own extent in X so every layer of it opens to the bore, a 45 deg chamfer underneath; its void starts at the face, so the cut leaves the bore's own outline), ", root_cap_h,
+             ", each closed at the flat face |Y| = ", bw, " by a cap whose walls are ", root_cap_t, " mm (2 fused lines) wide in every print layer, its void following its outside all round, a 45 deg chamfer underneath (the cut runs through fused lines only and leaves an opening a little wider than the bore), ", root_cap_h,
              " mm high (lower on small bores): cut all ", 2*(RC_K + 1), " off flush with a knife before gluing the wing (the rods", FREE ? "" : ", the servos' gear domes and the servo leads", " pass through them)"));
   if (root_cap && root_flange > 0)
     echo(str("root-face flanges (the inner and outer wall lines fused into one ", root_cap_t, " mm plate round each hole behind the face, so the caps cut off cleanly): ",
@@ -315,16 +315,16 @@ module report_fuselage() {
                : rf_on(k) ? str(" to radius ", rf_R(k), " (", root_flange, " mm beyond the bore", rf_r(k) < rf_R(k) ? str("; following the skins ", root_cap_t, " mm inside them, down to ", rf_r(k) - rc_r(k), " mm beyond the bore") : "", "; pocket |Y| ", rf_y0(k), " .. ", rf_y1(k), ")")
                : str(": the skins close in on the bore (", max(rf_sk(k)) - rc_r(k) + root_cap_t, " mm beyond it to the nearer skin), no pocket"))]));
   if (len(JC_K))
-    echo(str("joiner_collar (left / right, PLA, solid, printed standing on the mouth faces): ", [for (k = JC_K) str(["main", "rear"][k], " ", jc_len(k), " mm long, radius ",
-             jt_r(k) - 0.3, " (V)")], ", rod bore ", [for (k = JC_K) joiner_d(k) + 0.2], " mm: where the cavity no longer holds the joiner's sleeve (|Y| ", [for (k = JC_K) jt_y0(k)],
-             ") the spar's tunnel runs on through the side wall to the fused plate behind the root face; push each collar along its rod into the tunnel from the cavity and glue it to the walls and against the plate (0.3 mm gap) before the joiner halves go in; the sleeves butt against the collars (glued)"));
+    echo(str("joiner_collar (left / right, PLA, solid, printed standing on the faces that go against the plates): ", [for (k = JC_K) str(["main", "rear"][k], " ", jc_len(k) + jt_y0(k) - jc_y0(k), " mm long")],
+             ", rod bore ", [for (k = JC_K) joiner_d(k) + 0.2], " mm: fills the spar's tunnel through the side wall (from |Y| ", [for (k = JC_K) jt_y0(k)],
+             " to the plate behind the root face) and reaches ", [for (k = JC_K) jt_y0(k) - jc_y0(k)], " mm into the cavity as a socket, open at the top (", JC_T, " mm walls, ", JC_G,
+             " mm round the sleeve): push each collar along its rod into the tunnel from the cavity and glue it to the walls and against the plate (0.3 mm gap); then the joiner halves' sleeves go into the sockets (glued)"));
   echo(str("joint X=", body_split, ": ledge ", LG_T, " mm (2 lines) x ", ledge_len, " mm on body_tail into ", BM_ON ? "body_mid" : "body_nose", "'s cavity (open under the hatch slot), ", ledge_clear,
            " mm clearance; ", len(LG_SCREWS), " M2 x 12 self-tapping screws at X ", LG_SCREWS[0][0], ", Y +-", abs(LG_SCREWS[0][1]), " (top, beside the slot) and +-12 (floor) through body_nose's walls (drill ",
            screw_pilot, " mm after fitting)", BM_ON ? str("; body_mid X ", BM_X, " .. ", body_split, ": the same joint to body_nose at X ", BM_X) : ""));
   if (BM_ON) echo(str("body_mid joint: ", BM_ROOM[0], " mm to the hatch's magnets and screws, ", BM_ROOM[1], " mm behind hatch_nose's hook plate -> ", ok(BM_ROOM[0] >= 0 && BM_ROOM[1] >= 0, "DOES NOT FIT")));
-  echo(str("channels (rib ends cradle the rod, through the side wall into the cavity): main spar X ", spar_pt_ac(0, 0)[0], " .. ", spar_pt_ac(0, -body_wall)[0],
-           ", rear spar X ", spar_pt_ac(1, 0)[0], " .. ", spar_pt_ac(1, -body_wall)[0], ", slit-free radius ", [sp_r(0), sp_r(1)], " +- ",
-           [ch_dz(CHANNELS[0]), ch_dz(CHANNELS[1])], " mm vertical", FREE ? "" : "; ",
+  echo(str("channels (through the side wall into the cavity): main spar X ", spar_pt_ac(0, 0)[0], " .. ", spar_pt_ac(0, -body_wall)[0],
+           ", rear spar X ", spar_pt_ac(1, 0)[0], " .. ", spar_pt_ac(1, -body_wall)[0], FREE ? "" : "; ",
            FREE ? "" :
            FS ? str("servo dome bore on the hinge axis from the case top |Y| ", FS_O[1], " to the face (X ", fs_ax(bw)[0], ", Z ", fs_ax(bw)[2], "), ", 2*FS_DR, " mm (V)")
               : str("servo lead X ", CAB_X, ", Z ", CAB_Z, ", ", cable_d, " mm")));
@@ -350,8 +350,8 @@ module report_fuselage() {
              " (vertical in body_tail's print, 45 deg ends); the base's ridge seats in it and fixes Y"));
   echo(str("keel cut (the fuselage's top centre-line butt joint, slit ", slit_w, " mm): ", keel_stagger > 0 ? str("staggered +-", keel_stagger,
            " mm in Y on alternate layers (each layer's joint lies on the solid wall of the layers above and below; straight over the fin slot)") : "straight"));
-  if (body_ribs) echo(str("fuselage rib grid: the wing's ", ribgrid, " mm diagonal grid continued across the root face; slits from both skins to the mid band (",
-           BR_B, " mm bridge) and from the skin to a bridge short of the single cavity line (", body_wall, " mm wall)"));
+  if (body_ribs) echo(str("fuselage rib grid: the wing's ", ribgrid, " mm diagonal grid continued across the root face; slits in the top and floor wall from the cavity to ",
+           BR_B, " mm short of the outer skin, which stays smooth; in the side walls one level web from the cavity to the root face (", body_wall, " mm wall)"));
 }
 // fin, winglets, motor mount, fuselage outline checks
 module report_tail() {

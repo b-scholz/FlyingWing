@@ -208,13 +208,15 @@ def main():
         st.append(("Wing servos", "Glue `servo_box` into the bay, fit the servo, screw on `servo_cover`; glue `servo_horn` "
                    "onto the horn pad and connect the pushrod (lengths in the bill of materials) with servo and elevon centred."))
     st.append(("Spar joiner", "Inside `body_tail` through the hatch slot: "
+               + ("push each `joiner_collar` along its rod's hole into the side wall from inside, its socket's open side up, and glue it in (a rod "
+                  "through it lines it up); " if any(p == "joiner_collar" for p, _ in v["ALL_PARTS"]) else "")
                + ("glue `joiner_base` onto the cavity floor (ridge in the floor's V-groove); " if T("JB_FLOOR") else
                   "`joiner_base` hangs under the halves (hold it in place while the glue cures); ") + "lower each `joiner` half on edge through the slot, turn it flat and slide it outboard onto "
-               "the base until its sleeve sits against the side wall in the locating grooves; "
+               "the base until its sleeve sits against the side wall in the locating grooves" + (" and in the collars' sockets" if any(p == "joiner_collar" for p, _ in v["ALL_PARTS"]) else "") + "; "
                + ("coat the undersides of the sleeves' outer feet and the cavity floor under them well with epoxy (this joint "
                   "carries the wing's load into the fuselage); " if T("JP_ON") else "") + "glue the feet and the centre "
                "butt, drive the joiner screws, then push the spars in from the root faces to align the sleeves before the "
-               "epoxy cures." + (" Glue the `joiner_collar`s onto the sleeve mouths at the side walls." if any(p == "joiner_collar" for p, _ in v["ALL_PARTS"]) else "")))
+               "epoxy cures."))
     fus = [] if T("FREE") and not T("motor") else ["Fit the electronics (positions in the bill of materials)."]
     if any(v.get("ar_on") or []):
         fus.append(f"Glue the {v['align_rod'][0]:g} mm alignment rods (pins) into one part of each fuselage joint; they slide into the other part's channels.")

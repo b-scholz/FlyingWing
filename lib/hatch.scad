@@ -189,13 +189,13 @@ module hook_plate() let(t = hatch_hook[1])
 // (its top 0.3 mm into the plug where under it: the plug's bottom follows the same ceiling sampled at other y, two
 // coplanar faces would leave hairline gaps between them - loose slivers of loop in the print)
 function ht_yi(X) = let(yo = max(0.1, ht_wo(X) - hatch_clear), wi = ht_wi(X) - hatch_clear) wi > 0.1 ? min(wi, yo - 0.05) : 0;
-// rib grid: the fuselage's diagonal slits from the top and from the bottom (plug / flange underside) to a band
-// in the middle of the flange; none around the pockets nor over the hook plate
+// rib grid: the fuselage's diagonal slits from below (plug / flange underside) to a bridge short of the skin, which stays smooth;
+// none around the pockets nor over the hook plate
 module ht_slits(xa, xb) difference() {
   br_grid(xa, xb);
   ring_loft(x_seq(xa - 1, xb + 1, 0, HT_BP), function(X) let(Xc = min(max(X, HT_XO + 0.1), HT_X1 + HT_E - 0.1),
-      w = max(0.5, ht_wo(Xc) + 1), ys = [for (j = [0:HM]) -w + 2*w*j/HM], m = [for (y = ys) sec_up_in(Xc, y, ht_fd(Xc)/2, b_ye(Xc))])
-    concat([for (j = [0:HM]) [ys[j], m[j] - BR_B/2]], [for (j = [HM:-1:0]) [ys[j], m[j] + BR_B/2]]));
+      w = max(0.5, ht_wo(Xc) + 1), ys = [for (j = [0:HM]) -w + 2*w*j/HM])
+    concat([for (y = ys) [y, sec_up_in(Xc, y, BR_B, b_ye(Xc))]], [[w, 200], [-w, 200]]));
   hatch_pocket_zones();
   translate([HK_X1 - 5, -100, -200]) cube([HK_X0 - HK_X1 + 7, 200, 400]);
 }

@@ -169,26 +169,56 @@ module joiner_base() difference() {
 
 // ---- joiner collars: where the cavity no longer holds the sleeve, the spar's tunnel (lib/body.scad: jt_*) runs on through the
 // side wall to the fused plate behind the root face. The collar fills it (0.3 mm glue gap): V-shaped like the tunnel, the rod
-// bore through it, from the tunnel's mouth (a Y plane, where the sleeve ends 0.2 mm short) to 0.3 mm short of the plate. Pushed
-// along the rod into the tunnel from the cavity and glued to the walls and against the plate before the joiner halves go in;
-// the sleeve butts against it (glued). One part per side holds both collars (main, rear), printed standing on their mouth face.
+// bore through it, to 0.3 mm short of the plate. Inboard of the tunnel's mouth (a Y plane, where the sleeve ends 0.2 mm short) it goes on
+// into the cavity as a socket for the joiner half's sleeve (JC_L long at most, clear of the half's plate and ribs): walls JC_T thick beside and under the
+// sleeve, JC_G from it, as far as the cavity has room; open at the top, so the half goes in from above as well as from inboard, and round
+// the half's foot (joiner_pad), where there is one. Pushed along the rod into the tunnel from the cavity and glued to the walls and
+// against the plate; then the halves go in, glued. One part per side holds both collars (main, rear), printed standing on their plate face.
 JC_K = [for (k = [0, 1]) if (jt_on(k)) k];
-function jc_len(k) = rf_y1(k) - 0.3 - jt_y0(k);
-module joiner_collar_ac(k) difference() {
-  intersection() {
-    rc_bore(k, rc_pt(k, jt_y0(k) - 2), rc_pt(k, rf_y1(k) + 2), jt_r(k) - 0.3, true, 0.4);
-    translate([-500, jt_y0(k), -500]) cube([1000, jc_len(k), 1000]);
-    rc_xcut(k, 0.3);                                         // the tunnel's aft flat (lib/body.scad rc_xa), 0.3 mm glue gap
-    rf_floor(k, jt_y0(k) - 2, rf_y1(k), 0.3);                // ... and its 45 deg floor (rf_floor)
+JC_L = 14;
+JC_T = 1.2;
+JC_G = 0.2;
+function jc_len(k) = rf_y1(k) - 0.3 - jt_y0(k);                                                   // in the tunnel
+function jc_y0(k) = min(jt_y0(k) - 1, max(jt_y0(k) - JC_L, joiner_rib_y + joiner_rib + 1, JB_W/2 + 1));   // the socket's inboard end
+// the sleeve's outline grown by g between |Y| ya and yb, its flat top at JOINER_T + t
+module jc_sleeve(k, g, ya, yb, t = 0) let(r = joiner_r(k) + g, e = 2*r) intersection() {
+  hull() {
+    cyl_between(rc_pt(k, ya - e), rc_pt(k, yb + e), 2*r, $fn = 48);
+    for (y = [ya - e, yb + e]) let(p = rc_pt(k, y)) translate([p[0] - r, y, JOINER_T + t - 1]) cube([2*r, 0.01, 1]);
   }
-  cyl_between(rc_pt(k, jt_y0(k) - 5), rc_pt(k, bw + 5), joiner_d(k) + 0.2, $fn = 32);
+  translate([-500, ya, -500]) cube([1000, yb - ya, 1000]);
 }
-// print: aircraft Y up (the mouth face on the bed), X and -Z in the bed plane; the two collars side by side; left: mirrored
+module jc_socket(k) let(y0 = jc_y0(k), y1 = jt_y0(k), c = JC_G + JC_T) difference() {
+  intersection() {
+    hull() { jc_sleeve(k, c, y0, y1 + 1); jc_sleeve(k, 0, y0, y1 + 1 + c); }                      // (45 deg back to the tunnel's filling: no overhang)
+    jc_cav(-0.3);
+  }
+  jc_sleeve(k, JC_G, y0 - 1, y1, 50);
+  if (JP_ON) hull() for (y = [y0 - 1, y1]) let(p = rc_pt(k, y), r = joiner_r(k) + JC_G) translate([p[0] - r, y, p[2] - 200]) cube([2*r, 0.01, 200]);
+}
+// the cavity d inside its walls (without the locating grooves, with the joint's inset)
+module jc_cav(d) let(xa = JOINER_X0 - 20, xb = JOINER_X1 + 20 + bw*abs(joiner_dir(1)[0])) intersection() {
+  cav_loft(xa, xb, d, false);
+  cav_loft(xa, xb, d);
+}
+module joiner_collar_ac(k) difference() {
+  union() {
+    intersection() {
+      jt_shape(k, jt_r(k) - 0.3, 0.3);                         // the tunnel (lib/body.scad), 0.3 mm glue gap all round
+      for (z = [-0.3, 0.3]) translate([0, 0, z]) rf_skin(k, jt_y0(k) - 2);
+      translate([-500, jt_y0(k), -500]) cube([1000, jc_len(k), 1000]);
+    }
+    jc_socket(k);
+  }
+  cyl_between(rc_pt(k, jc_y0(k) - 5), rc_pt(k, bw + 5), joiner_d(k) + 0.2, $fn = 32);
+}
+// print: aircraft Y down (the plate face on the bed), X and Z in the bed plane; the two collars side by side; left: mirrored
 module joiner_collars_print(sg = 1) mirror([sg < 0 ? 1 : 0, 0, 0])
-  for (j = [0:len(JC_K) - 1]) let(k = JC_K[j], p = rc_pt(k, jt_y0(k)))
-    translate([j*(2*jt_rs(0)*sqrt(2) + 6), 0, 0]) multmatrix([[1, 0, 0, -p[0]], [0, 0, -1, p[2]], [0, 1, 0, -jt_y0(k)], [0, 0, 0, 1]])
+  for (j = [0:len(JC_K) - 1]) let(k = JC_K[j], ye = jt_y0(k) + jc_len(k), p = rc_pt(k, ye))
+    translate([j*(2*jt_rs(0)*sqrt(2) + 10), 0, 0]) multmatrix([[1, 0, 0, -p[0]], [0, 0, 1, -p[2]], [0, -1, 0, ye], [0, 0, 0, 1]])
       joiner_collar_ac(k);
-JC_M = sumv(concat([0], [for (k = JC_K) 2*1.24*jc_len(k)*(PI*pow(jt_r(k) - 0.3, 2) + pow(jt_r(k) - 0.3, 2) - PI/4*pow(joiner_d(k) + 0.2, 2))/1000]));   // g, both sides (solid)
+JC_M = sumv(concat([0], [for (k = JC_K) 2*1.24*(jc_len(k)*(PI*pow(jt_r(k) - 0.3, 2) + pow(jt_r(k) - 0.3, 2) - PI/4*pow(joiner_d(k) + 0.2, 2))
+                                                 + (jt_y0(k) - jc_y0(k))*JC_T*(PI + 2)*joiner_r(k))/1000]));   // g, both sides (solid)
 
 // the assembled joiner (assembly, exploded views)
 module joiner() { joiner_half(1); joiner_half(-1); joiner_base(); for (sg = [-1, 1], k = JC_K) mirror([0, sg < 0 ? 1 : 0, 0]) joiner_collar_ac(k); }

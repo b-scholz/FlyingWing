@@ -78,17 +78,6 @@ function cone_cav(X, d = 0) = let(q = cone_cav_b(X, d)) d > 0 || X <= tail_x || 
                ? min(q[i][1], min([for (a = E_A) let(yt = y - cone_wall*a[0]) if (abs(yt) <= ye) lookup(yt, up) - cone_wall*a[1]]))
                : max(q[i][1], max([for (a = E_A) let(yt = y - cone_wall*a[0]) if (abs(yt) <= ye) lookup(yt, lo) + cone_wall*a[1]]))])
       [for (i = [0:n]) let(k = min(i, n - i), m = (z[k] + z[n - k])/2) [q[i][0], i <= CN_M ? max(z[i], m + 0.02) : min(z[i], m - 0.02)]];
-// mid height of the cone's section at X, y (between its upper and lower surface; clamped to its width)
-function cn_mid(X, y) = let(r = cone_ring(min(max(X, tail_x), CONE_X1)), n = len(r)/2,
-    up = [for (k = [n - 1:-1:0]) [r[k][0], r[k][1]]], lo = [for (k = [n:len(r) - 1]) [r[k][0], r[k][1]]])
-  (lookup(y, up) + lookup(y, lo))/2;
-// band for the side bays' ribs: the fuselage's mid band at the base, blended to the thrust line
-// (as wide as the cone's section there: the Hermite blend bulges past the straight lerp of base and circle, and a slit
-// beyond the band would cut a side tip off as its own loop)
-function cn_band(X) = let(g = cn_h(cn_t(X))[2], W = max(lerp(BASE_Y + 2, cone_d/2 + 2, g),
-                                                        max([for (p = cone_ring(min(max(X, tail_x), CONE_X1))) abs(p[0])]) + 2), ys = [for (j = [0:CN_M]) W*cos(180*j/CN_M)],
-    m = [for (y = ys) cn_mid(X, y)])
-  concat([for (j = [0:CN_M]) [ys[j], m[j] + BR_B/2]], [for (j = [CN_M:-1:0]) [ys[j], m[j] - BR_B/2]]);
 function cn_top(X) = max([for (p = cone_ring(X)) p[1]]);
 CN_BP = concat([tail_x + 2, tail_x + 2 + LG_I, for (k = [1:8]) tail_x + cone_len*k*k/64],
                motor ? [] : concat([for (k = [1:12]) let(X = CONE_X1 + TIP_L*k/12) if (X < TT_XP - 0.2) X],
@@ -105,18 +94,6 @@ module cn_keel() let(cs = x_seq(tail_x - 1, CN_XC, 0, fg_kb()))
   if (keel_stagger <= 0) ring_loft(cs, function(X) cn_keel_ring(0, X));
   else loft(stair_rings(cs, [for (X = cs) [for (p = cn_keel_ring(keel_a(X), X)) [X, p[0], p[1]]]],
                             [for (X = cs) [for (p = cn_keel_ring(-keel_a(X), X)) [X, p[0], p[1]]]], CONE_X2, -1));
-// the rib-free zone round the cavity: beside a cavity that lies above or below the band there (a deep pod's leaning sides) it reaches on to the
-// band, so no piece of slit is closed off between the two (as cz_pt, lib/body.scad)
-function cn_zone(X) = let(q = cone_cav(X, CZ_D), e = BR_B/2 - 0.05)
-  [for (i = [0:len(q) - 1]) let(m = cn_mid(X, q[i][0])) [q[i][0], i <= CN_M ? max(q[i][1], m - e) : min(q[i][1], m + e)]];
-module cn_slits() difference() {
-  br_grid(tail_x, CONE_X1 + 1);
-  ring_loft(x_seq(tail_x - 1, CONE_X1 + 1, 0, CN_BP), function(X) cn_band(X));
-  ring_loft(x_seq(tail_x - 1, CONE_X1 + 1, 0, CN_BP), function(X) cn_zone(X));
-  if (fin) fin_groove_zone(tail_x - 1, CONE_X1 + 1);
-  ar_zone(tail_x, CONE_X1 + 1);
-  ar_end(1, BR_B);
-}
 // ledge (the connector into body_tail): the cone's cavity line continued ledge_len into body_tail's cavity, hat-shaped
 // (flat sides at |Y| LH_Y, lib/fuselage.scad)
 module cn_ledge() let(xa = tail_x - ledge_len, xb = tail_x) difference() {
@@ -295,14 +272,8 @@ module fin_slot() ring_loft(x_seq(FG_X0, CONE_X1 + 1, 0, FIN_BP), function(X) fg
 function fg_s(X) = max(fg_p(X) - BR_B, fg_r(X) - sqrt(2)*BR_B);
 module fin_shell(xa, xb, m = 0) let(x0 = max(xa, FG_X0 - BR_B - m)) if (fin && xb > x0)
   ring_loft(x_seq(x0, xb, 0, concat(FIN_BP, [FG_X0])), function(X) fg_box(fin_sw(max(X, FG_X0)) + BR_B + m, fg_s(X) - m));
-// rib-free zone beside the pocket: no rib slits within |Y| <= FG_W + CZ_D through the whole top wall (down
-// into the cavity), so the webs end a bridge short of the pocket's walls and fuse
-// with them. Ahead of the pocket (print-upward) the zone narrows at rib_taper_angle, so the webs come back from the sides.
-FG_ZW = FG_W + CZ_D;
-FG_L = FG_ZW/TN;
-function fg_zc(X) = X < tail_x ? cav_mid(X) : THR_Z;
-module fin_groove_zone(xa, xb) let(x0 = max(xa, FIN_XE - FG_L), x1 = min(xb, CONE_X1 + 1)) if (x1 > x0)
-  ring_loft(x_seq(x0, x1, 0, [FIN_XE]), function(X) fg_box(max(0.05, FG_ZW - max(0, FIN_XE - X)*TN), fg_zc(X)));
+// no ribs within |Y| <= FG_ZW (bodyribs.scad): their webs grow beside the pocket's walls
+FG_ZW = FG_W + BR_B;
 // the pocket's extra lines below the cavity's ceiling (2 sides, 2 lines): mass (g)
 FG_M = !fin ? 0 : sumv([for (q = FG_S) max(0, fin_cav(q[0])[1] - fg_s(q[0]))])/len(FG_S)*(FIN_XTE - FIN_XE)*4*body_lw*rho_body/1000;
 // vase fin: shell (1 line) + rib webs (2 lines, web area = section area x 2 sqrt2 / fin_ribgrid), rho_wing

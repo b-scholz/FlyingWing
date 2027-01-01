@@ -213,3 +213,9 @@ def test_broken_lets_a_speck_pass_in_one_layer_but_not_in_a_row():
     assert CP.broken(row(1, 2, 1, 2, 2, 1), [0, 0.5, 0, 0.5, 0.5, 0]) == []
     assert len(CP.broken(row(1, 2, 1), [0, 5.0, 0])) == 1
     assert len(CP.broken(row(1, 2, 2, 2), [0, 0.5, 0.5, 0.5])) == 3
+
+
+def test_shrink_passes_over_lines_between_outlines():
+    from shapely.geometry import GeometryCollection, LineString
+    g = GeometryCollection([box(0, 0, 10, 10), LineString([(12, 0), (15, 0)])])
+    assert abs(CP.shrink(g, 0.3).area - 9.4**2) < 1e-6

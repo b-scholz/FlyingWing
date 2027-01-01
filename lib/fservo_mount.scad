@@ -99,7 +99,7 @@ module fs_bay(g = 0) if (FS) both_sides() intersection() {
   else cube(4000, center = true);
 }
 // Webs under a level floor: near the base there may be no room for the point, and the bay's wall line would span more than a bridge
-// from the cavity to the bay's outboard end. Rib slits from both skins to the band, from the print bed up to the floor: one under
+// from the cavity to the bay's outboard end. Slits across the side wall's web (bodyribs.scad), a bridge short of both skins, from the print bed up to the floor: one under
 // the bay's outboard wall, the others FS_WEB apart at most, carry it.
 FS_WEB = 7.5;
 FS_BRG = 8;                                                      // (a shorter stretch of wall line is a bridge: no webs)
@@ -107,10 +107,9 @@ FS_FC = !FS ? 0 : let(p = fs2a([FS_X1, -FS_LIP, 0])) min(fs_cw(p[0], p[2]), cav_
 FS_FY = !FS ? [] : let(y1 = fs2a([FS_X1, -FS_LIP, 0])[1] + slit_w, w = y1 - FS_FC, n = ceil(w/FS_WEB))
   fs_bt() != undef || w <= FS_BRG ? [] : [for (k = [0:n - 1]) y1 - k*w/n];
 FS_FX = !FS ? 0 : min([for (e = [-1, 1]) fs2a([FS_X1, -FS_LIP, FS_BZ + e*FS_BH])[0]]);          // the level floor's X: the lowest layer all of it opens in
-module fs_bay_webs() if (len(FS_FY)) let(x0 = FS_FX) difference() {
-  both_sides() for (y = FS_FY) translate([x0, y - slit_w/2, -500]) cube([tail_x - x0 + 1, slit_w, 1000]);
-  b_band(x0 - 1, tail_x + 1, true);
-}
+module fs_bay_webs() if (len(FS_FY)) both_sides() for (y = FS_FY)
+  ring_loft(x_seq(FS_FX, tail_x + 1, 0), function(X) let(Xc = min(X, tail_x), ye = b_ye(Xc), a = sec_lo_in(Xc, y, BR_B, ye), b = sec_up_in(Xc, y, BR_B, ye))
+    [[y + slit_w/2, a], [y + slit_w/2, b], [y - slit_w/2, b], [y - slit_w/2, a]]);
 module fs_report0() if (FS) {
   echo(str("fuselage servos (servo ", FSV_SIZE, ", ", FSV_MASS, " g): in its cradle in a bay of body_tail's pod, output shaft ON the hinge axis, case ",
            fservo_case_aft ? "aft" : "ahead", " of the shaft, case top at |Y| ", FS_O[1], " (X ", FS_O[0], ", Z ", FS_O[2], "), turned ", atan2(FS_EY[0], FS_EY[1]),
@@ -328,11 +327,6 @@ module st_cut(p, r, d0, d1) let(a = 2*r + 1) intersection() {
 module st_sockets() if (ST_ON) both_sides() for (p = ST_PTS) {
   st_cut(p, ST_RP, ST_SD, 1);
   for (r = ST_RR) difference() { st_cut(p, r + slit_w/2, ST_SD + 0.3, 1); st_cut(p, r - slit_w/2, ST_SD + 1.3, 2); }
-}
-// (in the ceiling: only there, not down to the steep floor beside the slot, where it would cut a rib off over its whole height)
-module st_zones() if (ST_ON) both_sides() for (p = ST_PTS) intersection() {
-  st_foot(p, ST_RB + 1.5);
-  translate([-500, -500, p[2] + (ST_UP ? -10 : -492)]) cube([1000, 1000, 500]);        // (the floor only, not the hatch slot's edge)
 }
 // drop bay: the servos and their cradles beside the slot (the payload falls between them). Plan gap of a point [X, |Y|] to the
 // slot through the floor, the least of the bay's inboard mouth and the cradle's end

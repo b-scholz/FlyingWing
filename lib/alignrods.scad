@@ -45,7 +45,7 @@ function ar_fits(j, X) = let(y = ar_y(j), z = ar_z(j), o1 = ring_ud(ar_out(j, X)
                              o0 = ring_ud(ar_out(j, X), y), w = ar_cw(j, X, z))
   min(o1[0], o0[0]) - z >= AR_R + 1.0 && z - max(o1[1], o0[1]) >= AR_R + 1.0 && (ar_boss_on(j) || y - AR_R - w >= 0.8) && ar_ch_gap(X, y, z) >= AR_R + 1.5;
 // from the channel's axis at X to the nearest bore across the fuselage (spar tubes, pushrods, leads): a deep hole would run into it
-function ar_ch_gap(X, y, z) = min([99, for (c = CHANNELS) let(t = (y - c[0][1])/(c[1][1] - c[0][1])) if (t >= 0) let(p = ch_pt(c, t)) norm([X - p[0], z - p[2]]) - c[2]]);
+function ar_ch_gap(X, y, z) = min([99, for (c = CHANNELS) let(t = (y - c[0][1])/(c[1][1] - c[0][1])) if (t >= 0) let(p = ch_pt(c, t), a = abs(X - p[0]), b = abs(z - p[2])) (a > b ? (a + b)/sqrt(2) : norm([a, b])) - c[2]]);   // (V-shaped fore and aft)
 // At the tail joint body_tail's cavity widens forward of the cone's ledge and the cone's cavity aft of its base (45 deg): a
 // straight channel beside the narrow joint would come out into them a few mm from it. There the wall is kept round the
 // channel: a boss (AR_R + 1.0: 2 fused lines round the hole, the cavity's line wrapping round it, vertical in the prints) is
@@ -88,6 +88,13 @@ module ar_channel(j, g = 0) let(y = ar_y(j), z = ar_z(j), xa = AR_XJ[j] - AR_L[j
   for (sg = [-1, 1]) mirror([0, sg < 0 ? 1 : 0, 0]) {
     translate([xa, y, z]) rotate([0, 90, 0]) cylinder(r = r, h = xb - xa, $fn = g > 0 ? 16 : 20);
     translate([xa, yc, z - max(slit_w, 2*g)/2]) cube([xb - xa, y - yc, max(slit_w, 2*g)]);
+    // body_tail prints nose up: the aft end of its holes (as body_mid) at the joint ahead is their floor. It starts at the cavity and grows outward at 45 deg
+    // (in one layer the hole's line would hang over the hollow wall)
+    if (!ar_boss_on(j)) let(w = max(slit_w, 2*g), yi = min(ar_cw(j, xb, z), ar_cw(j, xb + 3, z)) - 0.5) hull() {
+      translate([xb - 0.02, y, z]) rotate([0, 90, 0]) cylinder(r = r, h = 0.02, $fn = g > 0 ? 16 : 20);
+      translate([xb - 0.02, yc, z - w/2]) cube([0.02, 0.02, w]);
+      translate([xb + max(0, y + AR_R - yi) + g, min(yc, yi - 1), z - w/2]) cube([0.02, max(0.02, yi - yc), w]);
+    }
   }
 // body_end prints tip down: the channel's aft end is the floor of its void, and aft of the joint the cone's cavity narrows
 // away from the straight slit. There the slit reaches in to 1 mm inside the cavity's line at every X, and its aft end
@@ -111,10 +118,6 @@ module ar_end(j, g = 0) if (AR_ON && ar_on(j) && ar_boss_on(j)) let(xs = ar_end_
   for (sg = [-1, 1]) mirror([0, sg < 0 ? 1 : 0, 0]) for (k = [0:len(xs) - 2]) hull() { ar_end_slice(j, xs[k], g); ar_end_slice(j, xs[k + 1], g); }
 module ar_voids(xa, xb) if (AR_ON) for (j = AR_J) if (ar_on(j)) intersection() {
   ar_channel(j);
-  translate([xa, -500, -500]) cube([xb - xa, 1000, 1000]);
-}
-module ar_zone(xa, xb) if (AR_ON) for (j = AR_J) if (ar_on(j)) intersection() {
-  ar_channel(j, BR_B);
   translate([xa, -500, -500]) cube([xb - xa, 1000, 1000]);
 }
 // the rods themselves (assembly / exploded views): joint j, both sides, align_rod[0] in diameter, 1 mm shorter than the channels
