@@ -23,7 +23,7 @@ ALLOWED = {
 # fuselage and the cone sections, while the parts' modules (body.scad, tailcone.scad) cut the channels - used only
 # inside modules (resolved at call time, after every top-level variable)
 for _f in ("body.scad", "tailcone.scad"):
-    for _n in ("AR_L", "ar_bosses", "ar_voids", "ar_zone", "ar_end"):
+    for _n in ("AR_L", "ar_bosses", "ar_voids", "ar_end"):
         ALLOWED[(_f, _n)] = "alignment rod channels: used inside the part modules only (resolved at call time)"
 ALLOWED.update({
     ("body.scad", "jb_groove"): "the joiner base's floor groove (joiners.scad needs the fuselage cavity); used inside "
@@ -31,11 +31,14 @@ ALLOWED.update({
     ("body.scad", "st_sockets"): "the PLA servo cradles' screw sockets (fservo_mount.scad needs the fuselage); used inside "
                                  "the body part modules only",
     ("joiners.scad", "rl_pilots"): "release_mount's screws in the joiner base (release.scad needs the base); used inside the part module only",
-    ("body.scad", "st_zones"): "the servo cradles' slit-free zones; used inside the body part modules only",
+    ("body.scad", "br_slits"): "the rib slits (bodyribs.scad keeps them clear of everything in the wall, so it comes after all of it); "
+                               "used inside the body part modules only",
+    ("tailcone.scad", "cn_slits"): "as br_slits; used inside body_end() only",
     ("body.scad", "fs_bay_webs"): "the webs under that bay's floor (fservo_mount.scad); used only inside body_tail()",
     ("body.scad", "fs_bay"): "the fuselage servos' bay (fservo_mount.scad: its aft end needs the cavity and the skin over it); "
                               "used inside the body part modules only",
     ("body.scad", "fs_seat"): "the wall built up to the fuselage servos' case tops (fservo_mount.scad); used only inside body_tail()",
+    ("body.scad", "fs_cw"): "as fs_cav_a, at a height (fservo_mount.scad)",
     ("body.scad", "fs_cav_a"): "the cavity's width with those seats (fservo_mount.scad); used only in functions called from the part modules",
     ("fuselage.scad", "FIN_XE"): "the keel stops beside the fin (tailcone.scad); keel_a() is called only from the keel "
                                   "modules, at call time",
@@ -44,7 +47,7 @@ ALLOWED.update({
     ("fuselage.scad", "FIN_XR"): "as FIN_XE",
     ("fuselage.scad", "fg_s"): "as FIN_XE (the keel reaches below the fin's pocket)",
 })
-for _n in ("FG_X0", "fin_slot", "fin_shell", "fin_groove_zone"):
+for _n in ("FG_X0", "fin_slot", "fin_shell"):
     ALLOWED[("body.scad", _n)] = "the fin's pocket in body_tail (tailcone.scad): used inside the part modules only (resolved at call time)"
 
 def strip(s):

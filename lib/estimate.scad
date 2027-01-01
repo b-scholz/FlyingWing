@@ -35,8 +35,8 @@ function sec_est(rf, s0, s1_, nwebs, k, hl = [], ns = 8, nose = true) =
       mtot = sumv(dm))
   [mtot - cut*rho_wing/1000, mx/mtot];
 
-// fuselage: skin (1 line) + cavity wall (1 line) + rib grid in the wall (web area = section
-// area outside the cavity zone x 2 sqrt2 / ribgrid, 2 lines) + the two vase floors (joint face of
+// fuselage: skin (1 line) + cavity wall (1 line) + rib grid in the top and floor wall (web area = section
+// area outside the cavity, over its width, x 2 sqrt2 / ribgrid, 2 lines) + the side walls' web + the two vase floors (joint face of
 // body_nose, base of body_tail, 0.8 mm) + the ledge + the hatch: [mass g, X of the centroid, web area mm2, hatch g]
 B_XM = [for (j = [0:47]) lerp(X_NOSE, tail_x, (j + 0.5)/48)];
 // hatches (vase): shell (1 line) + rib webs (2 lines, web area = section area x 2 sqrt2 / ribgrid) + the hook
@@ -46,8 +46,8 @@ HT_EST = let(n = 36, dx = (HATCH_XS[1] - HATCH_XS[0])/n,
                     [X, (perim(r)*body_lw + area2d(r)*2*sqrt(2)/ribgrid*2*body_lw)*dx*rho_body/1000]],
              pl = 2*sumv([for (j = [0:9]) hk_w(lerp(HK_X1, HK_X0, (j + 0.5)/10))])*hatch_hook[0]/10*hatch_hook[1]*rho_body/1000)
   [sumv([for (e = m) e[1]]) + pl, sumv([for (e = m) if (e[0] < hatch_split) e[1]]) + pl];
-function body_slice(X) = let(cv = X >= CAV_X0, r = f_ring(X), c = cv ? cav_ring(X, 0, cav_ins(X)) : [], z = cv ? cav_ring(X, CZ_D, cav_ins(X)) : [],
-    web = body_ribs ? max(0, area2d(r) - (cv ? area2d(z) : 0))*2*sqrt(2)/ribgrid : 0)
+function body_slice(X) = let(cv = X >= CAV_X0, r = f_ring(X), c = cv ? cav_ring(X, 0, cav_ins(X)) : [], z = cv ? cav_ring(X, BR_B, cav_ins(X)) : [], ye = b_ye(X),
+    web = body_ribs && cv ? let(a = c[0][0]) max(0, area2d(r) - area2d(z))*min(1, a/ye)*2*sqrt(2)/ribgrid + 2*max(0, ye - BR_B - a) : 0)
   [perim(r)*body_lw + (cv ? perim(c)*body_lw : 0) + web*2*body_lw, web];
 BODY_EST = let(dx = (tail_x - X_NOSE)/48, q = [for (X = B_XM) body_slice(X)],
                m = [for (e = q) e[0]*dx*rho_body/1000],

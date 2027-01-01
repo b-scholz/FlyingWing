@@ -56,7 +56,7 @@
 //                 controls      elevon and flaperon parts
 //    fuselage     fuselage      fuselage shape, cavity, keel cut, ledge geometry, rib grid in plan
 //                 hatch         access hatch, flush hatches, magnets
-//                 body          wall rib grid, side-wall bores and caps, body_nose / body_tail
+//                 body          side-wall bores and caps, body_nose / body_tail
 //                 joiners       spar joiner
 //                 payload       payload in the drop bay: model and fit
 //                 release       payload release: servo, wire, strap mount, the door's latch
@@ -65,6 +65,7 @@
 //                 fservo_mount  fuselage servos in the cavity: fits, servo cradles
 //                 winglet       winglets (stub, bend, winglet)
 //    analysis     estimate      area, MAC, NP, CG, mass, L/D, stability
+//    fuselage     bodyribs      rib grid of the fuselage parts (slits from the cavity, smooth skin; clear of everything above)
 //    output       assembly      assembly and exploded view
 //                 exploded_drive  fuselage servo installation view
 //                 exploded_flap   wing servo installation view
@@ -116,6 +117,7 @@ include <alignrods.scad>
 include <fservo_mount.scad>
 include <winglet.scad>
 include <estimate.scad>
+include <bodyribs.scad>
 include <assembly.scad>
 include <exploded_drive.scad>
 include <exploded_flap.scad>

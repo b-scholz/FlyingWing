@@ -81,18 +81,6 @@ module dm_footprint(m, r) for (sg = [-1, 1])
            for (k = [24:-1:0]) let(d = r*sqrt(2)*(k/12 - 1)) [m + d, sg*DM_Y - hm_half(d, r)]]);
 module drop_pocket_zones() if (DR_ON) for (m = DR_MAGS) translate([0, 0, -200]) linear_extrude(height = 400) dm_footprint(m, HM_R + 1.5);
 
-// the same in the fuselage's floor wall only (up to the section's mid line, inside the cavity there), and ahead of each pocket's point - print-upward -
-// shrinking toward the cavity's line at 45 deg: the rib that ends there grows in from the skin instead of standing over the point at the wall's full
-// height in one layer (shrinking to the middle of the wall, it left a piece of slit closed off beside the cavity, which a vase print leaves out)
-module drop_pocket_wall_zones() if (DR_ON) for (m = DR_MAGS) let(r = HM_R + 1.5, ap = m - r*sqrt(2), zt = b_mid(m, DM_Y)) {
-  intersection() { translate([0, 0, zt - 400]) linear_extrude(height = 400) dm_footprint(m, r); translate([m - 100, -200, -400]) cube([200, 400, 400 + zt]); }
-  for (sg = [-1, 1]) let(f = function(y) let(yy = min(y, cav_a(ap) - 0.5)) (b_lo(ap, y) + cav_floor(ap, yy))/2, D = min(12, max(1, (cav_floor(ap, min(DM_Y, cav_a(ap) - 0.5)) - b_lo(ap, DM_Y))/2 + 1)))
-    hull() {
-      translate([ap - 0.05, sg*DM_Y, f(DM_Y)]) cube([1, 1, 2*D], center = true);
-      for (e = [-1, 1]) let(d = 2*D + 0.5, g = function(y) cav_floor(ap, min(y, cav_a(ap) - 0.5))) translate([ap - 2*D, sg*(DM_Y + e*d), g(DM_Y) + e*(f(DM_Y + 2) - f(DM_Y - 2))/4*d]) cube([0.05, 0.1, 0.4], center = true);
-    }
-}
-
 // ---- the door (aircraft frame): flange (outer outline, DR_F) + plug (inner outline, up to the cavity floor + drop_clear),
 // drop_clear inside the slot (also short of the square aft end); one vase loop per (Y, Z) layer
 function dr_ring(X) =
@@ -110,23 +98,23 @@ function dr_ring(X) =
 module drop_plate() let(t = drop_hook[1])
   ring_loft(x_seq(DK_X1, DK_X0, 0, [DK_X0 - t]), function(X) let(w = dk_w(X), tt = max(0.02, min(t, DK_X0 - X)),
       ys = [for (j = [0:HM]) w - 2*w*j/HM])
-    concat([for (j = [HM:-1:0]) [ys[j], dr_floor(X, ys[j]) + drop_clear - 0.01]], [for (y = ys) [y, dr_floor(X, y) + drop_clear + tt]]));
-// rib grid: the fuselage's diagonal slits from the skin and from the plug to a band in the middle of the flange; none around
+    concat([for (j = [HM:-1:0]) [ys[j], dr_floor(X, ys[j]) + drop_clear - (abs(ys[j]) < dr_wi(X) - drop_clear - 0.1 ? 0.3 : 0.01)]], [for (y = ys) [y, dr_floor(X, y) + drop_clear + tt]]));
+// rib grid: the fuselage's diagonal slits from the plug's (flange's) top to a bridge short of the skin, which stays smooth; none around
 // the pockets nor under the pivot plate
 module dr_slits(xa, xb) difference() {
   br_grid(xa, xb);
   ring_loft(x_seq(xa - 1, xb + 1, 0, DR_BP), function(X) let(Xc = min(max(X, DR_XO + 0.1), DR_X1 + DR_E - 0.1),
-      w = max(0.5, dr_wo(Xc) + 1), ys = [for (j = [0:HM]) -w + 2*w*j/HM], m = [for (y = ys) sec_lo_in(Xc, y, dr_fd(Xc)/2, b_ye(Xc))])
-    concat([for (j = [0:HM]) [ys[j], m[j] - BR_B/2]], [for (j = [HM:-1:0]) [ys[j], m[j] + BR_B/2]]));
+      w = max(0.5, dr_wo(Xc) + 1), ys = [for (j = [0:HM]) w - 2*w*j/HM])
+    concat([[-w, -400], [w, -400]], [for (y = ys) [y, sec_lo_in(Xc, y, BR_B, b_ye(Xc))]]));
   drop_pocket_zones();
   translate([DK_X1 - 5, -100, -200]) cube([DK_X0 - DK_X1 + 7, 200, 400]);
   // none in the flange beside the plug: on a rounded belly it climbs the steep sides, where a vertical slit runs along it
   // and cuts a sliver off
   for (sg = [-1, 1]) translate([xa - 2, sg > 0 ? DR_W - 2*body_lw : -200 - DR_W + 2*body_lw, -200]) cube([xb - xa + 4, 200, 400]);
-  // (that limit widens from the plug's top down to the band, as lib/planform.scad's wall_stop: a slit that comes in from it starts at the
+  // (that limit widens from the plug's top down, as lib/planform.scad's wall_stop: a slit that comes in from it starts at the
   // plug's top and grows, instead of standing there at the steep side's full height in one layer)  (not over the first 3 mm: the plug grows on the ribs there)
   for (sg = [-1, 1]) ring_loft(x_seq(max(xa - 1, DR_XO + 0.1), min(xb + 1, DR_X1 - 3), 0, DR_BP), function(X) let(y0 = DR_W - 2*body_lw,
-      M = function(y) sec_lo_in(X, y, dr_fd(X)/2, b_ye(X)), T = function(y) max(M(y), dr_floor(X, y) + drop_clear), L = WALL_K*30, K = 16,
+      M = function(y) sec_lo_in(X, y, BR_B, b_ye(X)), T = function(y) max(M(y), dr_floor(X, y) + drop_clear), L = WALL_K*30, K = 16,
       r = concat([[y0 + 0.5, T(y0) + 0.05]], [for (k = [0:K]) let(y = y0 - L*pow(k/K, 1.5)) [y, max(M(y), T(y) - (y0 - y)/WALL_K) + 0.02]],
                  [for (k = [K:-1:0]) let(y = y0 - L*pow(k/K, 1.5)) [y, M(y) - 0.02]], [[y0 + 0.5, M(y0) - 0.02]]))
     sg > 0 ? r : [for (k = [len(r) - 1:-1:0]) [-r[k][0], r[k][1]]]);

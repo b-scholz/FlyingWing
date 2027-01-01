@@ -194,6 +194,8 @@ def shrink(g, d):
         return s
     tips = []
     for q in getattr(g, "geoms", [g]):
+        if q.geom_type != "Polygon":                    # (two outlines that only touch leave a line or a point)
+            continue
         q = orient(q)                                   # material on the left of every ring
         for ring in [q.exterior, *q.interiors]:
             P = np.asarray(ring.coords)[:-1]
