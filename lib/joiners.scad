@@ -176,7 +176,7 @@ JC_K = [for (k = [0, 1]) if (jt_on(k)) k];
 function jc_len(k) = rf_y1(k) - 0.3 - jt_y0(k);
 module joiner_collar_ac(k) difference() {
   intersection() {
-    rc_bore(k, rc_pt(k, jt_y0(k) - 2), rc_pt(k, rf_y1(k) + 2), jt_r(k) - 0.3, true);
+    rc_bore(k, rc_pt(k, jt_y0(k) - 2), rc_pt(k, rf_y1(k) + 2), jt_r(k) - 0.3, true, 0.4);
     translate([-500, jt_y0(k), -500]) cube([1000, jc_len(k), 1000]);
     rc_xcut(k, 0.3);                                         // the tunnel's aft flat (lib/body.scad rc_xa), 0.3 mm glue gap
     rf_floor(k, jt_y0(k) - 2, rf_y1(k), 0.3);                // ... and its 45 deg floor (rf_floor)
