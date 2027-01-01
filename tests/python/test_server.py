@@ -95,6 +95,8 @@ def test_put_design(srv):
     assert call(base, "/api/designs/new1", "PUT", {"text": "a = 2;", "overwrite": True})[0] == 200
     assert call(base, "/api/designs/bad.name", "PUT", {"text": "a = 1;"})[0] == 400
     assert call(base, "/api/designs/x", "PUT", {"text": "  "})[0] == 400
+    st, r = call(base, "/api/designs/newer", "PUT", {"text": "include <not_here.scad>\ninclude <../airfoils/nor_this.scad>\n"})[:2]
+    assert st == 400 and "not_here.scad, nor_this.scad" in str(r) and "git pull" in str(r)      # a page newer than the folder
     assert call(base, "/api/designs/loop", "PUT", {"text": "include <loop.scad>\n"})[0] == 400
     req = urllib.request.Request(base + "/api/designs/y", data=b"a=1", method="PUT", headers={"Content-Type": "text/plain"})
     with pytest.raises(urllib.error.HTTPError) as e:

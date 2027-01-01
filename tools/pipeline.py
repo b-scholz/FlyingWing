@@ -331,6 +331,8 @@ def plan(design, new, a):
     # a free-flying design has no control surfaces: the tools that model them stay out; what remains: balance, parts, checks, documents
     free = D.is_free(ab(design))
     if free:
+        print("free flying: this run balances, checks and documents the design; the vortex-lattice optimiser, FEM and flutter tools need control surfaces "
+              "and are left out (the browser's own optimiser works on it)", flush=True)
         drop = {"before_vlm", "before_flutter", "shape", "structure", "refit", "vlm", "fem", "flutter", "rods", "holes", "robust", "flight", "loaded", "service", "controller"}
         S = [s for s in S if s.name not in drop]
         for s in S:
