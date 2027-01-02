@@ -27,7 +27,7 @@ Protocol (JSON bodies; errors: {"error": text} with a 4xx / 5xx status)
   GET  /api/outputs/<name>            [{path, size, mtime}] under output/<name>/ (report/, stl/)
   GET  /out/<name>/<path>             a file of output/<name>/ (report.html and its images, build.html, *.md, *.stl ...)
 
-Task run: tools/pipeline.py, the page's Run button (args: --no-optimise, --keep-shape, --to NAME, --rounds N, --no-pictures). It needs only
+Task run: tools/pipeline.py, the page's Run button (args: --no-optimise, --keep-shape, --to NAME, --rounds N, --no-pictures, --cfd [coarse|medium], --films). It needs only
 Python and Node.js; its documents are in output/<new>/report/ and in output/<new>/<new>_documents.zip.
 Single tasks: report-txt, stl, check, report, all, build-guide, renders, vlm, fem, propulsion (make targets with
 DESIGN=designs/<name>.scad), optimize, optimize-vlm (the optimisers with the design's optimize_args first; args are
@@ -56,6 +56,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import openfoam as OF  # noqa: E402
 from design_io import title_of as design_title  # noqa: E402
 from pipeline import new_name  # noqa: E402
 
@@ -71,6 +72,7 @@ MAKE_TASKS = {"report-txt": "the OpenSCAD design report (report.txt)", "stl": "e
               "renders": "assembly and exploded-view renders", "vlm": "vortex-lattice analysis", "fem": "structural analysis",
               "propulsion": "motor / prop / battery selection", "avl": "AVL check: spiral, Dutch roll, tip stall (avl.md)",
               "xfoil": "XFOIL check of the NeuralFoil polars (xfoil.md)",
+              "cfd": "polars of the whole aircraft with OpenFOAM, 15 minutes or so (cfd.md)",
               "robustness": "robustness to CG, twist, Re and Ncrit errors (robustness.md)",
               "loaded": "loaded shape (elastic twist, flexible NP) and body-freedom flutter (loaded.md)"}
 TOOL_TASKS = {"run": ("tools/pipeline.py", "analyse, optimise, analyse the new design, check the parts, write the documents", "positional"),
@@ -228,7 +230,7 @@ class Jobs:
 
 def tools_found():
     return {"openscad": shutil.which(os.environ.get("OPENSCAD", "openscad")) is not None, "node": shutil.which("node") is not None,
-            "make": shutil.which("make") is not None, "python": sys.version.split()[0],
+            "openfoam": bool(OF.found() and OF.gmsh_found()), "make": shutil.which("make") is not None, "python": sys.version.split()[0],
             "web": os.path.exists(os.path.join(ROOT, "web", "dist", "flyingwing.html"))}
 
 

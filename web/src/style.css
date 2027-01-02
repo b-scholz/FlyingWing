@@ -193,6 +193,7 @@ button.big { font-size: 15px; font-weight: 600; padding: 7px 26px; }
 .pline { display: flex; gap: 10px; margin: 5px 0; } .pline #srvNow { flex: 1; min-width: 0; color: var(--mute); }
 #srvSteps { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 14px; font-size: 12px; color: var(--mute); }
 #srvSteps .running { color: var(--accent); font-weight: 600; } #srvSteps .done { color: var(--ink); } #srvSteps .failed { color: var(--err); }
+.foam small select { font-size: inherit; padding: 0 2px; } .foam:has(input:disabled) { opacity: .55; } .srvcard img { max-width: 100%; height: auto; display: block; margin: 6px 0; }
 .srvcard { border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 4px; padding: 8px 12px; margin: 10px 0; }
 .srvcard.err { border-left-color: var(--err); }
 .srvcard table, #srvOut table { border-collapse: collapse; width: 100%; margin: 6px 0; } #srvOut td { white-space: nowrap; } #srvOut a { color: var(--accent); }

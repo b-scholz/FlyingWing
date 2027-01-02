@@ -215,6 +215,12 @@ def nf_tables(yu, yl, h):
     return {k: v.tolist() for k, v in out.items()}
 
 
+class NoElevons:
+    """stands in for ElevonPolars on a free-flying design: no strip has a control surface, nothing can be trimmed"""
+    def eff(self, d): return d
+    def real(self, de): return de
+
+
 class ElevonPolars:
     """deflected-section polars of a control surface: flag 1 = elevon strips, 2 = flaperon strips"""
     def __init__(self, st, V, nu, nref=5, flag=1):
@@ -347,7 +353,8 @@ class Model:
         sc = self.sc
         self.W = sc["AUW"]/1000*G0
         self.dcm_st = np.array([r[9] - cm_thin(r[4]) for r in self.st])
-        self.el = ElevonPolars(self.st, self.V(sc["cl_design"]), sc["NU"])
+        self.free = not any(r[6] == 1 for r in self.st)
+        self.el = NoElevons() if self.free else ElevonPolars(self.st, self.V(sc["cl_design"]), sc["NU"])
         self.fp = ElevonPolars(self.st, self.V(sc["cl_design"]), sc["NU"], flag=2) if sc.get("flaperon") and flap else None
 
     def V(self, CL, n=1.0):
@@ -412,7 +419,7 @@ class Model:
         L["s"] = dict(y=y, A=R0["strip_A"], c=np.interp(y, Y, [q[2] for q in st]), ii=np.where(body, 0, ii), t=np.where(body, 0, t),
                       kb=np.interp(y, Y, [q[10] for q in st]), dcm=np.interp(y, Y, self.dcm_st),
                       h=np.interp(y, Y, [q[5] for q in st]), side=np.sign(R0["strip_y"]),
-                      el=(y >= sc["bw"] + sc["EL_S0"]) & (y <= sc["bw"] + sc["EL_S1"]),
+                      el=(y >= sc["bw"] + sc["EL_S0"]) & (y <= sc["bw"] + sc["EL_S1"]) & (not self.free),
                       fp=(y >= sc["bw"] + sc.get("FP_S0", 0)) & (y <= sc["bw"] + sc.get("FP_S1", 0)) if sc.get("flaperon") else np.zeros(len(y), bool))
         s = L["s"]; S, M = sc["AREA"], sc["MAC"]
         L["DCM0"] = np.sum(s["dcm"]*s["c"]*s["A"])/(S*M)

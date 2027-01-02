@@ -64,6 +64,15 @@ for (const [m, w] of [["analyse", "reports of"], ["structure", "new design"], ["
   if (!t.includes(w)) fail(`mode ${m}: ${t}`);
 }
 console.log("connected; " + target);
+// OpenFOAM: offered when the server has it, a hint how to get it when not; the boxes reach the run's arguments
+const foam = (await (await fetch(URL0 + "/api/info")).json()).tools.openfoam;
+if (await js(`document.querySelector("#srvCfd").disabled === ${foam} || document.querySelector("#srvFoamHint").hidden !== ${foam}`)) fail("the OpenFOAM option does not fit the server");
+const sent = await js(`(async () => { const real = window.fetch, q = (s) => document.querySelector(s); let body; window.fetch = (u, o) => o?.method === "POST" && /jobs$/.test(u) ? (body = o.body, Promise.reject(new Error("test"))) : real(u, o);
+  const was = q("#srvCfd").disabled; for (const s of ["#srvCfd", "#srvFilms"]) { q(s).disabled = false; q(s).checked = true; } q("#srvCfdLevel").value = "medium"; q("#srvRun").click();
+  for (let i = 0; i < 100 && !body; i++) await new Promise((r) => setTimeout(r, 100));
+  window.fetch = real; for (const s of ["#srvCfd", "#srvFilms"]) { q(s).checked = false; q(s).disabled = was; } return body; })()`);
+if (!/"--cfd","medium","--films"/.test(sent)) fail("OpenFOAM arguments: " + sent);
+console.log(`OpenFOAM option ok (${foam ? "installed" : "not installed here"})`);
 
 // the full run
 await js(`document.querySelector("#srvRun").click(); true`);

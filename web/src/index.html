@@ -126,6 +126,12 @@
           <label><input type="radio" name="srvMode" value="structure"><span><b>Optimise rods and hinges, then analyse</b><small>the wing's shape stays; into a new design</small></span></label>
           <label><input type="radio" name="srvMode" value="analyse"><span><b>Analyse only</b><small>checks and reports of the design as it is</small></span></label>
         </div>
+        <div class="modes two foam" id="srvFoam" role="group" aria-label="OpenFOAM">
+          <label title="polars of the finished design from a Navier-Stokes solution of the whole aircraft, beside those of the lifting line and the vortex lattice"><input type="checkbox" id="srvCfd"><span><b>OpenFOAM polars</b><small>lift, drag, trim of the whole aircraft;
+            mesh <select id="srvCfdLevel" aria-label="mesh of the OpenFOAM polars"><option value="coarse">coarse, + 10 min</option><option value="medium">medium, + 15 min</option></select></small></span></label>
+          <label title="a time-dependent simulation 4 and 9 degrees beyond the calculated stall, as animated GIFs"><input type="checkbox" id="srvFilms"><span><b>Film the stall</b><small>turbulent flow at two high angles of attack, as GIFs; + 20 min</small></span></label>
+        </div>
+        <p class="hint" id="srvFoamHint" hidden></p>
         <div class="bar"><button id="srvRun" class="primary big">Run</button><button id="srvCancel" hidden>Stop</button><span id="srvTarget" class="hint"></span></div>
         <ol id="srvFlow" class="flow" hidden></ol>
         <div id="srvProgress" hidden>

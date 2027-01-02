@@ -12,7 +12,10 @@
 The design itself is not changed. Needs Python (requirements.txt) and Node.js only; desktop OpenSCAD, when it is there, adds the
 pictures of the assembly and the exploded views. AVL and XFOIL are never called (FW_EXTERNAL=0).
 
-usage: tools/pipeline.py designs/x.scad [--to NAME] [--no-optimise | --keep-shape] [--jobs N] [--rounds 2] [--no-pictures]
+With --cfd the polars of the new design are also computed with OpenFOAM (tools/cfd.py), with --films the turbulent flow at two high angles of
+attack is simulated and filmed (tools/cfd_flow.py); both need tools/install_openfoam.py and take 10 to 30 minutes each.
+
+usage: tools/pipeline.py designs/x.scad [--to NAME] [--no-optimise | --keep-shape] [--jobs N] [--rounds 2] [--no-pictures] [--cfd [coarse|medium]] [--films]
 
 Prints the tools' output and, for the server's progress bar, lines "@progress {json}": {pct, phase, phases, running, done, total, left}
 (left: seconds, estimated from the times of earlier runs, output/.times.json). The result: output/<new>/report/run.json, <new>_documents.zip.
@@ -38,7 +41,7 @@ PHASES = ["Current configuration", "Optimisation", "Analysis", "Documents"]
 MARK = "// (made by tools/pipeline.py from "                     # in the new design file: ours, may be written again
 TIMES = os.path.join(ROOT, "output", ".times.json")
 CAM = {"assembly": ("0,0,0,55,0,215,1", 0), "exploded": ("0,0,0,20,0,270,1", 270), "exploded_flap": ("0,0,0,20,0,0,1", 0)}   # (as the Makefile)
-DOCS = re.compile(r"\.(html|pdf|png|csv|param|txt)$")
+DOCS = re.compile(r"\.(html|pdf|png|gif|csv|param|txt)$")
 
 
 NOTE = re.compile(r"(balance|the wing shape stays as it is): ")
@@ -68,9 +71,9 @@ def watch(steps, out):
 
 class Step:
     """one tool run: cmd (a list) or a Python function; it starts when every step in needs has ended"""
-    def __init__(self, name, title, phase, cmd, needs=(), secs=20, cores=1, must=False, out=None):
+    def __init__(self, name, title, phase, cmd, needs=(), secs=20, cores=1, must=False, out=None, env=None):
         self.name, self.title, self.phase, self.cmd, self.needs = name, title, phase, cmd, tuple(needs)
-        self.secs, self.cores, self.must, self.out = secs, cores, must, out
+        self.secs, self.cores, self.must, self.out, self.env = secs, cores, must, out, env or {}
         self.state, self.t0, self.took, self.proc = "waiting", None, None, None
         self.note = None                             # what the user should know (Runner.say: NOTE)
         self.seen = 0.0                              # the share done the tool itself reported
@@ -118,7 +121,7 @@ class Runner:
                 ok = s.cmd(lambda l: self.say(s, l)) is not False
             else:
                 out = open(s.out, "w", encoding="utf-8") if s.out else None
-                s.proc = subprocess.Popen(s.cmd, cwd=ROOT, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                s.proc = subprocess.Popen(s.cmd, cwd=ROOT, env=dict(self.env, **s.env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                           encoding="utf-8", errors="replace", bufsize=1)
                 for line in s.proc.stdout:
                     m = re.match(r"@step ([\d.]+)$", line) or re.search(r"\((\d+) of (\d+)\)$", line.rstrip())
@@ -328,6 +331,13 @@ def plan(design, new, a):
     A("loaded", "Wing under load", 2, tool("loaded_shape.py", d1, "--out", out), needs=["flutter"], secs=30)
     A("service", "Service loads", 2, tool("service_loads.py", d1, "--out", out), needs=["fem", *(["motor"] if motor else [])], secs=40)
     A("controller", "Flight controller", 2, tool("fc_params.py", d1, "--out", out), needs=["flight", "fem", *(["motor"] if motor else [])], secs=30)
+    if getattr(a, "cfd", None) or getattr(a, "films", False):        # OpenFOAM: on the fast cores, one after the other
+        import openfoam as OF
+        c, on = min(n, OF.cores()), dict(FW_CFD="1")
+        if a.cfd:
+            A("cfd", "OpenFOAM: polars of the whole aircraft", 2, tool("cfd.py", d1, "--out", out, "--level", a.cfd), needs=["line"], secs=dict(coarse=600, medium=960)[a.cfd], cores=c, env=on)
+        if a.films:
+            A("films", "OpenFOAM: turbulent flow at high angles", 2, tool("cfd_flow.py", d1, "--out", out), needs=["line", *(["cfd"] if a.cfd else [])], secs=1200, cores=c, env=on)
     # a free-flying design has no control surfaces: the tools that model them stay out; what remains: balance, parts, checks, documents
     free = D.is_free(ab(design))
     if free:
@@ -378,6 +388,8 @@ def main():
     ap.add_argument("--keep-shape", action="store_true", help="optimise the carbon rods and the hinges only (and the balance): the wing's shape stays")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4); ap.add_argument("--rounds", type=int, default=2, help="rounds of the shape search")
     ap.add_argument("--no-pictures", dest="pictures", action="store_false", help="no OpenSCAD pictures")
+    ap.add_argument("--cfd", nargs="?", const="coarse", choices=["coarse", "medium"], help="polars of the whole aircraft with OpenFOAM, too (coarse: about 10 min, medium: 15, on 10 fast cores)")
+    ap.add_argument("--films", action="store_true", help="simulate and film the turbulent flow at two high angles of attack with OpenFOAM (about 20 min)")
     ap.add_argument("--plan", action="store_true", help="list the steps, run nothing")
     ap.add_argument("--quick", action="store_true", help="for tests: balance only, no vortex lattice, FEM or flutter, one printed part (also FW_QUICK=1)")
     a = ap.parse_args()
@@ -389,6 +401,11 @@ def main():
     new = name if not a.optimise else a.to or new_name(name)
     if not re.fullmatch(r"[A-Za-z0-9][\w-]{0,63}", new) or (a.optimise and new == name):
         sys.exit(f"bad name for the new design: {new}")
+    if a.cfd or a.films:
+        import openfoam as OF
+        os.environ["FW_CFD"] = "1"
+        if not (OF.found() and OF.gmsh_found()):
+            sys.exit("OpenFOAM is not installed: python tools/install_openfoam.py, or run without --cfd and --films")
     if not shutil.which("node"):
         sys.exit("Node.js is missing: start the server with start_server, it sets it up")
     if a.optimise and not ours(os.path.join(ROOT, "designs", new + ".scad")):
@@ -407,7 +424,8 @@ def main():
     bad = [s.title for s in steps if s.state in ("failed", "skipped") and s.name != "print"]
     cmp_ = json.loads(txt("compare.json") or "{}")
     res = dict(design=info["design"], new=new, seconds=round(time.time() - t0), missing=bad, vase="vase: OK" in txt("vase_check.txt") if txt("vase_check.txt") else None, geometry="geometry: OK" in txt("geometry_check.txt") if txt("geometry_check.txt") else None,
-               metrics=cmp_.get("metrics", []), watch=watch(steps, out), documents=f"{new}_documents.zip", html=os.path.exists(os.path.join(out, "report.html")), pdf=os.path.exists(os.path.join(out, "report.pdf")))
+               metrics=cmp_.get("metrics", []), polars=json.loads(txt("polars.json") or "{}").get("methods", []),
+               films=[dict(file=r["gif"], alpha=r["alpha"]) for r in json.loads(txt("flow.json") or "{}").get("runs", [])], watch=watch(steps, out), documents=f"{new}_documents.zip", html=os.path.exists(os.path.join(out, "report.html")), pdf=os.path.exists(os.path.join(out, "report.pdf")))
     json.dump(res, open(os.path.join(out, "run.json"), "w"), indent=1)
     print("@progress " + json.dumps(dict(pct=100, phase="Done", running=[], done=len(steps), total=len(steps), left=0, phases=R.phases)), flush=True)
     print(f"finished after {res['seconds']/60:.0f} min: output/{new}/report/report.html, output/{new}/{res['documents']}"

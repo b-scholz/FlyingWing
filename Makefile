@@ -31,6 +31,8 @@
 #                        tip-stall margin; ~40 s); make avl-build builds AVL 3.40 into .tools/avl (gfortran, X11)
 #   make xfoil           only the XFOIL cross-check of the NeuralFoil polars (tools/xfoil_check.py: the design's wing and
 #                        elevon sections at its flight Re; ~2 min); make xfoil-build builds XFOIL 6.99 into .tools/xfoil
+#   make cfd             polars of the whole aircraft from a Navier-Stokes solution (tools/cfd.py: OpenFOAM, RANS with transition; docs/cfd.md;
+#                        ~9 min with CFD_ARGS="--level coarse", ~15 min else); make cfd-install gets OpenFOAM and Gmsh
 #   make lat-validate    our lateral lattice (tools/vlm_lat.py) against AVL and the AeroSandbox VLM on every design
 #                        -> docs/lateral-vlm-validation.md (~2 min, needs AVL)
 #   make robustness      only the robustness study (tools/robustness.py: CG, tip twist, Re and Ncrit errors -> L/D, trim,
@@ -170,6 +172,7 @@ SPARS    := $(OUT)/spars.md
 FLIGHT   := $(OUT)/flight.md
 AVLCHK   := $(OUT)/avl.md
 XFCHK    := $(OUT)/xfoil.md
+CFD      := $(OUT)/cfd.md
 ROBUST   := $(OUT)/robustness.md
 LOADED   := $(OUT)/loaded.md
 SERVICE  := $(OUT)/service.md
@@ -195,7 +198,7 @@ LROT_assembly      := 0
 LROT_exploded      := 270
 LROT_exploded_flap := 0
 
-.PHONY: shutdown plates bambu-check bambu-slice prusa-check prusa-slice printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm optimize-structure serve run server-test server-e2e report-e2e parts-e2e mobile-e2e ui-e2e wizard-e2e report-parity flight-check \
+.PHONY: shutdown plates bambu-check bambu-slice prusa-check prusa-slice printtest-page printtest-e2e all reports report stl report-txt check check-geometry check-vase diagrams vlm renders fem aeroelastic propulsion avl avl-build xfoil xfoil-build cfd cfd-install lat-validate robustness loaded sweep-corr flight service holes fc spars html pdf printtest printtest-eval venv lock lint web web-test engines golden golden-update pytest-smoke unit unit-openscad integration coverage test build-guide optimize optimize-vlm optimize-structure serve run server-test server-e2e report-e2e parts-e2e mobile-e2e ui-e2e wizard-e2e report-parity flight-check \
         clean clean-stl clean-reports distclean help
 .DELETE_ON_ERROR:
 
@@ -320,6 +323,14 @@ $(XFCHK): $(SRC) tools/xfoil_check.py tools/xfoil.py tools/vlm_wing.py | $(PY)
 	$(PY) tools/xfoil_check.py $(DESIGN) --out $(OUT)
 xfoil-build:
 	bash tools/build_xfoil.sh
+
+# polars of the whole aircraft from a Navier-Stokes solution (OpenFOAM; without it the run is skipped). Finished points are kept in
+# $(OUT)/cfd_points.json. Not part of `make report`, which shows its verdict if it is there
+cfd: $(CFD)
+$(CFD): $(SRC) tools/cfd.py tools/cfd_geom.py tools/cfd_mesh.py tools/openfoam.py | $(PY)
+	$(PY) tools/cfd.py $(DESIGN) --out $(OUT) $(CFD_ARGS)
+cfd-install: | $(PY)
+	$(PY) tools/install_openfoam.py
 
 # our lateral lattice vs AVL on every design (the Dutch roll of tools/optimize_vlm.py --dr-model py)
 lat-validate: | $(PY)
@@ -449,7 +460,7 @@ coverage: | $(PY)
 # Python tools: compile, the package imports, the subprocess helper
 pytest-smoke: | $(PY)
 	$(PY) -m compileall -q tools
-	$(PY) -c "import tools.fwrun, tools.check_parts, tools.fem_wing, tools.optimize_wing, tools.airfoil_gen, tools.design_io, tools.build_guide, tools.server, tools.avl_check, tools.vlm_eval, tools.optimize_vlm, tools.loaded_shape, tools.sweep_correct, tools.robustness, tools.xfoil, tools.xfoil_check, tools.vlm_lat"
+	$(PY) -c "import tools.fwrun, tools.check_parts, tools.fem_wing, tools.optimize_wing, tools.airfoil_gen, tools.design_io, tools.build_guide, tools.server, tools.avl_check, tools.vlm_eval, tools.optimize_vlm, tools.loaded_shape, tools.sweep_correct, tools.robustness, tools.xfoil, tools.xfoil_check, tools.vlm_lat, tools.openfoam, tools.cfd_geom, tools.cfd_mesh, tools.cfd, tools.cfd_flow, tools.polars, tools.install_openfoam"
 # the local server: protocol, guards, a job (no browser); server-e2e: the designer in headless Chrome driving it
 server-test: | $(PY)
 	$(PY) tests/server_smoke.py
@@ -490,7 +501,7 @@ test: lint pytest-smoke unit server-test golden report-parity flight-check bambu
 # ---------------------------------------------------------------- Python environment
 venv: $(VENV)/bin/python
 $(VENV)/bin/python: requirements.lock
-	python3 tools/start.py --setup-only --no-web --venv $(VENV)
+	python3 tools/start.py --setup-only --no-web --no-openfoam --venv $(VENV)
 	@touch $@
 # re-resolve requirements.txt (ranges) in a scratch venv and lock the result
 lock:

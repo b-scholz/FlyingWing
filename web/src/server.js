@@ -29,6 +29,7 @@ const TASKS = [
   ["propulsion", "Propulsion", "motor / prop / battery selection (apply: writes the chosen setup)"],
   ["avl", "AVL check", "spiral, Dutch roll and roll from AVL beside the VLM, tip-stall margin (avl.md)"],
   ["xfoil", "XFOIL check", "NeuralFoil polars against XFOIL on the design's own wing and elevon sections (xfoil.md)"],
+  ["cfd", "CFD polars", "the whole aircraft in a Navier-Stokes solver (OpenFOAM): polars, neutral point, drag by part (cfd.md; half an hour or so)"],
   ["robustness", "Robustness", "CG, twist, Reynolds number and Ncrit errors (robustness.md)"],
   ["loaded-shape", "Loaded shape", "elastic twist and flexible NP at 1 g, body-freedom flutter (apply: writes elastic_twist, np_flex)"],
   ["sweep-corr", "Sweep correction", "the lifting line's centre / tip sweep effects from the VLM (apply: writes sweep_corr)"],
@@ -41,7 +42,7 @@ const OPT = new Set(["optimize", "optimize-vlm", "optimize-structure", "propulsi
 const DOCS = [["report/report.html", "report"], ["report/build.html", "build instructions"], ["report/build.md", "build.md"],
   ["report/README.md", "README.md"], ["report/fem.html", "FEM"], ["report/aeroelastic.html", "aeroelastics and hinges"], ["report/spars.html", "carbon rods"],
   ["report/flight.html", "flight checks"], ["report/propulsion.html", "propulsion"], ["report/fc.html", "flight controller"],
-  ["report/avl.md", "AVL check"], ["report/xfoil.md", "XFOIL check"], ["report/robustness.md", "robustness"], ["report/loaded.md", "loaded shape"],
+  ["report/avl.md", "AVL check"], ["report/xfoil.md", "XFOIL check"], ["report/cfd.md", "CFD polars"], ["report/robustness.md", "robustness"], ["report/loaded.md", "loaded shape"],
   ["report/sweep_corr.md", "sweep correction"],
   ["report/report.pdf", "PDF"], ["stl/report.txt", "report.txt"], ["report/vase_check.txt", "vase check"]];
 
@@ -72,6 +73,8 @@ export function initServer(ctx) {
       const t = info.tools;
       status(`Connected to the server at ${base.replace(/^https?:\/\//, "")}${t.node ? "" : " · Node.js is missing: start it with start_server"}`, t.node ? "ok" : "err");
       $("#srvBody").hidden = false; $("#srvSetup").hidden = true; $("#srvConnect").hidden = true;
+      for (const id of ["#srvCfd", "#srvCfdLevel", "#srvFilms"]) { $(id).disabled = !t.openfoam; if (!t.openfoam) $(id).checked = false; }
+      $("#srvFoamHint").hidden = !!t.openfoam; $("#srvFoamHint").textContent = "OpenFOAM is not installed here. Stop the server and run tools/install_openfoam.py with the Python in .venv (see the README), then start the server again.";
       const sel = $("#srvOpen"); sel.textContent = "";
       for (const n of info.designs) sel.append(el("option", { value: n }, n));
       sel.value = target();
@@ -107,6 +110,7 @@ export function initServer(ctx) {
       ...(hosted ? [el("p", {}, "Take your design along: ", el("button", { onclick: () => $("#saveBtn").click() }, "Save the design"), ", then “File”, “Open a design…” there.")] : []),
       el("p", {}, "The next time, run the same script again: it only starts the server. If you have the repository already, start ",
         el("code", {}, "start_server.bat"), " (Windows), ", el("code", {}, "start_server.command"), " (macOS) or ", el("code", {}, "start_server.sh"), " (Linux) in its folder."),
+      el("p", {}, "The setup also downloads the flow solver OpenFOAM (220 to 400 MB) for polars and films of the turbulent flow. Without it: put ", el("code", {}, "--no-openfoam"), " after the script's name."),
       el("details", {}, el("summary", {}, "Other systems"), ...Object.keys(how).filter((n) => n !== sys).flatMap((n) => [el("h4", {}, n), steps(n)])),
       el("details", {}, el("summary", {}, "It does not connect"), el("ul", {},
         el("li", {}, "Is the server's window still open, without an error in it?"),
@@ -160,7 +164,8 @@ export function initServer(ctx) {
     const j = await api("/api/jobs", { method: "POST", body: { design: t, task, args, apply } });
     watch(j.id); listJobs();
   }
-  const fullRun = () => start("run", { analyse: ["--no-optimise"], structure: ["--keep-shape"], all: ["--rounds", String(Math.max(1, Math.min(6, +$("#srvRounds").value || 2)))] }[mode()], false);
+  const foam = () => [...($("#srvCfd").checked ? ["--cfd", $("#srvCfdLevel").value] : []), ...($("#srvFilms").checked ? ["--films"] : [])];
+  const fullRun = () => start("run", [...{ analyse: ["--no-optimise"], structure: ["--keep-shape"], all: ["--rounds", String(Math.max(1, Math.min(6, +$("#srvRounds").value || 2)))] }[mode()], ...foam()], false);
   const single = (task) => { $("#srvLogBox").open = true;
     return start(task, OPT.has(task) ? ($("#srvArgs").value.trim().match(/"[^"]*"|\S+/g) || []).map((x) => x.replace(/^"|"$/g, "")) : [], OPT.has(task) && $("#srvApply").checked); };
   const guarded = (f) => (...a) => Promise.resolve(f(...a)).catch((e) => status(e.message, "err"));
@@ -213,6 +218,7 @@ export function initServer(ctx) {
       for (const s of p.phases.flatMap((x) => x.steps)) box.append(el("div", { class: s.state }, `${icon[s.state]} ${s.title}${s.secs ? ` (${s.secs} s)` : ""}`)); }
   }
   const doc = (n, p, label, cls = "btn") => el("a", { class: cls, href: `${base}/out/${n}/${p}`, target: "_blank", rel: "noopener" }, label);
+  const picture = (n, f, alt) => el("a", { href: `${base}/out/${n}/report/${f}`, target: "_blank", rel: "noopener" }, el("img", { src: `${base}/out/${n}/report/${f}?${Date.now()}`, alt, loading: "lazy" }));
   const zipLink = (n) => el("a", { class: "btn", href: `${base}/out/${n}/${n}_documents.zip`, download: `${n}_documents.zip` }, "Download all documents (ZIP)");
   function result(j) {
     const box = $("#srvResult"), r = j.result; box.textContent = ""; box.className = "srvcard";
@@ -225,6 +231,11 @@ export function initServer(ctx) {
         : el("div", { class: "worse" }, "⚠ the print check has findings: see ", el("a", { href: `${base}/out/${r.new}/report/report.html#8-parts-and-checks`, target: "_blank" }, "Parts and checks"), " in the report"));
     if (r.metrics?.length) box.append(el("table", {}, el("tr", {}, el("th", {}, ""), el("th", { class: "n" }, "before"), el("th", { class: "n" }, "after"), el("th", {}, "")),
       ...r.metrics.map((m) => el("tr", {}, el("td", {}, m.name), el("td", { class: "n" }, m.before ?? "–"), el("td", { class: "n" }, m.after ?? "–"), el("td", { class: m.verdict }, word[m.verdict])))));
+    if (r.polars?.length > 1) { const num = (v, d, u = "") => (v === null || v === undefined ? "–" : v.toFixed(d) + u), row = (t, f) => el("tr", {}, el("td", {}, t), ...r.polars.map((p) => el("td", { class: "n" }, f(p))));
+      box.append(el("b", {}, "Polars, method by method"), el("table", { id: "srvPolars" }, el("tr", {}, el("th", {}, "trimmed"), ...r.polars.map((p) => el("th", { class: "n" }, p.name))),
+        row("best L/D", (p) => `${num(p.ld, 1)} at ${num(p.ld_v, 1)} m/s`), row("least sink", (p) => `${num(p.sink, 2, " m/s")}`), row("static margin", (p) => num(p.sm, 1, " %")), row("elevon trim at the design CL", (p) => num(p.trim, 1, "°"))),
+        picture(r.new, "polars.png", "polars of the methods"), el("p", { class: "hint" }, "The lifting line is quick and rough, the vortex lattice is the one to trust for trim and balance. OpenFOAM sees the whole aircraft but gives too much drag at high lift. ", doc(r.new, "report/report.html#4-performance", "What each method can tell", ""))); }
+    for (const f of r.films || []) box.append(el("b", {}, `Turbulent flow at ${f.alpha}°`), picture(r.new, f.file, `turbulent flow at ${f.alpha} degrees`));
     if (r.watch?.length) box.append(el("b", {}, "Look at"), el("ul", { id: "srvWatch" }, ...r.watch.map((w) => el("li", {}, w))));
     if (r.missing?.length) box.append(el("p", { class: "hint" }, `Not available: ${r.missing.join(", ")}.`));
     box.append(el("div", { class: "bar" }, ...(r.new === r.design ? [] : [el("button", { class: "primary", id: "srvLoad", onclick: guarded(() => open(r.new)) }, "Open the new design")]),

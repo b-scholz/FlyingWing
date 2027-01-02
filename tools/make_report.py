@@ -582,6 +582,8 @@ def main():
                "and adds the same profile drag; it is the better estimate of the trim and the induced drag, the "
                "lifting line the faster one used for design studies.*"]
     md += [""]
+    import polars
+    md += polars.section(out)
 
     # ================================================================ 5 spanwise
     stall_where = ("near the root, so the tips and the elevons keep flying and the wing drops its nose instead of a "
@@ -665,6 +667,10 @@ def main():
         vd = [l for l in xf.split("## Verdict", 1)[1].strip().split("\n\n")[0].splitlines() if not l.startswith("- The polar")]
         md += ["**XFOIL cross-check** (NeuralFoil against XFOIL 6.99 on the design's own sections at its flight Re; "
                "[xfoil.md](xfoil.md), `make xfoil`):", ""] + vd + [""]
+    cf = read(os.path.join(out, "cfd.md"))
+    if cf and "## Verdict" in cf:
+        md += ["**CFD polars** (the whole aircraft in a Navier-Stokes solver, OpenFOAM; [cfd.md](cfd.md), `make cfd`):", "",
+               img("cfd.png", "CFD polars", out), ""] + cf.split("## Verdict", 1)[1].strip().split("\n\n")[0].splitlines() + [""]
 
     # ================================================================ 8 parts
     md += ["## 8 Parts and checks", "",
