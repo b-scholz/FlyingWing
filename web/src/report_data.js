@@ -58,6 +58,7 @@ function itemNames(n, sc) {
   const ren = flaperon ? { "servo boxes": "servo cradles, servo boxes", elevons: "elevons + flaperons" }
     : fs ? { "servo boxes": "servo cradles" } : {};
   if (!motor) Object.assign(ren, { "tail cone, mount, fin": "tail cone, fin", ESC: "BEC" });
+  if (sc.v_tail) ren["tail cone, mount, fin"] = (ren["tail cone, mount, fin"] ?? "tail cone, mount, fin").replace("fin", "V-tail");
   if (sc.free) ren.receiver = "motor timer";
   return names.map((m) => ren[m] ?? m);
 }
@@ -104,7 +105,7 @@ const COUNTS = { "wing panels": 2, "root sections": 2, "mid sections": 2, "flap 
   "servo boxes": 2, "servo cradles": 2, "TPU hinges": 8, servos: 2, winglets: 2, "elevons + flaperons": 2, "servo cradles, servo boxes": 2 };
 const PRINTED = { "wing panels": "wing_left/right", "root sections": "root_left/right", "mid sections": "mid_left/right", "flap sections": "flap_left/right", "tip sections": "tip_left/right",
   "outer sections": "outer_left/right", elevons: "elevon + elevon_tip, left/right", "fuselage + hatches": "body_nose, body_tail, hatch_nose, hatch_tail",
-  joiner: "joiner left/right, joiner_base", "tail cone, mount, fin": "body_end, motor_mount, fin", "tail cone, fin": "body_end, fin", ballast: "lead / steel (tail_ballast)",
+  joiner: "joiner left/right, joiner_base", "tail cone, mount, fin": "body_end, motor_mount, fin", "tail cone, fin": "body_end, fin", "tail cone, mount, V-tail": "body_end, motor_mount, vtail_mount, vtail left/right", "tail cone, V-tail": "body_end, vtail_mount, vtail left/right", ballast: "lead / steel (tail_ballast)",
   "servo boxes": "servo_box, servo_cover, servo_horn", "servo cradles": "servo_cradle, servo_foot left/right",
   "TPU hinges": "hinges", winglets: "winglet_root + winglet, left/right", "elevons + flaperons": "elevon + elevon_tip, flaperon + flaperon2 ..., left/right",
   "servo cradles, servo boxes": "servo_cradle, servo_foot (flaperons), servo_box, servo_cover, servo_horn (elevons), left/right" };
@@ -203,9 +204,10 @@ export function reportMarkdown(D, info) {
       : [["motor", "none (glider): hand launch, bungee or slope"]])];
   const wlClass = WL < 35 ? "a light, slow-flying glider (thermal / slope soaring)" : WL < 55 ? "a medium wing loading (allround)" : "a high wing loading (fast, needs speed)";
   md.push("## 1 Overview", "", "![assembly](assembly.png)", "", table(["", "value"], key), "",
-    `*A tailless flying wing has to provide pitch stability without a tail: the swept wing places the outer panels behind the CG and the washout (${g(sc.washout)}°) lets them carry less lift, ` +
+    (sc.v_tail ? "*A flying wing with a V-tail shares the work of pitch stability between its swept wing and the tail: the two fixed panels behind the CG hold the nose up, so the airfoils need less reflex. " +
+    `The washout (${g(sc.washout)}°) lets the tips carry less lift than an untwisted wing would need, and the elevons trim the rest. ` : `*A tailless flying wing has to provide pitch stability without a tail: the swept wing places the outer panels behind the CG and the washout (${g(sc.washout)}°) lets them carry less lift, ` +
     "so a nose-up disturbance raises the lift behind the CG more than ahead of it and pushes the nose back down. The price is that the tips fly at a lower lift coefficient than an untwisted wing " +
-    `would need: some induced drag and some of the elevon travel go into trim. With ${fx(WL, 1)} g/dm² the wing loading is that of ${wlClass}; the aspect ratio ${fx(sc.AR, 1)} is high for a flying wing ` +
+    `would need: some induced drag and some of the elevon travel go into trim. `) + `With ${fx(WL, 1)} g/dm² the wing loading is that of ${wlClass}; the aspect ratio ${fx(sc.AR, 1)} is high for a flying wing ` +
     "(induced drag ∝ CL²/(π·AR·e)).*", "",
     "### Exploded views", "", "![exploded view](exploded.png)", "", ...(sc.free ? [] : ["![flap section, exploded](exploded_flap.png)", ""]),
     "### Planform", "", "![planform](planform.png)", "",
@@ -240,7 +242,7 @@ export function reportMarkdown(D, info) {
     table(["balance", "X (mm)"], [["neutral point", fx(np, 1)], [`CG for ${g(sc.target_sm)} % static margin`, fx(sc.CG_TGT, 1)], [`CG as built (battery at X ${fx(sc.X_BATT)})`, fx(sc.CG_BUILT, 1)],
       ["battery position needed for the target", fx(sc.X_BATT_TGT, 1)], ["battery bay", `${fx(sc.BAY0)} … ${fx(sc.BAY1)}`]]), "",
     "![mass breakdown](mass.png)", "",
-    "*The static margin is (X_NP − X_CG)/MAC. A flying wing has no tail lever, so its pitch stability rests entirely on this margin: 5–15 % is the usual range; below about 5 % the wing becomes very " +
+    `*The static margin is (X_NP − X_CG)/MAC. ${sc.v_tail ? "Even with the V-tail a flying wing has a short tail lever" : "A flying wing has no tail lever"}, so its pitch stability rests entirely on this margin: 5–15 % is the usual range; below about 5 % the wing becomes very ` +
     `sensitive to elevator and gusts, at 0 % it is neutral and behind that it diverges. As built the margin is **${fx(smB, 1)} %** (${smSrc}). Moving the battery by 1 mm moves the CG by ${fx(1 / dx, 2)} mm, ` +
     `so 1 mm of CG needs ${fx(dx, 1)} mm of battery travel` +
     (bayShort && noseW >= 1 ? `; the bay is too short for the target, so the CG has to come forward otherwise: about **${fx(noseW)} g** of nose weight (at X ${fx(xNw)}) or less mass in the tail (motor, tail cone, servos)`
@@ -262,7 +264,7 @@ export function reportMarkdown(D, info) {
     `higher CL and a lower speed, where CL^1.5/CD peaks: ${fx(p.v_minsink, 1)} m/s against ${fx(p.v_bestld, 1)} m/s. Stall comes ${fx(p.v_minsink - p.v_stall, 1)} m/s below the minimum-sink speed, a comfortable ` +
     `but not large margin for circling (the inner wing flies slower). The stall speed follows from the CL at which the first wing strip reaches its cl_max (CL ${fx(sc.CL_STALL, 2)}).*`, "",
     "### Polars", "", "![polars](polar.png)", "",
-    `*Drag breakdown at the design point (CL ${g(cld)}): induced ${fx(cdi, 4)} (${fx(cdi / cdt * 100)} %), profile ${fx(cdp, 4)} (${fx(cdp / cdt * 100)} %), fin, tail cone and base ${fx(cdb, 4)} ` +
+    `*Drag breakdown at the design point (CL ${g(cld)}): induced ${fx(cdi, 4)} (${fx(cdi / cdt * 100)} %), profile ${fx(cdp, 4)} (${fx(cdp / cdt * 100)} %), ${sc.v_tail ? "V-tail" : "fin"}, tail cone and base ${fx(cdb, 4)} ` +
     `(${fx(cdb / cdt * 100)} %). Induced drag grows with CL², profile drag only slowly: the L/D maximum lies where they are of similar size (at best glide, CL ${fx(clb, 2)}: induced ${fx(cdiB, 4)}, profile ` +
     `${fx(cdpB, 4)}). Trimming costs little here because the bell loading is designed to be self-trimming near the design CL; the trimmed curves differ from the untrimmed one mainly through the elevon's ` +
     "effect on the span loading. The elevon trim chart shows the deflection needed at each CL: positive (trailing edge down) when the CG is aft of the zero-trim CG, as built.*", "",
@@ -285,10 +287,10 @@ export function reportMarkdown(D, info) {
   const clbt = sc.CLB_SW + sc.CLB_DH + sc.CLB_F, cnbt = sc.CNB_W + sc.CNB_B + sc.CNB_F, ratio = cnbt ? Math.abs(clbt / cnbt) : Infinity;
   md.push("## 6 Stability", "", table(["pitch", "value"], [
     ["static margin: zero trim / target / as built", `${fx(sc.SM_ZERO + smSh, 1)} / ${g(sc.target_sm)} / ${fx(sc.SM_BUILT, 1)} %`], ["lift slope CL_α", `${fx(sc.CLA, 2)} /rad`], ["pitch damping Cm_q", fx(sc.CMQ, 2)]]), "",
-    `*Pitch damping Cm_q (${fx(sc.CMQ, 2)}) resists pitch rate: a tailless wing has little of it (no tail arm), which makes its short-period mode quick and its response to elevator crisp. The zero-trim static ` +
+    `*Pitch damping Cm_q (${fx(sc.CMQ, 2)}) resists pitch rate: a ${sc.v_tail ? "flying wing with a V-tail has more of it than without, but still little (a short" : "tailless wing has little of it (no"} tail arm), which makes its short-period mode quick and its response to elevator crisp. The zero-trim static ` +
     `margin (${fx(sc.SM_ZERO + smSh, 1)} %) is where the CG would sit for zero elevon deflection at the design CL.*`, "", "![stability](stability.png)", "",
     `*Lateral-directional: **Cl_β** (rolling moment from sideslip, negative = stable, the "dihedral effect") is ${sg(clbt, 4)} /rad, almost all from the ${g(sc.sweep)}° sweep: in a sideslip the forward-moving ` +
-    `wing sees more lift. **Cn_β** (yawing moment, positive = weathercock stable) is only ${sg(cnbt, 4)}: the wing's sweep ${sg(sc.CNB_W, 4)}, the fuselage destabilises (${sg(sc.CNB_B, 4)}), the fin adds ` +
+    `wing sees more lift. **Cn_β** (yawing moment, positive = weathercock stable) is only ${sg(cnbt, 4)}: the wing's sweep ${sg(sc.CNB_W, 4)}, the fuselage destabilises (${sg(sc.CNB_B, 4)}), the ${sc.v_tail ? "V-tail" : "fin"} adds ` +
     `${sg(sc.CNB_F, 4)}. Directional stability is the weak axis of every flying wing. A large |Cl_β/Cn_β| (${fx(ratio)}) means the wing rolls strongly in response to a small sideslip: the classic origin of Dutch ` +
     `roll (wing rocking). **Cn_δa** (${sg(sc.CNDA, 4)}) is the yaw from aileron: positive is proverse. In a steady roll the rolling-rate term dominates: net yaw ${sg(sc.CN_ROLL, 4)} ` +
     `(${sc.CN_ROLL > 0 ? "proverse" : "adverse: the nose swings out of the turn first"}). The **spiral** criterion Cl_β·Cn_r − Cn_β·Cl_r (${sg(sc.SPIRAL * 1e6)}·10⁻⁶) is ` +

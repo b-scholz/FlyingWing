@@ -26,6 +26,8 @@
   "cam_mount": {"material": "PLA or PETG", "mode": "normal", "orientation": "on its flat outer face", "bottom": "-", "what": "FPV camera mount half"},
   "motor_mount": {"material": "PETG", "mode": "normal", "orientation": "firewall disc down", "bottom": "-", "what": "firewall (heat-set inserts)"},
   "fin": {"material": "LW-PLA", "mode": "vase", "orientation": "flat root down", "bottom": "2", "what": "fin"},
+  "vtail": {"material": "LW-PLA", "mode": "vase", "orientation": "flat root down", "bottom": "2", "what": "V-tail panel (left and right are the same part)"},
+  "vtail_mount": {"material": "PLA", "mode": "normal, 15 % infill", "orientation": "on the tab's flat bottom, tree supports under the sockets", "bottom": "-", "what": "holds both V-tail panels; its tab is glued into the pocket in the tail end"},
   "winglet_root": {"material": "LW-PLA", "mode": "vase", "orientation": "root face down", "bottom": "0", "what": "winglet stub and first half of the bend"},
   "winglet": {"material": "LW-PLA", "mode": "vase", "orientation": "flat tip down", "bottom": "3", "what": "winglet"},
   "joiner": {"material": "PLA", "mode": "normal, 4 walls", "orientation": "flat top down", "bottom": "-", "what": "spar joiner half", "bambu": {"wall_loops": "4"}},

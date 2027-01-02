@@ -20,7 +20,7 @@
 // =====================================================================
 
 /* [Part] */
-part = "assembly"; // [assembly, exploded, exploded_flap, report, wing, root, mid, flap, elevon, elevon_tip, tip, servo_box, servo_cover, servo_horn, hinges, body_nose, body_mid, body_tail, body_end, hatch_nose, hatch_tail, motor_mount, fin, joiner]
+part = "assembly"; // [assembly, exploded, exploded_flap, report, wing, root, mid, flap, elevon, elevon_tip, tip, servo_box, servo_cover, servo_horn, hinges, body_nose, body_mid, body_tail, body_end, hatch_nose, hatch_tail, motor_mount, fin, vtail, vtail_mount, joiner]
 side = "left";     // [left, right]
 
 /* [Exploded view] */
@@ -408,6 +408,18 @@ fin_clear      = 0.12;  // glue gap of the root tab in the fuselage's pocket (pe
 fin_groove_d   = 12;    // greatest depth of the pocket the fin's root is glued into, below the skin (less where the cavity is too low
                         // for it): the fin can lean by 2 fin_clear/depth and turn by 2 fin_clear/length
 fin_groove_min = 3;     // least depth of the pocket along its flat floor: where the skin falls away steeply the pocket goes deeper than fin_groove_d for it
+
+/* [V-tail] (lib/vtail.scad) */
+v_tail         = false; // two fixed panels on the tail end in place of the fin (fin = false): they hold the nose up and add stability in pitch and
+                        // yaw, so the wing needs less reflex and washout. vase part "vtail" (twice) in the printed "vtail_mount". A longer
+                        // cone_len gives them more leverage
+vt_chord       = [0.056*span, 0.036*span];  // root / tip chord of a panel (mm)
+vt_h           = 0.088*span;   // a panel's length beyond its socket
+vt_sweep       = 13;    // LE sweep (deg): atan((root - tip chord)/vt_h) keeps the TE straight
+vt_t           = 0.08;  // NACA 00xx thickness / chord
+vt_dihedral    = 40;    // the panels' angle over the horizontal (deg): flatter works more in pitch, steeper more in yaw
+vt_inc         = -4;    // incidence against the fuselage axis (deg), negative: nose down, the tail pushes down
+vt_socket      = 8;     // depth of the mount's sockets
 
 /* [Winglets] (lib/winglet.scad) */
 winglet        = false; // winglets instead of (or with) the fin: the wing ends in a sleeve joint at the tip station; a

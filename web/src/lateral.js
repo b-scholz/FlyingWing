@@ -24,6 +24,7 @@ LAT_BR = concat([for (j = [1:1:NWS - 1]) WSEC[j][0]], [EL_S0 - 3, EL_S0, EL_S1, 
 LAT_ST = concat([for (j = [0:4]) LAT_B(j*bw/5)], [for (i = [0:LAT_NS]) let(u = i/LAT_NS, s = S*(0.6*u + 0.4*sin(90*u))) if (min([for (b = LAT_BR) abs(b - s)]) > 0.45*S/LAT_NS || i == 0 || i == LAT_NS) LAT_W(min(s, S))],
   [for (s = LAT_BR) if (s > 1 && s < S - 1) LAT_W(s)]);
 LAT_WL = !winglet ? [] : [[for (l = concat([WL_L0/2, WL_L0], [for (k = [1:6]) lerp(WL_L0, WL_L3, k/6)], [WL_L3 + winglet_h/2, WL_L4])) [l, wl_p(l), wl_th(l), wl_xl(l), wl_c(l), wl_tw(l), wl_w(l)]], WL_FP/100, LAT_SL(function(x) fc(100*x, WL_SE)/100)];
+LAT_VT = !v_tail ? [] : [for (k = [0:7]) let(l = k == 0 ? 0 : k == 1 ? VEE_L1 : VEE_L1 + vt_h*sin(15*(k - 1))) [vt_pt([vt_xl(l), 0, l]), vt_c(l), vt_inc]];
 LAT_SV = servo_mpt();
 function LAT_WP(a, b, el) = [for (k = [0:7]) let(s = a + (b - a)*(k + 0.5)/8) [chord(s), el ? hinge_x_mm(s) + 0.4*(xte(s) - hinge_x_mm(s)) : xle(s) + 0.45*chord(s), bw + s, wing_z]];
 function LAT_SP(i) = [for (k = [0:9]) let(s = -bw + (spar_end_s(i) + bw)*(k + 0.5)/10) [1, spar_pt_ac(i, max(0, s))[0], bw + s, wing_z]];
@@ -31,8 +32,8 @@ LAT_MP = [for (i = [0:len(ITEMS) - 1]) [ITEMS[i][0], i < NWS ? LAT_WP(WSEC[i][0]
   : i == IT_SERVO[0] || i == IT_SERVO[1] ? [[1, LAT_SV[0], LAT_SV[1], wing_z]] : i == IT_HINGE ? [[1, ITEMS[i][1], bw + HINGE_MID_S, wing_z]] : i == IT_MOTOR[0] || i == IT_MOTOR[1] ? [[1, ITEMS[i][1], 0, THR_Z]]
   : i == IT_WL ? [[1, WL_CG[0], bw + WL_CG[2], wing_z + WL_CG[1]]] : [[1, ITEMS[i][1], 0, wing_z]]]];
 LAT_TXT = str([LAT_ST, LAT_WL, LAT_MP, [["spar", main_spar_pos/100], ["bw", bw], ["S", S], ["AREA", AREA], ["span", span], ["MAC", MAC], ["CG_BUILT", CG_BUILT], ["CG_TGT", CG_TGT], ["AUW", AUW], ["MX", MX], ["mb", battery_mass],
-  ["cl", cl_design], ["V", V_CRUISE], ["LD", LD_BUILT], ["SIDE", ST_SIDE], ["LB", tail_x - X_NOSE], ["CNB_B", ST_CNB_B], ["FS", FIN_S], ["FX", FIN_XAC], ["FZ", FIN_ZAC], ["FA", FIN_A], ["wing_z", wing_z],
-  ["dihedral", dihedral], ["CNR_P", -(8/(ST_S*ST_B*ST_B))*ll_int(function(q) ll_cd(q)*q[2]*q[0]*q[0])], ["NP", NP_EFF], ["NP_LL", NP], ["free", FREE ? 1 : 0]]]);
+  ["cl", cl_design], ["V", V_CRUISE], ["LD", LD_BUILT], ["SIDE", ST_SIDE], ["LB", tail_x - X_NOSE], ["CNB_B", ST_CNB_B], ["FS", v_tail ? 0 : FIN_S], ["FX", FIN_XAC], ["FZ", FIN_ZAC], ["FA", FIN_A], ["wing_z", wing_z],
+  ["dihedral", dihedral], ["CNR_P", -(8/(ST_S*ST_B*ST_B))*ll_int(function(q) ll_cd(q)*q[2]*q[0]*q[0])], ["NP", NP_EFF], ["NP_LL", NP], ["free", FREE ? 1 : 0]], LAT_VT]);
 `;
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -49,6 +50,12 @@ function sections(data, cg, dih) {
     right.push({ le: [(xl + fp * c - fp * c * Math.cos(tw * RAD) - cg) / 1000, (sc.bw + P[1] - d * n[0]) / 1000, (P[0] + P[1] * dh - d * n[1]) / 1000], c: c / 1000, tw, sl: wl[2].map((s) => s * (1 - w)), hx: 1, el: 0 });
   }
   return [...right.slice(1).reverse().map((s) => ({ ...s, le: [s.le[0], -s.le[1], s.le[2]] })), ...right];
+}
+// the V-tail's, from the left tip over the centre line to the right one (flat symmetric sections at the panels' incidence; no strip terms for it)
+function tailSections(data, cg) {
+  const sc = Object.fromEntries(data[3]), sl = data[0][0][6].map(() => 0);
+  const R = (data[4] ?? []).map(([p, c, inc], i) => ({ le: [(p[0] - cg) / 1000, i ? p[1] / 1000 : 0, (p[2] - sc.wing_z) / 1000], c: c / 1000, tw: -inc, sl, hx: 1, el: 0 }));
+  return [...R.slice(1).reverse().map((s) => ({ ...s, le: [s.le[0], -s.le[1], s.le[2]] })), ...R];
 }
 function lattice(xs, nc, de) {
   const d = Math.PI / (4 * nc + 2), xv = [], xc = [], P = [];
@@ -115,9 +122,9 @@ export function lateral(text, opt = {}) {
   const data = JSON.parse(text.replace(/undef/g, "null").replace(/\b(nan|-?inf)\b/g, "null")), sc = Object.fromEntries(data[3]);
   const cg = opt.cg ?? sc.CG_BUILT, nc = data[0][0][6].length, S = sc.AREA / 1e6, b = sc.span / 1000, c = sc.MAC / 1000, V = 10, qS = 0.5 * RHO * V * V * S;
   // one elevon deflection de (deg, + TE down): the lattice factorised, its loads at any incidence and rates
-  const xs = sections(data, cg, opt.dihedral ?? 0);
+  const xs = sections(data, cg, opt.dihedral ?? 0), vt = tailSections(data, cg);
   const model = (de) => {
-    const P = lattice(xs, nc, de), N = P.length, A = new Float64Array(N * N), M = new Float64Array(3 * N * N), o = [0, 0, 0];
+    const P = [...lattice(xs, nc, de), ...lattice(vt, nc, 0)], N = P.length, A = new Float64Array(N * N), M = new Float64Array(3 * N * N), o = [0, 0, 0];
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       horseshoe(P[i].c, P[j], o); A[i * N + j] = o[0] * P[i].n[0] + o[1] * P[i].n[1] + o[2] * P[i].n[2];
       horseshoe(P[i].m, P[j], o); M[3 * (i * N + j)] = o[0]; M[3 * (i * N + j) + 1] = o[1]; M[3 * (i * N + j) + 2] = o[2];

@@ -1,4 +1,4 @@
-# FlyingWing designer (browser)
+# PlankCraft: the browser designer
 
 One self-contained HTML file (`dist/flyingwing.html`, ~15 MB) that designs an aircraft with the FlyingWing
 library without installing anything: open it from disk (double-click), no server, nothing uploaded.
@@ -24,7 +24,7 @@ optimiser's result is in the design, all its parts are exported.
   The work is kept in the browser's local storage; **File** saves it as a `.scad` file and opens one.
 * **Repair wizard…** (`src/repair.js`, `src/repair_ui.js`) lists what the analysis finds wrong with the design: tip stall, adverse yaw, too little roll, yaw or pitch stability, a wing that does
   not trim, a poorly damped Dutch roll, a quick spiral, roll control that reverses at speed, weak or soft carbon rods and flutter, a tip landing the wing does not survive, overloaded hinges, parts that do not fit or print, servos and climb. Each finding has one or more
-  procedures (larger or additional fin, winglets, sweep, twist, battery and nose, rods, a deeper wing with stiffer rods, hinges ...); take the best one, choose one, or leave the finding as it is. Every candidate is a full analysis of the
+  procedures (larger or additional fin, larger V-tail, winglets, sweep, twist, battery and nose, rods, a deeper wing with stiffer rods, hinges ...); take the best one, choose one, or leave the finding as it is. Every candidate is a full analysis of the
   design; a repair that causes another weak point or a failed check is not used. The result shows the figures before and after, what was tried, and what is left to do by hand. The design
   changes only with *Use these changes*, and *Undo* takes it back. The findings also appear below the verdict on their own.
   Large wings flutter and lose their roll control first: where no rod that fits is stiff enough, *Deeper wing, stiffer rods* thickens the airfoils (`root_thickness_scale`, `tip_thickness_scale`) in

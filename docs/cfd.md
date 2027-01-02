@@ -30,7 +30,7 @@ The report (chapter 4) and the result card show the polars of all three, trimmed
 | | Lifting line | Vortex lattice (VLM) | OpenFOAM |
 |---|---|---|---|
 | used for | the browser's figures, the *Quick* optimiser | the *Thorough* optimiser, trim, CG, stability, loads | a check of the finished design |
-| the wing is | one line of lift with the airfoils' polars | a sheet of vortex panels with its true sweep and twist | the real surface, with fuselage, elevons, winglets, fin |
+| the wing is | one line of lift with the airfoils' polars | a sheet of vortex panels with its true sweep and twist | the real surface, with fuselage, elevons, winglets, fin or V-tail |
 | profile drag | airfoil polars (NeuralFoil) | airfoil polars (NeuralFoil) | computed; too high at high lift |
 | neutral point | rough on a swept wing | good for the wing | with the fuselage's share |
 | time | under a second | about a minute | 10 to 30 minutes |
@@ -39,7 +39,7 @@ The report (chapter 4) and the result card show the polars of all three, trimmed
 
 | | |
 |---|---|
-| Geometry | the outer surface from the library's own functions: fuselage with the servo bulges, tail cone, wing in its 1 g shape, elevons deflected, winglets, fin. Half the aircraft, with a symmetry plane |
+| Geometry | the outer surface from the library's own functions: fuselage with the servo bulges, tail cone, wing in its 1 g shape, elevons deflected, winglets, fin or V-tail. Half the aircraft, with a symmetry plane |
 | Mesh | 28 layers of cells from the surface outwards, the first 0.02 mm high (y+ below 1), then tetrahedra to a far field 10 spans away. Coarse, medium and fine: about 0.3, 0.5 and 0.9 million cells for a 1 m wing |
 | Equations | `simpleFoam`: steady, incompressible; k-ω SST with the Langtry-Menter γ-Re_θ transition model (`kOmegaSSTLM`), free-stream turbulence 0.1 %, second-order convection |
 | Points | five angles with the elevons at 0°, three at a second setting, each at the speed of 1 g flight |

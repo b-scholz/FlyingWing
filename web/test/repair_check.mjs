@@ -12,7 +12,7 @@ import { loadDesign } from "../src/scad/engine.js";
 import { LAT_SNIPPET, lateral } from "../src/lateral.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const AVL = { wing580_fin_motor_bodyservo: 0.0804, wing1000_fin: 0.0857, wing1000_fin_motor: 0.0897, wing1000_fin_motor_bodyservo: 0.0833, wing1000_fin_winglet: 0.0821, wing1000_fin_winglet_motor_fpv: 0.0791, wing1000_fin_winglet_rod3: 0.0801,
+const AVL = { wing580_fin_motor_bodyservo: 0.0804, wing1000_fin: 0.0857, wing1000_fin_motor: 0.0897, wing1000_fin_motor_bodyservo: 0.0833, wing1000_fin_winglet: 0.0821, wing1000_vtail_motor: 0.0819, wing1000_fin_winglet_motor_fpv: 0.0791, wing1000_fin_winglet_rod3: 0.0801,
   wing1500_fin_motor: 0.0802, wing1860_fin_motor: 0.0711, wing1860_fin_motor_opt: 0.1431, wing2200_winglet_motor_sar: 0.0786, wing2500_winglet_motor_flaperon: 0.0737 };
 // [design, values that break it, the finding, "gone" | "better", findings not to repair here]
 const CASES = [["wing1000_fin_motor", {}, null, "", ""], ["wing1860_fin_motor", { fin: "false" }, "dutch", "gone", ""], ["wing1000_fin_motor", { tail_ballast: "[25, 330]" }, "pitch", "gone", ""], ["wing1000_fin", { load_shape: "[0]" }, "stall", "gone", "rods"],

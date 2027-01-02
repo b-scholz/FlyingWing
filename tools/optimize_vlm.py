@@ -239,10 +239,10 @@ def start_stations(cur, given, design_u, default=(0, 0.5, 1), src="--start"):
     raise SystemExit(f"{src}: {n} airfoils and no stations for them (give them with --stations)")
 
 
-def make_trials(var, i, cur, cand, wl_keys=None, fin0=None, tip_depth=None, load_bounds=(-1/3, 0.0), airfoil_tc=None):
+def make_trials(var, i, cur, cand, wl_keys=None, fin0=None, tip_depth=None, load_bounds=(-1/3, 0.0), airfoil_tc=None, vt0=None):
     """the candidates of one search variable round the current design cur (cand: the value lists per variable; i: the
     station / airfoil parameter / load term the variable belongs to). wl_keys: winglet variable -> design key,
-    fin0: the start fin (height, root chord, tip chord) scaled as a whole by cand["fin"], tip_depth: the tip section
+    fin0: the start fin (height, root chord, tip chord) scaled as a whole by cand["fin"] (vt0: a V-tail by cand["vt"]), tip_depth: the tip section
     depth kept by tip_thickness_scale when the tip airfoil changes, load_bounds: the range of A3/A1."""
     clone = lambda: json.loads(json.dumps(cur))
     extra = lambda **kv: dict(cur, extra=dict(cur.get("extra", {}), **kv))
@@ -267,6 +267,10 @@ def make_trials(var, i, cur, cand, wl_keys=None, fin0=None, tip_depth=None, load
     if var == "fin":                                      # the fin scaled as a whole
         return [extra(fin_h=round(fin0[0]*k, 1), fin_chord=f"[{round(fin0[1]*k, 1):g}, {round(fin0[2]*k, 1):g}]")
                 for k in cand["fin"]]
+    if var == "vt":                                       # both panels of a V-tail scaled as a whole (vt0: length, root, tip chord)
+        return [extra(vt_h=round(vt0[0]*k, 1), vt_chord=f"[{round(vt0[1]*k, 1):g}, {round(vt0[2]*k, 1):g}]") for k in cand["vt"]]
+    if var in ("vt_inc", "cone_len"):                     # its incidence; its lever arm
+        return [extra(**{var: v}) for v in cand[var]]
     if var == "shape":
         return [dict(cur, af=list(cur["af"]), k1=k1, k2=k2) for k1, k2 in cand["shape"]]
     if var == "ls":                                       # the load's A_n/A1: steps round the current value (higher terms: half)
@@ -306,6 +310,9 @@ def main():
                     help="winglet_toe candidates (deg, + toe-out / nose outboard, - toe-in); only for winglet designs; empty: fixed")
     ap.add_argument("--winglet-cant", default="10,15,20,25,30,40",
                     help="winglet_cant candidates (deg outward from vertical); only for winglet designs; empty: fixed")
+    ap.add_argument("--vt-inc", default="-7,-6,-5,-4,-3,-2,-1,0", help="incidence candidates of a V-tail (deg; empty: fixed)")
+    ap.add_argument("--vt-scale", default="0.7,0.8,0.9,1,1.15,1.3", help="size factors of a V-tail's panels (empty: fixed)")
+    ap.add_argument("--cone-scale", default="0.7,0.85,1,1.2", help="factors of the tail cone's length, the V-tail's lever arm (empty: fixed)")
     ap.add_argument("--no-structure", action="store_true", help="with --apply: leave the carbon rods and hinge stations as they are "
                     "(default: size them for the new wing, tools/optimize_structure.py)")
     ap.add_argument("--min-gain", type=float, default=0, metavar="PCT",
@@ -386,7 +393,7 @@ def main():
     # winglet toe / cant / height and the fin size (the design's own values start the search; its include chain decides)
     tmp = os.path.join(ROOT, "designs", f"_opt_wl_{os.getpid()}.scad")
     open(tmp, "w").write(f'include <{os.path.basename(A.design)}>\npart = "none";\n'
-                         'echo(str("WLV ", [winglet ? 1 : 0, winglet_toe, winglet_cant, winglet_h, fin ? 1 : 0, fin_h, fin_chord[0], fin_chord[1]]));\n')
+                         'echo(str("WLV ", [winglet ? 1 : 0, winglet_toe, winglet_cant, winglet_h, fin ? 1 : 0, fin_h, fin_chord[0], fin_chord[1], v_tail ? 1 : 0, vt_h, vt_chord[0], vt_chord[1], vt_inc, cone_len]));\n')
     try:
         out = run(["node", os.path.join(ROOT, "web", "cli.mjs"), tmp], capture_output=True, text=True, cwd=ROOT).stdout
     finally:
@@ -408,6 +415,16 @@ def main():
         fin0 = (float(wlv[5]), float(wlv[6]), float(wlv[7]))
         cur.setdefault("extra", {}).setdefault("fin_h", fin0[0]); cur["extra"].setdefault("fin_chord", f"[{fin0[1]:g}, {fin0[2]:g}]")
         cand["fin"] = flist(A.fin_scale); wl_vars.append(("fin", "fin_h"))
+    vt0 = None
+    if wlv[8] == 1:                                      # a V-tail trims: no reflex rule for the tip, less sweep allowed; its incidence, size and lever arm
+        ow.REFLEX_TIP_GAIN = -9.0; cand["sweep"] = [4, 6, 8] + cand["sweep"]
+        x = cur.setdefault("extra", {})
+        for key, opt, x0 in (("vt_inc", A.vt_inc, wlv[12]), ("cone_len", A.cone_scale, wlv[13])):
+            if flist(opt):
+                x.setdefault(key, x0); cand[key] = flist(opt) if key == "vt_inc" else [round(x0*k) for k in flist(opt)]; wl_vars.append((key, key))
+        if flist(A.vt_scale):
+            vt0 = tuple(float(q) for q in wlv[9:12]); x.setdefault("vt_h", vt0[0]); x.setdefault("vt_chord", f"[{vt0[1]:g}, {vt0[2]:g}]")
+            cand["vt"] = flist(A.vt_scale); wl_vars.append(("vt", "vt_h"))
     for v, us in stations.items():      # planform stations (tools/optimize_wing.py): from --start, else neutral
         cur[v] = {**{f"{u:g}": {"chord": 1.0, "dsw": 0.0, "dtw": 0.0}[v] for u in us}, **cur.get(v, {})}
     A.base_fails = len(report_fails(cur) or []) if (A.vars != "all" and not (set(A.vars.split(",")) & WING_VARS)) else 0
@@ -469,7 +486,7 @@ def main():
             for n, (var, i) in enumerate(todo):
                 if os.environ.get("FW_PROGRESS"):        # (tools/pipeline.py: the share done, for the progress bar)
                     print(f"@step {(rnd + n/len(todo))/A.rounds:.3f}", flush=True)
-                trials = make_trials(var, i, cur, cand, wl_keys=dict(wl_vars), fin0=fin0, tip_depth=A.tip_depth,
+                trials = make_trials(var, i, cur, cand, wl_keys=dict(wl_vars), fin0=fin0, vt0=vt0, tip_depth=A.tip_depth,
                                      load_bounds=lb)
                 if not trials: continue
                 res = list(ex.map(score, trials))

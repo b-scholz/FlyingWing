@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VALS = {k: k for k in ("span", "bw", "AREA", "AUW", "M_EMPTY", "battery_mass", "battery_cells", "battery_size", "CG_TGT",
                        "CG_BUILT", "X_NOSE", "X_BATT_BUILT", "target_sm", "elevon_throw", "line_width", "body_lw",
                        "layer_height", "slit_w", "one_sec", "two_sec", "MIDN", "BM_ON", "FS", "ST_UP", "ST_WAY",
-                       "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "drop_bay", "RL_ON", "JB_FLOOR", "JP_ON", "cam_mount", "AR_ON",
+                       "WS", "EL_TWO", "EL_PIN", "flaperon", "winglet", "motor", "fin", "v_tail", "vt_dihedral", "drop_bay", "RL_ON", "JB_FLOOR", "JP_ON", "cam_mount", "AR_ON",
                        "ALL_PARTS", "HS_N", "cg_mark", "tail_ballast", "DE_BUILT", "servo_place", "build_notes",
                        "main_spar_d", "rear_spar_d", "V_CRUISE", "SM_BUILT", "bed", "FREE", "washout", "CL_BUILT", "BAY", "align_rod")}
 VALS.update(xle0="xle(0)", ar_on=f"[for (j = [0, 1]) AR_ON && ar_on(j)]", dr_name="FS ? DR_NAME : \"\"",
@@ -162,8 +162,8 @@ def main():
         ("vase / spiral mode", "on for the parts marked *vase*; walls 1, top layers 0, infill 0"),
         ("slits", f"the parts have {v['slit_w']:g} mm slits: slice gap closing radius 0, no 'close holes'"),
         ("brim, skirt", "LW-PLA parts: brim 5 mm and a skirt of 2 lines"),
-        ("Bambu Studio", "`make plates` or your Bambu Lab printer in the web designer's *Print* step: a project with all parts on print plates and these settings"),
-        ("PrusaSlicer 2.9", "`make plates PRINTER=\"MK4S\"` or your Prusa printer in the web designer's *Print* step: one project per material with these settings"),
+        ("Bambu Studio", "`make plates` or your Bambu Lab printer in PlankCraft's *Print* step: a project with all parts on print plates and these settings"),
+        ("PrusaSlicer 2.9", "`make plates PRINTER=\"MK4S\"` or your Prusa printer in PlankCraft's *Print* step: one project per material with these settings"),
         ("bed", f"{v['bed'][0]:g} x {v['bed'][1]:g} x {v['bed'][2]:g} mm (every part checked to fit; a long one may be turned 45°)"),
     ]) + ["", "Check every part before assembly: no layer gaps, slits open, rod channels clear (push the rod through).", ""]
 
@@ -226,6 +226,8 @@ def main():
         fus.append("Fit `body_nose` over `body_tail`'s ledge and screw the joint; glue `body_end` into `body_tail`'s base.")
     if T("fin"):
         fus.append("Dry-fit the `fin` in the pocket in the fuselage's top (it runs along the centre line behind the hatch): it must go down until its flat bottom sits on the pocket's floor; the pocket's walls hold it upright and in line. Then coat both sides of the root thinly with epoxy, push it in to the floor and wipe off what comes out.")
+    if T("v_tail"):
+        fus.append(f"V-tail: dry-fit the `vtail_mount` in the pocket in the fuselage's top (its tab runs along the centre line, the sockets open to both sides): it must go down until its flat bottom sits on the pocket's floor. Dry-fit the two `vtail` panels in the sockets (both are the same part: the thick edge forward), down to the sockets' floor; they stand {v['vt_dihedral']:g}° over the horizontal. Glue the panels into the mount first, then the mount into the fuselage, each thinly with epoxy; while it sets, check from behind that both tips are at the same height over the wing. The mount sets the panels' angle to the airflow, which trims the aircraft: sit it on the floor of the pocket, never on a lump of glue.")
     if T("motor"):
         fus.append("Press the heat-set inserts into `motor_mount`, run the motor wires through it, glue it into the cone's end; "
                    "fit the motor and the folding prop.")
@@ -270,7 +272,7 @@ def main():
         grams = "" if T("motor") else f"; where the bay ends, take out or add {0.5*v['AUW']/arm:.1f} g instead"
         st.append(("Trim it by test glides", f"In calm air over long grass, launch it from the shoulder: wings level, nose slightly down, with a steady push at about its flying speed ({v['V_CRUISE']:.0f} m/s, "
                    f"a fast run and a throw), not harder. If it dives, move the {lump} {step:.0f} mm back; if it rises, slows down and drops its nose, {step:.0f} mm forward (that moves the balance point by half a millimetre){grams}; repeat until it glides evenly. "
-                   f"If it turns, look for a twisted wing or a crooked fin first; then add a gram of clay to the wing tip on the outside of the turn. A wide circle is good: it keeps the model near. Mark the place of the {lump} and fix it there."
+                   f"If it turns, look for a twisted wing or a crooked {'V-tail' if T('v_tail') else 'fin'} first; then add a gram of clay to the wing tip on the outside of the turn. A wide circle is good: it keeps the model near. Mark the place of the {lump} and fix it there."
                    + (" Then fly with the motor: a short run (3 - 5 s) at low power first; set the timer so that the motor stops well before the height you allow." if T("motor") else "")))
         st.append(("Before the first flight", f"Nobody can steer it once it flies: choose a large open field away from roads, people, animals and airports, calm air, and follow the local rules for free-flight models. "
                    f"The CG is at the mark, the {lump} cannot slide, the hatch is closed, a label carries your name and telephone number. In thermals a free-flying model can climb out of sight: fly it early or late in the day."))

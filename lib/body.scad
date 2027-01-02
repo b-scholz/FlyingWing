@@ -379,7 +379,7 @@ module body_tail() let(xa = body_split) union() {
         fs_bay();
         br_slits(xa - 1, tail_x + 1, true);
         fs_bay_webs();
-        if (fin && FG_X0 < tail_x) fin_slot();                // (a fin root that reaches ahead of the cone)
+        if (FIN_ON && FG_X0 < tail_x) fin_slot();                // (a fin root that reaches ahead of the cone)
         jb_groove();
         st_sockets();                                      // (the servo cradles' screws)
       }

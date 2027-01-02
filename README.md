@@ -1,10 +1,10 @@
-# FlyingWing
+# PlankCraft
 
 **Design, analyse and 3D-print remote-controlled flying wings, in the browser.**
 
-FlyingWing is a web app and a tool chain for flying wings of 1 m to 2.5 m span, printed mostly in **LW-PLA** (foaming, lightweight PLA) to keep the airframe light. You choose the size, mission and equipment. The app shows the aircraft in 3D with its mass, balance, glide ratio and stability, and produces the STL files to print.
+PlankCraft (repository and OpenSCAD library: FlyingWing) is a web app and a tool chain for flying wings of 1 m to 2.5 m span, printed mostly in **LW-PLA** (foaming, lightweight PLA) to keep the airframe light. You choose the size, mission and equipment. The app shows the aircraft in 3D with its mass, balance, glide ratio and stability, and produces the STL files to print.
 
-**[Open the designer](https://b-scholz.github.io/FlyingWing/)** (nothing to install) · [Workflow](#workflow) · [Local server](#local-server) · [Printing](#print-test-temperature-flow-line-width-layer-height) · [Assembly](#assembly)
+**[Open PlankCraft](https://b-scholz.github.io/FlyingWing/)** (nothing to install) · [Workflow](#workflow) · [Local server](#local-server) · [Printing](#print-test-temperature-flow-line-width-layer-height) · [Assembly](#assembly)
 
 ![The designer: parameters on the left, the aircraft in 3D, key figures and checks on the right](docs/images/designer.png)
 
@@ -14,7 +14,7 @@ The wings and the fuselage are printed in **vase mode**: one continuous thread o
 
 | | material | how it is made |
 |---|---|---|
-| Wing sections, elevons, fuselage, hatches, fin, winglets | LW-PLA (plain PLA works, but is heavier) | vase mode |
+| Wing sections, elevons, fuselage, hatches, fin or V-tail panels, winglets | LW-PLA (plain PLA works, but is heavier) | vase mode |
 | Spar joiner, servo cradles and boxes, control horns | PLA | normal printing |
 | Motor mount | PETG | normal printing |
 | Hinges | TPU 95A | normal printing, 100 % infill |
@@ -220,7 +220,7 @@ flowchart LR
 
 Start from one of these or make [your own variant](#making-a-variant). The name says what it is: `wing<span in mm>_<features>`, with the features in this order:
 
-* `fin` a centre fin, `winglet` winglets
+* `fin` a centre fin, `winglet` winglets, `vtail` a V-tail (two fixed panels on a longer tail)
 * `motor` a pusher motor (without it: a glider)
 * what is special about the design: `fpv` camera, `sar` payload drop for search and rescue, `flaperon` flaperons besides the elevons, `bodyservo` servos in the fuselage, `rod3` 3 mm rear rod (main: 5 mm tube), `freeflight` free flying without remote control, `opt` optimised wing
 
@@ -230,6 +230,7 @@ Mass is ready to fly; glide ratio is the lifting-line estimate of the design rep
 |---|---|---|---|---|
 | [`wing580_fin_motor_bodyservo`](designs/wing580_fin_motor_bodyservo.scad) | 0.58 m | 263 g | 13 | motor, servos in the fuselage; each wing is printed in one part |
 | [`wing1000_fin_motor`](designs/wing1000_fin_motor.scad) | 1.00 m | 277 g | 13 | motor, servos in the wing |
+| [`wing1000_vtail_motor`](designs/wing1000_vtail_motor.scad) | 1.00 m | 299 g | 14 | motor, V-tail in the fin's place: a wing with less reflex and washout ([what it gains](docs/v-tail.md)) |
 | [`wing1000_fin_motor_bodyservo`](designs/wing1000_fin_motor_bodyservo.scad) | 1.00 m | 283 g | 15 | motor, servos in the fuselage, elevons over the whole span |
 | [`wing1000_fin`](designs/wing1000_fin.scad) | 1.00 m | 253 g | 15 | glider, servos in the fuselage, elevons over the whole span |
 | [`wing1000_fin_freeflight`](designs/wing1000_fin_freeflight.scad) | 1.00 m | 193 g | 13 | free-flying glider without remote control: no elevons, no servos; it trims itself |
@@ -356,6 +357,7 @@ lib/hatch.scad         access hatch, flush hatches, magnets
 lib/bodyribs.scad      rib grid of the fuselage parts: slits from the cavity, smooth skin
 lib/body.scad          side-wall bores and caps, servo bays, body_nose / body_mid / body_tail
 lib/tailcone.scad      tail cone (body_end), motor mount, fin
+lib/vtail.scad         V-tail (two vase panels and their printed mount)
 lib/alignrods.scad     alignment rod channels across the fuselage joints
 lib/joiners.scad       spar joiner (halves + base)
 lib/fservo_mount.scad  fuselage servos in the cavity: heights, fits, the seats in the wall, servo cradles and their feet, floor sockets, report
@@ -412,6 +414,8 @@ Print every part marked *left/right* once as `left` and once as `right`.
 | `drop_latch` | PLA, normal, 100 % infill | flat outboard face down | post glued onto `drop_door`; the release wire runs into its hole and locks the door in flight |
 | `body_end` | LW-PLA or PLA, vase (gliders: bottom layers ≥ 3, brim 5 mm) | round end down (gliders: the blunt tip's flat end, `tail_tip_d`) | tail cone to the motor, with the fin's pocket; gliders (`motor = false`): the cone closes in a tail tip blunted to a flat print base, joined by a 45° arc (`tail_tip_round`); its cavity runs down to that base as a small vent (`tail_vent_d`, 4 mm), so the cavity wall starts on the bed instead of in mid-air (tape over the vent if you like) |
 | `fin` | LW-PLA or PLA, vase | on its flat root | glued into the pocket in the tail (about 12 mm deep, deeper where the tail falls away steeply and at least 3 mm everywhere along its floor: it holds the fin upright and in line; the report's `fin` line gives the depths) |
+| `vtail` (*left/right*: the same part) | LW-PLA or PLA, vase | on its flat root | with `v_tail = true` (in the fin's place): a fixed tail panel, NACA 0008 with the fin's diagonal ribs; glued into `vtail_mount` |
+| `vtail_mount` | PLA or PETG, normal, 3 perimeters | tab down | the V-tail's root: a tab that fits the pocket the fin would have, and a socket for each panel at its angle (`vt_dihedral`) and incidence (`vt_inc`) |
 | `winglet_root` (*left/right*) | LW-PLA or PLA, vase, bottom layers 0 | root face down | with `winglet = true`: the stub (wing rib grid, tubes for both spar rods) and the first half of the bend (the stub's rib grid and nose box continued through it, bent with the shell); its inset end slides into the outer section's tip sleeve and onto the rods; C sleeve + full aft section on top |
 | `winglet` (*left/right*) | LW-PLA or PLA, vase, bottom layers ≥ 3 | flat tip down | the second half of the bend and the winglet (the winglet's diagonal rib grid from the tip through the bend); its inset neck slides into `winglet_root`'s sleeve, the aft part butts against it (glue fills the small chamfer groove there) |
 | `motor_mount` | PETG, normal | firewall disc down | firewall disc with heat-set inserts, glued into the cone |
@@ -461,7 +465,7 @@ height to print with and the parameters for the design files (`line_width`, `bri
 2. **Fuselage:** cut the hole covers at the root faces off flush. Build the joiner inside `body_tail` through the hatch slot: glue `joiner_base` onto the cavity floor (with a drop bay: hold it under the halves); lower each half on edge through the slot, turn it flat and slide it outboard onto the base until its sleeve end sits against the side wall with its ridges in the grooves (in the socket of its `joiner_collar`, if your design has them: push and glue the collars into the rod holes from inside first, the sockets' open side up); glue the feet, the centre butt and the sleeve ends, drive the 4 M2 screws through the bosses into the base, then push the spars in from the root faces to align the sleeves before the epoxy cures. Fit the electronics, then `body_nose` over `body_tail`'s ledge (glue the two 1 mm alignment rods into one part first; they slide into the other's channels) and screw the joint.
 3. **Wings to fuselage:** glue the root faces against the fuselage side faces with the spars in the joiner.
 4. **Elevons:** glue `elevon_tip` into `elevon` on a flat surface; glue the TPU hinges into the slots of `flap` and `tip`, then into the elevon (no glue on the flex zone); check free travel. Glue `servo_box` into the bay, fit the servo and screw on `servo_cover`; glue `servo_horn` onto the horn pad and connect the pushrod. With the servos in the fuselage (`servo_place = "fuselage"`) they turn the elevon or flaperon directly, there is no rod: screw each servo into its `servo_cradle` by its mounting tabs, slide both together into the bay in `body_tail` until the servo's top sits in its seat in the end wall, push the key of each `servo_foot` down into the end of its cradle and drive the foot's two screws straight down through the hatch (before the joiner goes in); cut the stock horn to the root profile of the control surface, screw it onto the servo and glue it into the slot in the inboard end when the wing goes on. The build instructions of your design have the sizes.
-5. **Tail:** glue `body_end` into the base of `body_tail`; push the `fin` into its pocket down to the floor and glue it; glue `motor_mount` (with heat-set inserts and the motor wires through it) into the cone's end (the slot in its plug over the fin's pocket); fit the motor and a folding prop.
+5. **Tail:** glue `body_end` into the base of `body_tail`; push the `fin` into its pocket down to the floor and glue it (V-tail: glue the two `vtail` panels into `vtail_mount`, then the mount into the pocket, down to its floor: it sets the tail's incidence); glue `motor_mount` (with heat-set inserts and the motor wires through it) into the cone's end (the slot in its plug over the fin's pocket); fit the motor and a folding prop.
 6. **FPV camera** (`cam_mount`, `wing1000_fin_winglet_motor_fpv`): screw the camera between the two `cam_mount` halves (M2, its side holes), glue the halves onto `hatch_nose` at the report's X; drill a hole for the lead through the hatch just behind the mount and fit a connector so the hatch stays removable.
 7. **Drop bay** (`drop_bay`, `wing2200_winglet_motor_sar`): glue the magnets into the slot's seat and the `drop_door`'s flange (mind the polarity). Screw `release_mount` with its servo under `joiner_base` and glue `drop_latch` onto the door: one servo pulls one spring-steel wire, first out of the door's latch, then out of the ring of the strap round the bottle. It has three positions: LOCKED (flight), LOADING (the door opens, the strap still holds) and RELEASED; the build instructions of your design describe the loading. (`drop_release = false`: mount your own release.) Fit the door: slide it in from below `drop_hook[0]/2` aft of its seat, push it forward so its pivot plate rests on the floor beside the slot's narrow front, swing the aft end up until the magnets catch. Load the bottle through the open door with the strap on the pin, then close the door; test the release on the ground (the bottle must push the door open).
 8. **Balance:** put the battery into its bay and set the CG to the value in the report (*Weights and balance*), with nose weight if the report asks for it; start with neutral elevons. Close the hatch.

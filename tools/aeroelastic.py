@@ -261,7 +261,7 @@ def vlm_cs_loads(m, alpha, d_eff, flag, xcg):
     Y = np.array([q[0] for q in m.st]); H = np.array([q[5] for q in m.st]); Cc = np.array([q[2] for q in m.st])
     fl_st = np.array([q[6] for q in m.st])
     out = []
-    for i in range(n):
+    for i in range(n - (2*(len(sc["VT"]) - 1) if sc.get("VT") else 0)):       # (the wing's strips: a V-tail's come after them)
         if y[i] <= 0:
             continue
         k = int(np.argmin(abs(Y - y[i])))

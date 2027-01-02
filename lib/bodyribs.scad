@@ -42,7 +42,7 @@ RB_FS = !FS ? [] : let(q = [for (x = [FS_X0 - FS_BH, FS_X1], y = [FS_BY0, 0]) fs
 // the least distance (mm; a: rb_a) from X, y >= 0 to what the ribs of the top wall (up) or the floor keep clear of
 function rb_gap(X, y, up, a) = min(a - y, rb_bore(X, y), FS ? max(RB_FS[0] - X, X - RB_FS[1], RB_FS[2] - y) : 99,
   up ? y - rb_hatch(X) : y - rb_drop(X),
-  up && fin ? max(y - FG_ZW, FIN_XE - 2 - BR_B - X) : 99,
+  up && FIN_ON ? max(y - FG_ZW, FIN_XE - 2 - BR_B - X) : 99,
   ST_ON && up == ST_UP ? min([for (p = ST_PTS) max(abs(X - p[0]), abs(y - p[1])) - (ST_RB + 1.5)*sqrt(2)]) : 99);
 // how far a slit reaches into a cavity h high (its outline is a polygon: on a pod's steep sides its chords stand off the exact curve)
 function rb_dip(h) = min(3, 0.35*h);
@@ -110,7 +110,7 @@ function cr_row(X) = let(r = cone_ring(X), c = cone_cav(X)) [X, cr_up(r), cr_lo(
 function cr_tab() = let(n = ceil((CONE_X1 - tail_x)/1.5)) [for (i = [0:n]) cr_row(lerp(tail_x + 0.02, CONE_X1 - 0.02, i/n))];
 // the skin BR_B inside (normal to it)
 function cr_in(tab, y, sg) = let(ye = tab[len(tab) - 1][0], v = [for (q = E_A) let(yt = y - BR_B*q[0]) if (abs(yt) <= ye) sg*lookup(yt, tab) - BR_B*q[1]]) sg*min(v);
-function cr_pt(t, y, up) = let(g = RB_K*min(t[5] - y, up && fin ? y - FG_ZW : 99, motor ? 99 : CONE_X1 - t[0])) g < 0.25 ? undef :
+function cr_pt(t, y, up) = let(g = RB_K*min(t[5] - y, up && FIN_ON ? y - FG_ZW : 99, motor ? 99 : CONE_X1 - t[0])) g < 0.25 ? undef :
   let(sg = up ? 1 : -1, c = lookup(y, t[up ? 3 : 4]), z = sg*min(sg*c + g, sg*cr_in(t[up ? 1 : 2], y, sg))) sg*(z - c) < 0.25 ? undef : [t[0], y, c - sg*0.6, z];
 // (the table's end rows carried on past the part's ends)
 function cr_ends(R) = let(a = R[0], b = R[len(R) - 1]) concat(a[0] < tail_x + 0.1 ? [[tail_x - 1, a[1], a[2], a[3]]] : [], R, b[0] > CONE_X1 - 0.1 ? [[CONE_X1 + 1, b[1], b[2], b[3]]] : []);

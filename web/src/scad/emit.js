@@ -110,7 +110,7 @@ export function flattenDesign(files, mainPath, overrides, G, keepTop = (s) => s.
   // the last expression of every variable (for the ones that stay expressions)
   const lastExpr = new Map();
   for (const s of top) if (s.t === "assign") lastExpr.set(s.name, s.e);
-  let out = `// flattened by the FlyingWing web designer: constants precomputed, library functions and modules verbatim\n`;
+  let out = `// flattened by PlankCraft: constants precomputed, library functions and modules verbatim\n`;
   let nLit = 0, nExpr = 0;
   for (const n of order) {
     let text = null;

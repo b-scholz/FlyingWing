@@ -20,6 +20,10 @@ assert(wing_sections == 4 ? mid_count >= 1 : mid_count == 1, "mid_count must be 
 // free flight (servo_place = "none", no remote control): no elevons, hinges, servos, servo leads; every wing section keeps its plain
 // trailing edge (the EL_ / HS_ values are still computed - the hinge axis is a line of the planform - but no part uses them)
 FREE = servo_place == "none";
+// the tail end's pocket takes the fin's root or the V-tail mount's tab (lib/tailcone.scad, lib/vtail.scad): its section [root, tip chord], thickness
+FIN_ON = fin || v_tail;
+FN_C = v_tail ? [vt_chord[0], vt_chord[0]] : fin_chord;
+FN_T = v_tail ? vt_t : fin_t;
 assert(!FREE || !flaperon, "servo_place = \"none\" (free flight) has no control surfaces: flaperon = false");
 assert(!FREE || !drop_bay, "servo_place = \"none\" (free flight): a drop bay needs a servo and a remote control, drop_bay = false");
 assert(!one_sec || elevon_root || FREE, "wing_sections = 1 needs elevon_root = true (a control surface along the whole panel)");

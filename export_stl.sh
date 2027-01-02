@@ -30,6 +30,8 @@ MO=$(sed -n 's/^motor[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' "$SCAD" designs
 MOUNT=motor_mount; [ "$MO" = false ] && MOUNT=
 FI=$(sed -n 's/^fin[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' "$SCAD" designs/default.scad | head -n 1)
 FIN=fin; [ "$FI" = false ] && FIN=
+VT=$(sed -n 's/^v_tail[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' "$SCAD" designs/default.scad | head -n 1)
+[ "$VT" = true ] && FIN=vtail_mount
 for p in hinges body_nose body_tail body_end hatch_nose hatch_tail $MOUNT $FIN joiner; do
   echo "-> $OUT/${p}.stl"
   openscad --backend=Manifold -q -o "$OUT/${p}.stl" -D "part=\"$p\"" $EXTRA "$SCAD"

@@ -54,6 +54,8 @@ def item_names(n, sc):
         ren = {"servo boxes": "servo cradles, servo boxes", "elevons": "elevons + flaperons"}
     if not motor:
         ren |= {"tail cone, mount, fin": "tail cone, fin", "ESC": "BEC"}
+    if sc.get("v_tail"):
+        ren["tail cone, mount, fin"] = ren.get("tail cone, mount, fin", "tail cone, mount, fin").replace("fin", "V-tail")
     if sc.get("free"):
         ren["receiver"] = "motor timer"
     return [ren.get(m, m) for m in names]
@@ -115,7 +117,7 @@ def planform(W, B, C, sc, out, name):
         ax.plot(sg*C[:, 1], C[:, 0], color=C1, lw=1.5)
     ax.plot([-C[-1, 1], C[-1, 1]], [C[-1, 0]]*2, color=C1, lw=1.5)
     if sc["FIN_XLE"]:
-        ax.plot([0, 0], [sc["FIN_XLE"], sc["FIN_XTE"]], color=INK, lw=3, solid_capstyle="butt", label="fin (root)")
+        ax.plot([0, 0], [sc["FIN_XLE"], sc["FIN_XTE"]], color=INK, lw=3, solid_capstyle="butt", label="V-tail (root)" if sc.get("v_tail") else "fin (root)")
     # MAC, battery bay, NP and CGs (X grows aft: the axis is inverted so the nose points up)
     ymac = sc["span"]/2*0.42
     ax.plot([ymac, ymac], [sc["MAC_X"], sc["MAC_X"] + sc["MAC"]], color=C3, lw=3, solid_capstyle="butt",
@@ -189,7 +191,7 @@ def polar(P, sc, out, name):
                color=INK2, fontsize=8)
     a.set(xlabel="CL", ylabel="L/D", title="Glide ratio"); a.legend(loc="lower center")
     a = ax[0, 1]
-    parts = [(CDB, "fin, tail cone, base", MUTED), (CDP, "profile (strips)", C1), (CDI, "induced", C2)]
+    parts = [(CDB, "V-tail, tail cone, base" if sc.get("v_tail") else "fin, tail cone, base", MUTED), (CDP, "profile (strips)", C1), (CDI, "induced", C2)]
     a.stackplot(CL, *[p[0] for p in parts], labels=[p[1] for p in parts], colors=[p[2] for p in parts],
                 alpha=0.85, edgecolor=SURF, linewidth=1.5)
     a.set(xlabel="CL", ylabel="CD", title="Drag breakdown" if free else "Drag breakdown (elevon 0)")
@@ -276,9 +278,9 @@ def stability(sc, out, name):
         lo, hi = min(min(v), 0), max(max(v), 0); pad = 0.15*(hi - lo)
         a.set_ylim(lo - pad, hi + pad); a.set(title=title, ylabel=f"per rad ({good})")
 
-    bars(ax[0], [("sweep", sc["CLB_SW"]), ("dihedral", sc["CLB_DH"]), ("fin", sc["CLB_F"])],
+    bars(ax[0], [("sweep", sc["CLB_SW"]), ("dihedral", sc["CLB_DH"]), ("V-tail" if sc.get("v_tail") else "fin", sc["CLB_F"])],
          sc["CLB_SW"] + sc["CLB_DH"] + sc["CLB_F"], "Roll: Cl_β contributions", "negative = stable")
-    bars(ax[1], [("wing", sc["CNB_W"]), ("fuselage", sc["CNB_B"]), ("fin", sc["CNB_F"])],
+    bars(ax[1], [("wing", sc["CNB_W"]), ("fuselage", sc["CNB_B"]), ("V-tail" if sc.get("v_tail") else "fin", sc["CNB_F"])],
          sc["CNB_W"] + sc["CNB_B"] + sc["CNB_F"], "Yaw: Cn_β contributions", "positive = stable")
     a = ax[2]
     rows = [("CL_α (/rad)", sc["CLA"]), ("Cm_q", sc["CMQ"]), ("Cl_p", sc["CLP"]), ("Cl_r", sc["CLR"]),

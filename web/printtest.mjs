@@ -98,8 +98,8 @@ const js = (await esbuild.build({
 })).outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FlyingWing print test</title><style>${read("web/src/printtest.css")}</style></head>
-<body><header><b>FlyingWing</b> print test<a href="https://b-scholz.github.io/FlyingWing/">Open the designer</a></header>
+<title>PlankCraft print test</title><style>${read("web/src/printtest.css")}</style></head>
+<body><header><b>PlankCraft</b> print test<a href="https://b-scholz.github.io/FlyingWing/">Open the designer</a></header>
 <div class="wrap"><nav aria-label="Contents">${toc.join("")}</nav><main>${body}</main></div>
 <script>${js}</script></body></html>
 `;

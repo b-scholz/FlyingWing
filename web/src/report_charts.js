@@ -130,7 +130,7 @@ function planform(D) {
   const cgs = [[sc.NP + (sc.np_shift || 0), `NP X ${fx(sc.NP + (sc.np_shift || 0))}`, null], [sc.CG_TGT, `CG for SM ${g(sc.target_sm)} %: X ${fx(sc.CG_TGT)}`, [4, 2]], [sc.CG_BUILT, `CG as built: X ${fx(sc.CG_BUILT)} (SM ${fx(sc.SM_BUILT, 1)} %)`, [1, 1.7]]];
   for (const [x, , dash] of cgs) a.hline(x, { w: 1, dash });
   f.text(a.X(0) + 0.03 * bw + 14, a.Y((sc.BAY0 + sc.BAY1) / 2) - 2, "battery", { size: 7.5 }); f.text(a.X(0) + 0.03 * bw + 14, a.Y((sc.BAY0 + sc.BAY1) / 2) + 7, "bay", { size: 7.5 });
-  const leg = [...(sc.free ? [] : [["elevon hinge line", { color: C2, w: 1.5 }]]), ...(sc.FIN_XLE ? [["fin (root)", { color: INK, w: 3 }]] : []), [`MAC ${fx(sc.MAC)} mm (position indicative)`, { color: C3, w: 3 }], ...cgs.map(([, s, dash]) => [s, { color: INK2, w: 1, dash }])];
+  const leg = [...(sc.free ? [] : [["elevon hinge line", { color: C2, w: 1.5 }]]), ...(sc.FIN_XLE ? [[sc.v_tail ? "V-tail (root)" : "fin (root)", { color: INK, w: 3 }]] : []), [`MAC ${fx(sc.MAC)} mm (position indicative)`, { color: C3, w: 3 }], ...cgs.map(([, s, dash]) => [s, { color: INK2, w: 1, dash }])];
   leg.forEach(([s, o], i) => { const x = 190 + Math.floor(i / 2) * 165, y = 28 + bh + 46 + (i % 2) * 12; f.line([[x, y - 3], [x + 18, y - 3]], o); f.text(x + 23, y, s); });
   return f;
 }
@@ -173,7 +173,7 @@ function polar(D) {
   const i = best(LB, 1); a.mark(CL[i], LB[i], C2); a.note(CL[i], LB[i], `best ${fx(LB[i], 1)} at CL ${fx(CL[i], 2)}`);
   if (sc.free) a.legend([["at each CL with the CG that trims it", { color: C3 }]], "lc"); else a.legend([["elevon 0 (zero-trim CG)", { color: C1 }], [`trimmed, as built (SM ${fx(sc.SM_BUILT, 1)} %)`, { color: C2 }], [smT, { color: C3 }]], "lc");
   // drag, stacked
-  const parts = [[c("CD_base"), "fin, tail cone, base", MUTED], [c("CDp"), "profile (strips)", C1], [c("CDi"), "induced", C2]], sum = CL.map(() => 0);
+  const parts = [[c("CD_base"), sc.v_tail ? "V-tail, tail cone, base" : "fin, tail cone, base", MUTED], [c("CDp"), "profile (strips)", C1], [c("CDi"), "induced", C2]], sum = CL.map(() => 0);
   a = new Axes(f, quad(1), { xlim: xl, ylim: [0, max(CL.map((_, k) => parts.reduce((s, p) => s + p[0][k], 0))) * 1.05], xlabel: "CL", ylabel: "CD", title: sc.free ? "Drag breakdown" : "Drag breakdown (elevon 0)" }); a.shade(st, end, MUTED, 0.15); a.frame();
   for (const [v, , col] of parts) {
     const lo = [...sum]; v.forEach((q, k) => (sum[k] += q));
@@ -235,8 +235,8 @@ function stability(D) {
     });
     a.hline(0);
   };
-  bars([56, 48, 178, 218], [["sweep", sc.CLB_SW], ["dihedral", sc.CLB_DH], ["fin", sc.CLB_F]], "Roll: Cl_β contributions", "negative = stable");
-  bars([300, 48, 178, 218], [["wing", sc.CNB_W], ["fuselage", sc.CNB_B], ["fin", sc.CNB_F]], "Yaw: Cn_β contributions", "positive = stable");
+  bars([56, 48, 178, 218], [["sweep", sc.CLB_SW], ["dihedral", sc.CLB_DH], [sc.v_tail ? "V-tail" : "fin", sc.CLB_F]], "Roll: Cl_β contributions", "negative = stable");
+  bars([300, 48, 178, 218], [["wing", sc.CNB_W], ["fuselage", sc.CNB_B], [sc.v_tail ? "V-tail" : "fin", sc.CNB_F]], "Yaw: Cn_β contributions", "positive = stable");
   f.text(520, 41, "Derivatives (lifting line, strip theory)", { size: 11, bold: true, color: INK });
   [["CL_α (/rad)", sc.CLA], ["Cm_q", sc.CMQ], ["Cl_p", sc.CLP], ["Cl_r", sc.CLR], ["Cn_r", sc.CNR], ["Cn_p", sc.CNP], ...(sc.free ? [] : [["Cl_δa", sc.CLDA], ["Cn_δa", sc.CNDA], ["yaw in roll (+ proverse)", sc.CN_ROLL]]), ["spiral ×1e6 (+ stable)", sc.SPIRAL * 1e6]]
     .forEach(([n, v], k) => { const y = 66 + k * 21; f.text(524, y, n, { size: 9 }); f.text(772, y, minus(Math.abs(v) < 100 ? sg(v, 4) : sg(v, 1)), { size: 9, color: INK, anchor: "end" }); });

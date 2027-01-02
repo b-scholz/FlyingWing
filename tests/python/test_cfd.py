@@ -21,14 +21,14 @@ def corners(cells):
     return np.array([[c[(i + k) % len(c)] for k in (0, 1, 2)] for c in cells for i in range(len(c) if len(c) == 4 else 1)])
 
 
-# one of each kind: fin on the fuselage and motor; fin on the cone, servo box and winglet; free flight; flaperons and a big fuselage
-@pytest.mark.parametrize("name, delta", [("wing1000_fin_motor", 0), ("wing1000_fin_winglet", -5), ("wing1000_fin_freeflight", 0), ("wing2500_winglet_motor_flaperon", -5)])
+# one of each kind: fin on the fuselage and motor; fin on the cone, servo box and winglet; free flight; flaperons and a big fuselage; V-tail
+@pytest.mark.parametrize("name, delta", [("wing1000_fin_motor", 0), ("wing1000_fin_winglet", -5), ("wing1000_fin_freeflight", 0), ("wing2500_winglet_motor_flaperon", -5), ("wing1000_vtail_motor", 0)])
 def test_surface_is_closed_and_carries_a_boundary_layer(name, delta):
     s = CG.Shape(os.path.join(ROOT, "designs", name + ".scad"), "coarse"); V, T, S, info = s.grid(delta)
     wrong, rim = CG.check(V, T, S)
     assert wrong == 0 and len(rim) > 50 and (V[:, 1] >= -1e-9).all()
     b = V[:, 1].max()/(s.h["span"]/2); assert 0.97 < b < (1.15 if s.h["winglet"] else 1.01) and info["volume"] > 0      # (winglets lean outwards)
-    assert set(s.parts) == {"body", "wing"} | ({"fin"} if s.f else set()) | ({"winglet"} if s.h["winglet"] else set())
+    assert set(s.parts) == {"body", "wing"} | ({"fin"} if s.f and not s.vee else set()) | ({"vtail"} if s.vee else set()) | ({"winglet"} if s.h["winglet"] else set())
     tc = corners(s.cells); Q = np.array([c for c in s.cells if len(c) == 4])
     E = np.unique(np.sort(np.concatenate([Q[:, [i, (i + 1) % 4]] for i in range(4)]), axis=1), axis=0)
     V, moved = CM.fair(V, tc, S); assert moved < 0.004*s.h["span"]

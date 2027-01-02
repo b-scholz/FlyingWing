@@ -64,5 +64,5 @@ module report_bom() {
   else bom("receiver", 1, str(rx_mass, " g"), "aft compartment");
   if (fc_mass > 0 && !FREE) bom("flight controller", 1, str(fc_mass, " g"), "on the joiner plate");
   if (tail_ballast[0] > 0) bom("ballast", 1, str(tail_ballast[0], " g lead"), str(tail_ballast[1] < 0 ? "nose, X " : "tail cone, X ", tail_ballast[1]));
-  bom("epoxy", 1, "30 min", FREE ? "section joints, joiner, fin, root faces" : "section joints, joiner, servo horns, fin, root faces");
+  bom("epoxy", 1, "30 min", FREE ? str("section joints, joiner, ", v_tail ? "V-tail" : "fin", ", root faces") : str("section joints, joiner, servo horns, ", v_tail ? "V-tail" : "fin", ", root faces"));
 }
