@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FlyingWing print test</title><style>:root { --bg: #f4f6f8; --panel: #fff; --line: #dfe4ea; --ink: #1d2733; --mute: #5b6774; --accent: #2a6fdb; --on: #fff; }
+<title>PlankCraft print test</title><style>:root { --bg: #f4f6f8; --panel: #fff; --line: #dfe4ea; --ink: #1d2733; --mute: #5b6774; --accent: #2a6fdb; --on: #fff; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 16px; }
 body { margin: 0; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
@@ -26,7 +26,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 @media (max-width: 900px) { .wrap { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 12px; } nav { position: static; max-height: none; } main { padding: 4px 16px 24px; } }
 @media print { nav, .dl, header a { display: none; } main { border: 0; } }
 </style></head>
-<body><header><b>FlyingWing</b> print test<a href="https://b-scholz.github.io/FlyingWing/">Open the designer</a></header>
+<body><header><b>PlankCraft</b> print test<a href="https://b-scholz.github.io/FlyingWing/">Open the designer</a></header>
 <div class="wrap"><nav aria-label="Contents"><a class="h2" href="#what-you-need">What you need</a><a class="h2" href="#the-test-section">The test section</a><a class="h2" href="#workflow">Workflow</a><a class="h3" href="#0--slicer-baseline-every-piece">0  Slicer baseline (every piece)</a><a class="h3" href="#1--temperature-tower">1  Temperature tower</a><a class="h3" href="#2--coupons-extrusion-width-flow-layer-height">2  Coupons: extrusion width, flow, layer height</a><a class="h3" href="#3--fit-slits-overhang">3  Fit, slits, overhang</a><a class="h3" href="#4--evaluate-the-settings">4  Evaluate the settings</a><a class="h3" href="#5--bending-shear-test-constants-for-the-fem">5  Bending-shear test: constants for the FEM</a><a class="h2" href="#troubleshooting">Troubleshooting</a><a class="h2" href="#background-the-numbers-behind-it">Background: the numbers behind it</a></nav><main><h1>Print test: finding the print parameters</h1>
 <p>The airframe is printed in <strong>spiral vase mode</strong> from <strong>LW-PLA</strong> (foaming PLA). The slicer settings decide the weight
 and the strength of every part, and three of them are worth measuring rather than guessing: the <strong>nozzle temperature</strong>,
