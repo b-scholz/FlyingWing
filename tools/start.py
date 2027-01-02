@@ -6,12 +6,14 @@
     start_server.bat | start_server.command | start_server.sh      (or: python tools/start.py)
 
 First run: creates the virtual environment .venv, installs the packages of requirements.lock and the tools of this
-repository into it, Node.js too when the computer has none, and builds the designer page. Only Python must be installed.
+repository into it, Node.js too when the computer has none, builds the designer page and gets the flow solver OpenFOAM
+(tools/install_openfoam.py; into .tools/, no administrator rights). Only Python must be installed.
 Later runs only do what changed. Then the server starts and the browser opens.
 
   --port N        port (default 8765)          --setup-only    set up, do not start the server
   --no-browser    do not open the browser      --no-web        leave the page as it is
-  --venv DIR      the environment (.venv)      other options go to tools/server.py (--workers N)
+  --venv DIR      the environment (.venv)      --no-openfoam   without the flow solver (260 to 400 MB to download)
+  other options go to tools/server.py (--workers N)
 """
 import argparse
 import hashlib
@@ -175,6 +177,20 @@ def setup_page():
         download_page()
 
 
+def setup_openfoam(py):
+    """OpenFOAM for the CFD polars, once: a failure is told and not tried again by itself (everything else works without it)"""
+    stamp, want = os.path.join(ROOT, ".tools", "openfoam.txt"), hashlib.sha256(read("tools", "install_openfoam.py").encode()).hexdigest()
+    if os.path.exists(stamp) and want in open(stamp).read():
+        return
+    say("the flow solver OpenFOAM (for polars with a Navier-Stokes solver; --no-openfoam: without it)")
+    r = subprocess.call([py, os.path.join(ROOT, "tools", "install_openfoam.py")], cwd=ROOT)
+    if r != 0:
+        say("no OpenFOAM: everything else works. To try again: %s tools/install_openfoam.py" % os.path.relpath(py, ROOT))
+    os.makedirs(os.path.dirname(stamp), exist_ok=True)
+    with open(stamp, "w") as f:
+        f.write(("ok " if r == 0 else "failed ") + want)
+
+
 # ---------------------------------------------------------------- the programs the tools call
 def environment():
     """PATH with the usual places of OpenSCAD, Node.js and (Windows) the Unix tools of Git; UTF-8 files everywhere"""
@@ -212,7 +228,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--venv", default=os.path.join(ROOT, ".venv"))
-    for o in ("--setup-only", "--no-browser", "--no-web"):
+    for o in ("--setup-only", "--no-browser", "--no-web", "--no-openfoam"):
         ap.add_argument(o, action="store_true")
     a, rest = ap.parse_known_args()
     newer_python()
@@ -223,6 +239,8 @@ def main():
     env["PATH"] = os.environ["PATH"]
     if not a.no_web:
         setup_page()
+    if not a.no_openfoam:
+        setup_openfoam(py)
     if a.setup_only:
         return say("ready")
     url = "http://localhost:%d/" % a.port

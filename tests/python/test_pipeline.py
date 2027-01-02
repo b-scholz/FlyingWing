@@ -73,6 +73,16 @@ def test_plan_has_no_external_programs():
     assert P.Runner(S, 4).env["FW_EXTERNAL"] == "0"
 
 
+def test_plan_with_openfoam(monkeypatch):
+    import openfoam as OF
+    monkeypatch.setattr(OF, "cores", lambda: 6)
+    a = P.argparse.Namespace(optimise=True, keep_shape=False, rounds=2, jobs=8, pictures=False, quick=False, cfd="coarse", films=True)
+    S, _ = P.plan("designs/wing1000_fin_motor.scad", "w_opt", a); by = {s.name: s for s in S}
+    assert by["cfd"].cmd[-2:] == ["--level", "coarse"] and by["cfd"].env == {"FW_CFD": "1"} and by["cfd"].cores == 6
+    assert "cfd" in by["films"].needs and {"cfd", "films"} <= set(by["write"].needs)
+    assert not any(s.env for s in S if s.name not in ("cfd", "films")) and P.DOCS.search("flow_12deg.gif")
+
+
 def test_plan_keeps_the_shape():
     a = P.argparse.Namespace(optimise=True, jobs=8, rounds=1, pictures=False, quick=False, keep_shape=True)
     S, _ = P.plan("designs/wing1000_fin_motor.scad", "w_opt", a)

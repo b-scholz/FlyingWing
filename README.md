@@ -83,6 +83,7 @@ The browser covers the first group. The rest runs on your computer, through the 
 |---|---|
 | Airfoil polars | lift, drag, moment and maximum lift over Reynolds number, also with deflected elevons; cross-check with XFOIL |
 | Vortex lattice (VLM) | span loading, trim, drag, elevon effect, dynamic modes (short period, phugoid, Dutch roll, roll, spiral); cross-check with AVL |
+| CFD (optional) | polars of the whole aircraft from a Navier-Stokes solution with OpenFOAM, with laminar-turbulent transition: lift, drag by part, trim, neutral point; animated GIFs of the turbulent flow at high angles of attack ([docs/cfd.md](docs/cfd.md)) |
 | Performance | speed polar, stall speed, minimum sink, best glide, climb, top speed |
 | Flight behaviour | stall progression, roll and adverse yaw, tumbling, gust response, centre-of-gravity envelope, servo torque |
 | Robustness | the effect of errors in balance and twist, of speed (Reynolds number) and of turbulent air |
@@ -116,6 +117,7 @@ The analysis uses established methods and open-source codes, adapted to this pro
 |---|---|---|
 | [AVL 3.40](https://web.mit.edu/drela/Public/web/avl/) | Mark Drela, Harold Youngren | its vortex lattice is ported to Python for the lateral stability ([`tools/vlm_lat.py`](tools/vlm_lat.py)); AVL itself is an optional cross-check |
 | [XFOIL 6.99](https://web.mit.edu/drela/Public/web/xfoil/) | Mark Drela, Harold Youngren | optional cross-check of the airfoil polars |
+| [OpenFOAM](https://www.openfoam.com/) v2606 (Linux: v2412), [Gmsh](https://gmsh.info/) | OpenCFD Ltd and contributors; Christophe Geuzaine, Jean-François Remacle | optional: the flow solver and the mesh of the CFD polars ([`tools/cfd.py`](tools/cfd.py)) |
 | [AeroSandbox](https://github.com/peterdsharpe/AeroSandbox) | Peter Sharpe | vortex-lattice method for loads, trim and stability |
 | [NeuralFoil](https://github.com/peterdsharpe/NeuralFoil) ([paper](https://arxiv.org/abs/2503.16323)) | Peter Sharpe | all airfoil polars; a neural network trained on XFOIL |
 | [PyNite](https://github.com/JWock82/PyNite) | D. Craig Brinck and contributors | 3D frame finite elements |
@@ -151,7 +153,7 @@ The page is a single HTML file, so it also works offline. `make web` builds it a
 
 The local server runs on your own computer and does the heavy work: vortex lattice, finite elements, flutter, the accurate optimiser. You only need [Python](https://www.python.org/downloads/) 3.11 or later (on Windows tick *Add python.exe to PATH*; on Debian or Ubuntu also install `python3-venv`).
 
-**Set it up.** Download the script for your system and start it. The first time it fetches FlyingWing into the folder `FlyingWing` of your home folder, sets up everything in there and opens the browser; that takes a few minutes. After that it only starts the server.
+**Set it up.** Download the script for your system and start it. The first time it fetches FlyingWing into the folder `FlyingWing` of your home folder, sets up everything in there and opens the browser; that takes a few minutes. After that it only starts the server. The setup also fetches the flow solver OpenFOAM for the optional polars and films (220 to 400 MB to download, 0.7 to 1.8 GB on disk, no administrator rights; `--no-openfoam` after the script's name leaves it out, everything else works without it).
 
 | system | do |
 |---|---|
@@ -167,11 +169,18 @@ The designer offers the same scripts under **Optimise**, **Thorough** when no se
 3. **Analysis:** the full set for the new design, and every printed part is built and checked for vase mode.
 4. **Documents:** key figures before and after, the full report and the build instructions (HTML and PDF), and one ZIP with all documents. *Open the new design* brings the design into the page, where step 3, *Print*, makes the printable parts.
 
+Two extra boxes use **OpenFOAM**, a solver of the Navier-Stokes equations, on the finished design:
+
+* **OpenFOAM polars**: lift, drag and trim of the whole aircraft, fuselage and fin included. The report and the result card show them beside the polars of the lifting line and the vortex lattice, with what each method can and cannot tell.
+* **Film the stall**: a time-dependent simulation at two high angles of attack, 4° and 9° beyond the calculated stall. The turbulent, separated flow is shown as animated GIFs.
+
+Each adds 10 to 30 minutes on a computer with 10 fast cores, more on a slower one. What they compute and how far to trust them: [docs/cfd.md](docs/cfd.md).
+
 A progress bar shows the step, the share done and the time left. On a 14-core computer a run takes about 10 minutes for a 1 m wing and 30 minutes for a 2.2 m wing with flaps, longer with fewer cores; you can close the page meanwhile, the server goes on. The battery always ends up inside the fuselage: where the new shape needs it further forward, the nose gets longer; shapes that would need it behind its bay are left out. The PDF needs Chrome, Chromium or Edge. The pictures of the assembly need desktop [OpenSCAD](https://openscad.org/downloads.html) (a development snapshot); without it the report leaves them out.
 
-The same run from a terminal: `python tools/pipeline.py designs/<name>.scad`. The single tools are under *Advanced* there; some of them need GNU make and desktop OpenSCAD.
+The same run from a terminal: `python tools/pipeline.py designs/<name>.scad` (with OpenFOAM: `--cfd`, `--cfd medium`, `--films`). The single tools are under *Advanced* there; some of them need GNU make and desktop OpenSCAD.
 
-AVL, XFOIL and XFLR5 are never needed and never called by a run. `make avl` and `make xfoil` compare with the first two, if you build them (`bash tools/build_avl.sh`, `bash tools/build_xfoil.sh`).
+AVL, XFOIL and XFLR5 are never needed and never called by a run. `make avl` and `make xfoil` compare with the first two, if you build them (`bash tools/build_avl.sh`, `bash tools/build_xfoil.sh`). OpenFOAM is called only when you tick its boxes or use `make cfd`; `python tools/install_openfoam.py` installs it later.
 
 ### Command line
 
@@ -270,6 +279,7 @@ Everything a design produces goes to `output/<design>/`: `stl/` (all printable p
 | `make propulsion` | motor, propeller and battery selection for powered designs (`tools/propulsion.py`): BEMT folding-prop model calibrated to wind-tunnel data ([UIUC Propeller Data Site](https://m-selig.ae.illinois.edu/props/propDB.html)), three-constant motor model (`tools/data/motors.csv`, typical class values: add your motors), battery and ESC, the trimmed polar at the resulting mass and CG; requirements (T/W for hand launch, climb, top speed below V_D, currents, prop clearance), the longest-endurance setup that meets them (`PROP_ARGS=--apply` writes it into the design) → `propulsion.md` (≈ 10 s) |
 | `make avl` | AVL cross-check (`tools/avl_check.py`): Cl_β, Cn_β, roll / yaw-rate derivatives and the spiral, Dutch roll and roll modes from AVL 3.40 beside the AeroSandbox VLM (same geometry, same fuselage / fin terms and inertias), and the tip-stall margin (outer panel's cl/cl_max when the first strip stalls); graded on MIL-F-8785C levels 1 / 2 → `avl.md` (≈ 40 s; `make avl-build` builds AVL into `.tools/avl` with gfortran and X11, without it the VLM column only) |
 | `make xfoil` | XFOIL cross-check (`tools/xfoil_check.py`): every polar of the analyses is NeuralFoil (an XFOIL surrogate); this runs XFOIL 6.99 itself beside it on the design's own blended wing sections (root, 1/3, 2/3, tip) at their Re for CL 0.25 / cl_design / 0.6 (zero-lift angle, lift slope, cm, cd, cl_max) and on the elevon sections (lift-change factor, moment change, drag growth at ±5 / ±10°) → `xfoil.md` (≈ 2 min; `make xfoil-build` builds XFOIL into `.tools/xfoil`, without it the check is skipped). `tools/airfoil_polar.py <airfoil> --engine xfoil` makes a polar table from XFOIL (NeuralFoil fills the Re where XFOIL's attached branch is incomplete) |
+| `make cfd` | CFD polars (`tools/cfd.py`): the whole aircraft (fuselage, tail cone, wing in its 1 g shape, elevons, winglets, fin) in a steady Navier-Stokes solution with OpenFOAM, k-ω SST with the Langtry-Menter transition model, every point at the speed of 1 g flight, at two elevon settings → lift, drag by part, moment, trimmed L/D and sink, neutral point, surface flow, all beside the VLM: `cfd.md`. What it can and cannot tell, and why OpenFOAM and not SU2: [docs/cfd.md](docs/cfd.md). `CFD_ARGS="--level coarse"`: a coarser mesh in half the time. `make cfd-install` gets OpenFOAM and Gmsh (macOS on Apple silicon, Linux and Windows on x86-64). `tools/cfd_flow.py` films the separated flow at high angles of attack (GIFs), `tools/polars.py` puts the three methods side by side |
 | `make lat-validate` | our lateral lattice (`tools/vlm_lat.py`, the Dutch roll of the optimiser) against AVL and the AeroSandbox VLM on every design → `docs/lateral-vlm-validation.md` (≈ 2 min, needs AVL) |
 | `make robustness` | robustness (`tools/robustness.py`): CG ±3 % MAC, tip twist ±0.5°, Reynolds number ×0.8 / ×1.25, the station polars at Ncrit 5 and 12 → L/D, trim, static margin, stall and tip stall, Dutch roll, spiral per case → `robustness.md` (≈ 2 min) |
 | `make loaded` | loaded shape (`tools/loaded_shape.py`): the elastic twist at 1 g and cl_design on the FEM wing and the flexible neutral point; `LOADED_ARGS=--apply` writes `elastic_twist` and `np_flex`, so the design's twist and static margin are those of the flying wing (built: twist − elastic twist); body-freedom flutter from the aeroelastic run against 1.2 × V_D → `loaded.md` (≈ 1 min) |
@@ -306,7 +316,7 @@ The server (`tools/server.py`, Python standard library, localhost only) speaks p
 |---|---|
 | `GET /api/info`, `/api/files`, `/api/designs`, `/api/designs/<name>` | tools found, tasks, the repository's `.scad` sources, the designs, one design's text |
 | `PUT /api/designs/<name>` `{text, overwrite}` | save a design (an existing file only with `overwrite`) |
-| `POST /api/jobs` `{design, task, args, apply}` | run a task: `run` (the whole run, `tools/pipeline.py`; its state has `progress`, `new`, `result`), `report-txt`, `stl`, `check`, `report`, `all`, `build-guide`, `renders`, `vlm`, `fem`, `propulsion`, `avl`, `xfoil`, `robustness`, `loaded`, `optimize`, `optimize-vlm`, `loaded-shape`, `sweep-corr` |
+| `POST /api/jobs` `{design, task, args, apply}` | run a task: `run` (the whole run, `tools/pipeline.py`; its state has `progress`, `new`, `result`), `report-txt`, `stl`, `check`, `report`, `all`, `build-guide`, `renders`, `vlm`, `fem`, `propulsion`, `avl`, `xfoil`, `cfd`, `robustness`, `loaded`, `optimize`, `optimize-vlm`, `loaded-shape`, `sweep-corr` |
 | `GET /api/jobs/<id>?since=n`, `POST /api/jobs/<id>/cancel` | state, exit code and log lines from n; cancel |
 | `GET /api/outputs/<name>`, `GET /out/<name>/<path>` | the files under `output/<name>/` and each file |
 
@@ -491,7 +501,8 @@ FlyingWing is free software: GNU General Public License, version 3 or (at your o
   three.js (MIT).
 * `web/src/bambu_profiles.json` holds the printer, print and filament settings of Bambu Studio's own presets (AGPL-3.0), read by `tools/bambu_profiles.py`; `web/src/prusa_profiles.json` those of PrusaSlicer (AGPL-3.0), read by `tools/prusa_profiles.py`.
 * The Python tools use AeroSandbox and NeuralFoil (MIT), numpy, scipy, matplotlib, shapely, Pillow and PyNiteFEA
-  (permissive licenses); AVL and XFOIL (GPL) are downloaded, built and run as separate programs, not distributed here.
+  (permissive licenses); AVL and XFOIL (GPL) are downloaded, built and run as separate programs, not distributed here;
+  so are OpenFOAM (GPL), Gmsh (GPL, through its Python package) and, on Windows, Microsoft MPI (its license is put beside it).
 * The airfoil files in `airfoils/` carry no license header: the coordinates are the named authors' data (UIUC Airfoil
   Coordinates Database, aerodesign.de, Martin Hepperle and others, as stated in each file) and keep their terms.
 * STL files, reports and build instructions generated with FlyingWing are program output and not covered by the GPL

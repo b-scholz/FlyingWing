@@ -19,6 +19,9 @@ dependencies = [
     "PyNiteFEA>=3.2",
 ]
 
+[project.optional-dependencies]
+cfd = ["gmsh>=4.12"]                          # tools/cfd.py, with OpenFOAM (make cfd-install)
+
 [project.scripts]
 flyingwing-server = "tools.server:main"      # (after start_server.* or make venv: .venv/bin/flyingwing-server)
 
