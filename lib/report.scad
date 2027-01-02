@@ -80,8 +80,8 @@ module report_performance() {
   echo(str("roll: Cl_beta ", ST_CLB, " /rad (sweep ", ST_CLB_SW, ", dihedral ", dihedral, " deg: ", ST_CLB_DH, ") -> ",
            ST_CLB < -0.03 ? "stable" : ST_CLB < 0 ? "weakly stable" : "UNSTABLE", "; Cl_p ", ST_CLP, ", Cl_r ", ST_CLR,
            FREE ? "" : str(", elevon roll power Cl_da ", ST_CLDA, " /rad")));
-  echo(str("yaw: Cn_beta ", ST_CNB, " /rad (wing ", ST_CNB_W, ", fuselage ", ST_CNB_B, winglet ? (fin ? ", fin + winglets " : ", winglets ") : ", fin ", ST_CNB_F, ") -> ",
-           ST_CNB > 0.01 ? "stable" : ST_CNB > 0 ? (fin || winglet ? "weakly stable" : "weakly stable (no fin)") : "UNSTABLE", "; Cn_r ", ST_CNR, ", Cn_p ", ST_CNP,
+  echo(str("yaw: Cn_beta ", ST_CNB, " /rad (wing ", ST_CNB_W, ", fuselage ", ST_CNB_B, winglet ? (fin ? ", fin + winglets " : v_tail ? ", V-tail + winglets " : ", winglets ") : v_tail ? ", V-tail " : ", fin ", ST_CNB_F, ") -> ",
+           ST_CNB > 0.01 ? "stable" : ST_CNB > 0 ? (FIN_ON || winglet ? "weakly stable" : "weakly stable (no fin)") : "UNSTABLE", "; Cn_r ", ST_CNR, ", Cn_p ", ST_CNP,
            FREE ? "" : str(", elevon yaw Cn_da ", ST_CNDA, "; in a steady roll Cn ", ST_CN_ROLL, " per rad elevon -> ",
            ST_CN_ROLL > 0 ? "PROVERSE yaw" : "adverse yaw"), "; spiral ", ST_SPIRAL, ST_SPIRAL > 0 ? " stable" : " divergent (slow)"));
   echo(str("stall: highest strip cl/cl_max at CL=", cl_design, " is ", cl_margin(cl_design), "; first strip stalls at CL=", CL_STALL,
@@ -257,7 +257,7 @@ module report_fuselage() {
            [2*cav_a(JOINER_X1), cav_h(JOINER_X1, 0)], ", base ", [2*cav_a(tail_x - 0.01), cav_h(tail_x, 0)], " mm; compartments: battery X ", BAY_XF, " .. ", JOINER_X0,
            ", joiner X ", JOINER_X0, " .. ", JOINER_X1, ", flight computer, Rx, ESC X ", JOINER_X1, " .. ", tail_x));
   echo(str("access hatch: stepped slot ", hatch_w, " mm wide through the top wall, X ", HATCH_X0, " .. ", HT_X1, " (", HT_X1 - HATCH_X0,
-           " mm across the joint, ends ", FIN_XE - HT_X1, " mm ahead of the fin's pocket; 45 deg point and narrowed to the cavity at the front, ", hatch_r,
+           " mm across the joint, ends ", FIN_XE - HT_X1, " mm ahead of the ", v_tail ? "V-tail" : "fin", "'s pocket; 45 deg point and narrowed to the cavity at the front, ", hatch_r,
            " mm round aft corners); seat ", HT_E, " mm wide, ", HT_F, " mm deep (normal to the skin); 2 flush vase hatches ", body_wall, " mm thick (flange ", HT_F,
            " mm + plug), ribbed, ", hatch_clear, " mm clearance, ", HT_EST[0], " g: hatch_nose X ", HATCH_XS[0], " .. ", hatch_split,
            " (", hatch_split - HATCH_XS[0], " mm", hatch_split - HATCH_XS[0] <= bed[2] ? "" : " TOO TALL", ", ", HT_EST[1], " g), hatch_tail X ", hatch_split, " .. ", HATCH_XS[1], " (", HATCH_XS[1] - hatch_split, " mm", HATCH_XS[1] - hatch_split <= bed[2] ? "" : " TOO TALL", ", ",
@@ -353,7 +353,7 @@ module report_fuselage() {
   if (body_ribs) echo(str("fuselage rib grid: the wing's ", ribgrid, " mm diagonal grid continued across the root face; slits in the top and floor wall from the cavity to ",
            BR_B, " mm short of the outer skin, which stays smooth; in the side walls one level web from the cavity to the root face (", body_wall, " mm wall)"));
 }
-// fin, winglets, motor mount, fuselage outline checks
+// fin, V-tail, winglets, motor mount, fuselage outline checks
 module report_tail() {
   if (fin) echo(str("fin (vase, ribbed ", fin_ribgrid, " mm grid, flat-bottomed root tab in a pocket in the fuselage, X ", FIN_XE, " .. ", FIN_XTE, ", floor flat X ", FIN_XF, " .. ", FIN_XR, ", ", FG_D[0], " .. ", FG_D[1], " mm deep there",
            FG_CT ? str("; root cut off at 45 deg ahead of X ", FIN_XF, ", clear of the hatch", FS ? " and the servos' bay" : "") : "", "; floor sloped ", atan(FG_B),
@@ -365,6 +365,16 @@ module report_tail() {
            " mm ahead of the prop") : "", "; arm ", ST_LF, " mm, volume coefficient ", FIN_S*ST_LF/(ST_S*ST_B),
            "; Cn_beta +", ST_CNB_F, ", Cn_r ", -2*FIN_A*FIN_S*ST_LF*ST_LF/(ST_S*ST_B*ST_B), ", CD +", CD_FIN, ", ", FIN_M, " g",
            "; print height ", FIN_Z0 + fin_h - FIN_ZB, " mm"));
+  if (v_tail) let(x1 = vt_pt([vt_xl(VEE_L2) + vt_chord[1], 0, VEE_L2]), xa = vt_pt([0, -VEE_HS, VEE_L1])[0])
+    echo(str("V-tail (two vase panels, left = right, fixed: the elevons stay the only control surfaces; in the printed vtail_mount, sockets ", vt_socket, " mm deep, ", fin_clear, " mm glue gap per side; the mount's tab in a pocket in the fuselage, X ", FIN_XE, " .. ", FIN_XTE,
+           ", ", FG_D[0], " .. ", FG_D[1], " mm deep: it can lean ", FG_TILT, " deg and turn ", FG_TWIST, " deg at most ", ok(FG_TILT <= 1.5 && FG_TWIST <= 0.5, "TOO LOOSE (deeper fin_groove_d, smaller fin_clear)"), ", depth ",
+           ok(FG_D[0] >= fin_groove_min - 0.3, "TOO SHALLOW to glue the mount (shorter vt_chord, longer cone_len)"), "): 2 x ", VEE_SP/100, " cm2 exposed, each ", vt_h, " mm long, chord ", vt_chord, ", ", vt_dihedral, " deg over the horizontal, incidence ", vt_inc,
+           " deg, NACA 00", round(vt_t*100) < 10 ? "0" : "", round(vt_t*100), "; span ", 2*x1[1], " mm, tip ", x1[2], " mm high; sockets ", vt_skin(), " mm over the skin ", ok(vt_skin() >= 0.2, "TOUCHES THE FUSELAGE (smaller vt_inc)"),
+           motor ? str("; tip TE ", CONE_X1 + mount_t + 32 - x1[0], " mm ahead of the prop ", ok(x1[0] <= CONE_X1 + mount_t + 32 - 15, "TOO CLOSE TO THE PROP (longer cone_len, less vt_sweep)")) : "", "; print height ", vt_h + vt_socket, " mm"));
+  if (v_tail)
+    echo(str("V-tail aerodynamics: arm ", VEE_AC[0] - CG_BUILT, " mm behind the CG, horizontal volume coefficient ", 2*(VEE_SP + VEE_SI)*pow(cos(vt_dihedral), 2)*(VEE_AC[0] - CG_BUILT)/(AREA*MAC), ", vertical ", FIN_S*ST_LF/(ST_S*ST_B),
+           "; downwash ", VEL_EPS, " of the wing's incidence; CL_alpha +", VEL_A, ", moves the neutral point ", LL_NP - LL_NPW, " mm aft; lift at CL ", cl_design, ": CL ", vel_cl(LL_ALPHA), vel_cl(LL_ALPHA) < 0 ? " (down: it holds the nose up)" : " (up)",
+           "; Cn_beta +", ST_CNB_F, ", CD +", CD_FIN, " friction, ", vel_cdi(LL_ALPHA), " induced; ", FIN_M, " g"));
   if (winglet) let(
       rr = function(l) wl_ring3(wl_ring_n(l), l),
       hr = max([for (l = wl_uniq(concat(wl_stations(0, WL_L1), WL_SS)), p = rr(l)) p[2]]) - S,

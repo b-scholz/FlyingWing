@@ -112,6 +112,7 @@ module exploded() {
   label("ACCESS HATCH (2 parts)", [bo[0] - 60, -150, ex*90 + 20], 11);
   translate([bo[1] + ex*40, 0, 0]) color("Gainsboro") body_end();
   translate([bo[1] + ex*40, 0, ex*70]) color("SteelBlue") fin_ac();
+  if (v_tail) translate([bo[1] + ex*40, 0, ex*70]) { color("SlateGray") vtail_mount_ac(); translate([0, 0, ex*40]) color("SteelBlue") vtail_ac(ex*50); }
   if (motor) translate([bo[1] + ex*80, 0, 0]) color("DimGray") motor_mount_ac();
   if (motor) translate([bo[1] + ex*40, 0, 0]) motor_prop(ex);
   translate([bo[1], 0, ex*60]) color("DarkSlateGray") {
@@ -128,6 +129,7 @@ module exploded() {
   label(str("electronics cavity: battery, flight computer + Rx, ESC; ", len(LG_SCREWS), " x M2 into the ledge", BM_ON ? "s" : ""), [-305 + bo[0], 0, 20], 11);
   label(motor ? "TAIL CONE (vase) + MOTOR MOUNT + MOTOR + PROP" : "TAIL CONE (vase, closed blunt tail tip)", [CONE_X1 + bo[1] + ex*80 + 40, -230, 20], 12);
   if (fin) label("FIN (vase, glued into its groove)", [FIN_XLE + bo[1] + ex*40, -60, FIN_Z0 + fin_h + ex*70 + 15], 10);
+  if (v_tail) label("V-TAIL (2 vase panels in the printed mount, its tab glued into the tail end)", [FIN_XLE + bo[1] + ex*40, -60 - VEE_L2 - ex*50, VEE_Z + ex*150 + 15], 10);
   label(str("PRANDTL ELLIPTIC FLYING WING ", span/1000, " m  -  exploded view"), [640, 660, 0], 22);
   label(str("SPAR JOINER (3 PLA parts through the hatch: halves + ", JB_FLOOR ? "floor base" : "base under the sleeves", ", glued + ", len(JS_P), " x M2)"), [60 + bo[1], 120, ex*60 + 30], 10);
 }
@@ -141,7 +143,8 @@ module assembly() {
   if (drop_bay) { color("Orange", 0.7) drop_door_ac(); color("SkyBlue", 0.5) payload_model(); color("SeaGreen") { release_mount_ac(); drop_latch_ac(); } release_model(); }
   if (cam_mount) { color("DimGray") cam_mount_ac(); color("Black") cam_model(); }
   color("Gainsboro") body_end();
-  color("SteelBlue") fin_ac();
+  color("SteelBlue") { fin_ac(); vtail_ac(); }
+  color("SlateGray") vtail_mount_ac();
   if (motor) { color("DimGray") motor_mount_ac(); motor_prop(); }
   fs_parts();
   color("Black") {

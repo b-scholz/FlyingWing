@@ -149,14 +149,16 @@ WINGLET := $(shell sed -n 's/^winglet[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p'
 # root_flange > 0 (with root_cap): fused plates behind the root face, the spar tunnels and their joiner_collar parts
 RFLANGE := $(shell sed -n 's/^root_flange[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 CAMMOUNT := $(shell sed -n 's/^cam_mount[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
-SIDED  := $(WING_PARTS) $(SERVO_PARTS) $(if $(filter true,$(WINGLET)),winglet_root winglet) $(if $(filter true,$(CAMMOUNT)),cam_mount) joiner $(if $(filter-out 0 0.0,$(RFLANGE)),joiner_collar)
+# v_tail = true: two panels (vtail) in the printed vtail_mount, in the fin's place
+VTAIL  := $(shell sed -n 's/^v_tail[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
+SIDED  := $(WING_PARTS) $(SERVO_PARTS) $(if $(filter true,$(WINGLET)),winglet_root winglet) $(if $(filter true,$(CAMMOUNT)),cam_mount) $(if $(filter true,$(VTAIL)),vtail) joiner $(if $(filter-out 0 0.0,$(RFLANGE)),joiner_collar)
 # motor = false (glider): no motor mount; fin = false: no fin
 DROPREL := $(shell sed -n 's/^drop_release[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 MOTOR  := $(shell sed -n 's/^motor[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 FIN    := $(shell sed -n 's/^fin[[:space:]]*=[[:space:]]*\([a-z]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 BODYMID := $(shell sed -n 's/^body_mid_len[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' $(DESIGN) designs/wing1860_fin_motor.scad | head -n 1)
 SINGLE := $(if $(FREE),,hinges) body_nose $(if $(filter-out 0 0.0,$(BODYMID)),body_mid) body_tail body_end hatch_nose hatch_tail $(if $(filter true,$(DROPBAY)),drop_door $(if $(filter true,$(DROPREL)),release_mount drop_latch)) $(if $(filter false,$(MOTOR)),,motor_mount) \
-          $(if $(filter false,$(FIN)),,fin) joiner_base
+          $(if $(filter false,$(FIN)),,fin) $(if $(filter true,$(VTAIL)),vtail_mount) joiner_base
 SIDED_STL  := $(foreach p,$(SIDED),$(STL_DIR)/$(p)_left.stl $(STL_DIR)/$(p)_right.stl)
 SINGLE_STL := $(SINGLE:%=$(STL_DIR)/%.stl)
 STLS       := $(SIDED_STL) $(SINGLE_STL)

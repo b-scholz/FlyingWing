@@ -15,7 +15,7 @@
 //  battery gets a third fuselage section (body_mid).
 //  Every combination is offered; the background checks mark the choices that need design work.
 // =====================================================================
-import { designParams } from "./model.js";
+import { designParams, GENERATED } from "./model.js";
 
 const unq = (s) => (s || "").trim().replace(/^"|"$/g, "");
 
@@ -27,14 +27,14 @@ export function designFeatures(files, path) {
   return {
     path, values: v, doc,
     span: parseFloat(v.span), sections: parseInt(v.wing_sections, 10), mid: parseInt(v.mid_count, 10) || 1,
-    motor: v.motor === "true", fin: v.fin === "true", winglet: v.winglet === "true",
+    motor: v.motor === "true", fin: v.fin === "true", winglet: v.winglet === "true", vtail: v.v_tail === "true",
     servo: unq(v.servo_place), eroot: v.elevon_root === "true", flap: v.flaperon === "true",
     fpv: v.cam_mount === "true", drop: v.drop_bay === "true", free: unq(v.servo_place) === "none",
   };
 }
 
 export const MISSION = { plain: { fpv: false, drop: false }, fpv: { fpv: true, drop: false }, drop: { fpv: false, drop: true }, free: { fpv: false, drop: false } };   // (free: free flying, no remote control: control "free" goes with it)
-export const STAB = { fin: { fin: true, winglet: false }, winglet: { fin: false, winglet: true }, both: { fin: true, winglet: true } };
+export const STAB = { fin: { fin: true, winglet: false, vtail: false }, winglet: { fin: false, winglet: true, vtail: false }, both: { fin: true, winglet: true, vtail: false }, vtail: { fin: false, winglet: false, vtail: true } };
 export const CONTROL = {
   wing: { servo: "wing", eroot: false, flap: false },
   wingfull: { servo: "wing", eroot: true, flap: false },
@@ -51,21 +51,23 @@ export const PRINTERS = [
   ["Voron 2.4 350 (350 × 350 × 340)", "[350, 350, 340]"],
 ];
 
-// features the wanted configuration has: {motor, fin, winglet, servo, eroot, flap}
+// features the wanted configuration has: {motor, fin, winglet, vtail, servo, eroot, flap}
 function wantFlags(c) { return { ...MISSION[c.mission || "plain"], motor: c.motor, ...STAB[c.stab], ...CONTROL[c.control] }; }
 // (a mission outweighs everything: its design is the base)
-const WEIGHT = { fpv: 20, drop: 20, motor: 3, fin: 1, winglet: 1, servo: 2, eroot: 2, flap: 2 };
+const WEIGHT = { fpv: 20, drop: 20, motor: 3, fin: 1, winglet: 1, vtail: 1, servo: 2, eroot: 2, flap: 2 };
 
 // value groups that go with a feature (copied from a same-size design that has it)
 const COMPANIONS = {
   motor: (n) => /^(motor_|tail_tip|tail_vent|battery_|esc_)/.test(n),
   fin: (n) => n.startsWith("fin_"),
   winglet: (n) => n.startsWith("winglet_") || /^(main_spar_end|rear_spar_end|main_spar_gpm|tip_thickness_scale|hinge_axis_s|airfoils|ell_fill|prandtl_twist_k)$/.test(n),
+  // (the V-tail's panels, its lever arm, and the wing that goes with it: less reflex and washout)
+  vtail: (n) => /^(vt_|cone_len$|airfoils$|washout$|load_shape$|prandtl_twist_k$|ell_fill$|root_thickness_scale$|tip_thickness_scale$)/.test(n),
   flap: (n) => n.startsWith("flaperon_"),
   // the servo (type, arm, mass) and its drive go with where it sits
   servo: (n) => /^(servo_|fservo_|horn_pad$|cover_screw)/.test(n) && !/^servo_(span_pos|chord_pos|place)$/.test(n),
 };
-const FLAG_PARAM = { fpv: "cam_mount", drop: "drop_bay", motor: "motor", fin: "fin", winglet: "winglet", servo: "servo_place", eroot: "elevon_root", flap: "flaperon" };
+const FLAG_PARAM = { fpv: "cam_mount", drop: "drop_bay", motor: "motor", fin: "fin", winglet: "winglet", vtail: "v_tail", servo: "servo_place", eroot: "elevon_root", flap: "flaperon" };
 
 // ---- adapting a feature from a design of another size
 const nums = (s) => ((s || "").replace(/\/\/[^\n]*/g, "").match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g) || []).map(Number);
@@ -75,7 +77,17 @@ const vecs = (a) => `[${a.map(r1).join(", ")}]`;
 function nearest(feats, k, x, span, cost) {
   return feats.filter((f) => f[k] === x).sort((a, b) => Math.abs(a.span - span) - Math.abs(b.span - span) || cost(a) - cost(b))[0];
 }
+// the tail cone of a V-tail on a wing of that span (mm): its lever arm, as long as the part stands on the printer
+export const vtailCone = (span, bed) => Math.round(Math.min(0.18 * span, ((bed || 250) - 30) * 0.9));
 const ADAPT = {
+  // V-tail on a size without one: panels of the base design's proportions (vt_* there scale with the span), a longer tail cone; the wing keeps
+  // its airfoils, whose own reflex now does part of the tail's work: less incidence, less washout
+  vtail(base, d, ov) {
+    const B = base.values, cone = Math.max(nums(B.cone_len)[0], vtailCone(nums(ov.span ?? B.span)[0], nums(ov.bed ?? B.bed)[2]));
+    ov.cone_len = String(cone); ov.vt_inc = "-3";
+    if (!nums(B.load_shape).length) ov.washout = r1(Math.max(4, nums(B.washout)[0] - 2));
+    return `v_tail: panels and a ${cone} mm tail cone by the span; the airfoils are the base design's: Optimise finds ones with less reflex`;
+  },
   // FPV: the donor's camera (size, tilt, mass) at the same place on the base's hatch, its flight controller (mass,
   // footprint) at the base's own position, its video transmitter beside the base's receiver
   fpv(base, d, ov) {
@@ -252,7 +264,7 @@ export function resolveConfig(feats, c) {
   if (!free) feats = feats.filter((f) => !f.free);                          // (a free-flying design is no start for one with elevons)
   const size = sizeOf(feats, c.span);
   const same = feats.filter((f) => f.span === size);
-  const cost = (f) => Object.entries(want).reduce((s, [k, x]) => s + (f[k] === x ? 0 : WEIGHT[k] + (k === "servo" && want.flap ? 1 : 0)), 0);   // (a fuselage shaped for the servo pods first)
+  const cost = (f) => Object.entries(want).reduce((s, [k, x]) => s + (f[k] === x ? 0 : WEIGHT[k] + (k === "servo" && want.flap ? (want.vtail ? 2.5 : 1) : 0)), 0);   // (a fuselage shaped for the servo pods first)
   const base = same.slice().sort((a, b) => cost(a) - cost(b) || a.path.length - b.path.length)[0];
   const ov = {};
   const notes = [];
@@ -326,7 +338,7 @@ export function resolveConfig(feats, c) {
 
 // ---------------------------------------------------------------- balance
 // The values the balance needs from an evaluation of the design.
-export const BALANCE_VALUES = ["body_width", "hinge_axis_s", "HS_SS", "EL_S0", "EL_S1", "elevon_cap", "flaperon", "HS_SEAT", "HS_NEED", "main_spar_end", "rear_spar_end", "rear_spar_root_pos", "rear_spar_end_pos", "s2", "S", "root_fillet", "servo_span_pos", "servo_chord_pos", "SV_ROOM", "SV_BAY_S", "root_chord", "ribgrid", "hinge_pos", "main_spar_pos", "tip_thickness_scale", "hinge_gap", "CAM_FIT", "CAM_XA", "X_BATT_TGT", "X_BATT_BUILT", "CG_TGT", "NP", "np_shift", "MAC", "tail_ballast", "battery_size", "BAY", "X_NOSE", "body_split", "bed", "target_sm", "SM_BUILT", "battery_mass", "nose_ext", "body_mid_len", "ledge_len", "hatch_split", "HATCH_XS", "BM_ROOM", "FREE", "trim_shift", "FF_WASHOUT", "washout", "LS_ON", "SM_TGT", "tail_x"];
+export const BALANCE_VALUES = ["body_width", "hinge_axis_s", "HS_SS", "EL_S0", "EL_S1", "elevon_cap", "flaperon", "HS_SEAT", "HS_NEED", "main_spar_end", "rear_spar_end", "rear_spar_root_pos", "rear_spar_end_pos", "s2", "S", "root_fillet", "servo_span_pos", "servo_chord_pos", "SV_ROOM", "SV_BAY_S", "root_chord", "ribgrid", "hinge_pos", "main_spar_pos", "tip_thickness_scale", "hinge_gap", "CAM_FIT", "CAM_XA", "X_BATT_TGT", "X_BATT_BUILT", "CG_TGT", "NP", "np_shift", "MAC", "tail_ballast", "battery_size", "BAY", "X_NOSE", "body_split", "bed", "target_sm", "SM_BUILT", "battery_mass", "nose_ext", "body_mid_len", "ledge_len", "hatch_split", "hatch_x", "HATCH_XS", "BM_ROOM", "FREE", "trim_shift", "FF_WASHOUT", "washout", "LS_ON", "SM_TGT", "tail_x"];
 // batteries for a glider (typical LiPo packs: they feed the receiver and servos and balance the design): [name, g, cells, [length, width, height] mm]
 const PACKS = [["3S 2200", 185, 3, [107, 34, 24]], ["3S 1800", 150, 3, [105, 34, 19]], ["2S 2200", 125, 2, [106, 34, 16]], ["2S 1800", 100, 2, [100, 34, 14]],
   ["2S 1300", 80, 2, [73, 34, 15]], ["2S 850", 50, 2, [58, 30, 14]], ["2S 450", 28, 2, [57, 17, 14]], ["2S 300", 19, 2, [54, 17, 12]]];
@@ -403,8 +415,8 @@ async function repair(r, evaluate, front) {
   const bay = /^servo (box|bay)/;
   if (fail(e, bay) && Array.isArray(e.values.SV_ROOM)) {
     const o = {}, tip0 = e.values.tip_thickness_scale;
-    // (the fuselage servos' height and way in are seen to at the end: late())
-    const other = (x) => x.fails.filter((l) => !/^(stability|fuselage servos|fitting the second)/.test(l)).length, n0 = other(e);
+    // (the fuselage servos' height and way in are seen to at the end: late(); a rod that now ends where the wing is too thin right after this: rods())
+    const other = (x) => x.fails.filter((l) => !/^(stability|fuselage servos|fitting the second|(main|rear) spar: rod.*TOO THIN)/.test(l)).length, n0 = other(e);
     let q = e;
     for (let k = 0; k < 6 && fail(q, bay); k++) {
       const w = q.values, [ms, mh, fit, h, post, mr] = w.SV_ROOM, mf = Math.min(mh, mr), pc = 100 / w.root_chord, grow = Math.ceil(Math.max(0, -fit * 4 + (fit < 0 ? 0.5 : 0), -post * 5)) / 2;
@@ -463,7 +475,7 @@ async function repair(r, evaluate, front) {
     // (nothing else may fail for it but the servos' height, seen to below; the wing gets a little shorter: a slightly thicker tip keeps the hinge seats)
     if (fail(e, /^fitting the second/)) {
       const rest = (x) => x.fails.filter((l) => !/^(stability|fuselage servos|fitting the second)/.test(l)).length, n0 = rest(e), v = e.values;
-      for (const [d, t] of [4, 8, 12, 16, 24].flatMap((w) => [1, 1.02, 1.05].map((k) => [w, k]))) {
+      for (const [d, t] of [4, 5, 6, 8, 12, 16, 24].flatMap((w) => [1, 1.02, 1.05].map((k) => [w, k]))) {
         const o = { ...wider(v, d), ...(t > 1 ? { tip_thickness_scale: String(+(v.tip_thickness_scale * t).toFixed(3)) } : {}) };
         let q; try { q = await evaluate(r.base, { ...ov, ...o }, true); } catch { continue; }
         if (!fail(q, /^fitting the second/) && rest(q) <= n0) { Object.assign(ov, o); e = q; notes.push(`body_width: ${o.body_width}, a wider fuselage: the second servo in its cradle gets past the first`); break; }
@@ -547,7 +559,10 @@ export async function balance(r, motor, evaluate, front = false, slack = 0) {
   const split = async (o) => {
     let q = await own(o);
     const w = q.values, over = w.hatch_split - w.HATCH_XS[0] - (H - 5);
-    if (over > 0) o.hatch_split = r1(w.hatch_split - Math.ceil(over));
+    // (both halves of the hatch; one longer than twice the printer's height ends further forward)
+    const max = H - 1, long2 = w.HATCH_XS[1] - w.HATCH_XS[0] - 2 * max;
+    if (long2 > 0) o.hatch_x = vecs([w.hatch_x[0], Math.floor(w.hatch_x[1] - long2)]);
+    if (over > 0) o.hatch_split = r1(Math.max(w.hatch_split - Math.ceil(over), Math.ceil(w.HATCH_XS[1] - Math.max(0, long2) - max)));
     for (let m = Math.max(60, Math.ceil((long(w) - H + 2) / 5) * 5); m <= H - w.ledge_len - 2 && m < long(w) - 40; m += 10) {
       q = await own({ ...o, body_mid_len: String(m) });
       if (!bad(q.values)) { o.body_mid_len = String(m); return q; }
@@ -575,6 +590,8 @@ export async function balance(r, motor, evaluate, front = false, slack = 0) {
     const o = { ...ov, nose_ext: "0", body_mid_len: "0" }, q = await own(o).catch(() => null);
     if (q && good(q.values) && q.fails.length <= e.fails.length) { Object.assign(ov, o); e = q; v = q.values; mid = 0; }
   }
+  const split0 = ov.hatch_split;
+  let lo = good(v) && ahead(v) > 0.5 ? [v.nose_ext, v.X_BATT_TGT - v.BAY[0]] : null;       // (the nose length that is too short, and by how much)
   for (let k = 0; k < 6 && good(v) && !near(v); k++) {
     const room = Math.floor((H - long(v)) / 5) * 5, need = Math.ceil((ahead(v) + 3) / 5) * 5;
     if (ahead(v) > 0.5 && !mid && (room >= need || (room >= 5 && v.nose_ext + need > NOSE_MAX))) {
@@ -594,6 +611,22 @@ export async function balance(r, motor, evaluate, front = false, slack = 0) {
       Object.assign(ov, { battery_mass: String(bat[1]), battery_cells: String(bat[2]), battery_len: String(bat[3][0]), battery_size: vecs(bat[3]) });
     } else break;
     e = await own(ov); v = e.values;
+  }
+  // (one long step overshoots: the longer nose is heavy itself and moves the neutral point. Where it left the battery far behind the
+  // front of its bay, the nose length in between, by the secant, as short as the balance allows)
+  let hi = good(v) ? v.X_BATT_TGT - v.BAY[0] : 0;
+  for (let k = 0; k < 5 && lo && ext > lo[0] && good(v) && !near(v) && hi > 20 && v.nose_ext - lo[0] > 5; k++) {
+    const n1 = v.nose_ext, n = Math.min(n1 - 5, Math.max(lo[0] + 5, Math.ceil((lo[0] + (n1 - lo[0]) * (5 - lo[1]) / (hi - lo[1])) / 5) * 5));
+    const o = { ...ov, nose_ext: String(n) };
+    delete o.body_mid_len; delete o.hatch_split;
+    if (split0 !== undefined) o.hatch_split = split0;
+    if (long(v) - (n1 - n) <= H) o.body_mid_len = "0";
+    const q = await (o.body_mid_len ? own(o) : split(o)).catch(() => null);
+    if (!q || !good(q.values) || bad(q.values)) break;
+    if (ahead(q.values) > 0.5) { lo = [n, q.values.X_BATT_TGT - q.values.BAY[0]]; continue; }
+    if (q.fails.length > e.fails.length) break;
+    for (const x of ["body_mid_len", "hatch_split"]) if (!(x in o)) delete ov[x];
+    Object.assign(ov, o); e = q; v = q.values; ext = n; mid = +(o.body_mid_len ?? 0); hi = v.X_BATT_TGT - v.BAY[0];
   }
   if (mid && good(v) && long(v) <= H) {                                                // (not needed: one part less)
     const q = await own({ ...ov, body_mid_len: "0" });
@@ -670,12 +703,13 @@ const PIC = (() => {
     return `<path class="${cls}" d="${d}"/><path class="${cls}" transform="matrix(-1 0 0 1 64 0)" d="${d}"/>`; };
   const servo = (x, y) => `<rect class="s" x="${x - 1.7}" y="${y - 1.7}" width="3.4" height="3.4"/><rect class="s" x="${62.3 - x}" y="${y - 1.7}" width="3.4" height="3.4"/>`;
   const rear = '<path class="w" d="M4 25 L32 22 L60 25 V27 L32 27 L4 27 Z"/><circle class="b" cx="32" cy="24" r="5"/>', fin = '<path class="c" d="M31 19 L31.4 5 H32.6 L33 19 Z"/>', tips = '<path class="c" d="M3 27 L1.5 13 H3.5 L6 25 Z M61 27 L62.5 13 H60.5 L58 25 Z"/>';
+  const vee = '<path class="c" d="M31 21 L15 9 L14 11 L29 24 Z M33 21 L49 9 L50 11 L35 24 Z"/>';
   const svg = (s) => `<svg viewBox="0 0 64 40" aria-hidden="true">${s}</svg>`;
   return Object.fromEntries(Object.entries({
     plain: wing + body, fpv: wing + body + '<circle class="c" cx="32" cy="6" r="3.2"/><path class="v" d="M29 3 L22 -1 M35 3 L42 -1"/>',
     drop: wing + body + '<rect class="c" x="29.4" y="11" width="5.2" height="8" rx="1"/><path class="v" d="M32 32 V38 M29.5 35.5 L32 38 L34.5 35.5"/>',
     motor: wing + body + '<path class="c" d="M20 32.5 C25 30.8 39 30.8 44 32.5 C39 34.2 25 34.2 20 32.5 Z"/>', glider: wing + body,
-    fin: rear + fin, winglet: rear + tips, both: rear + fin + tips,
+    fin: rear + fin, winglet: rear + tips, both: rear + fin + tips, vtail: rear + vee,
     wing: wing + strip(0.45, 1, "c") + body + servo(47, 18.5), wingfull: wing + strip(0, 1, "c") + body + servo(47, 18.5),
     free: wing + body + '<path class="v" d="M8 36 C16 31 20 39 28 35 M56 36 C48 31 44 39 36 35"/>',
     fuselage: wing + strip(0, 1, "c") + body + servo(33.8, 17), flaperon: wing + strip(0, 0.45, "f") + strip(0.5, 1, "c") + body + servo(33.8, 17) + servo(50, 20),
@@ -686,7 +720,7 @@ const PIC = (() => {
 // chosen configuration, then in the background what each other choice would give, and marks those that fail a check
 // the designs a new one starts from or takes values from: not the optimised variants, not the ones made with this designer
 // (saved into designs/ by the server: somebody's work in progress)
-export const templates = (files, designs) => designs.filter((d) => !/_opt\d*\b|optimi[sz]ed/.test(d) && !/Generated by the FlyingWing web designer|made by tools\/pipeline\.py/.test(files[d]));
+export const templates = (files, designs) => designs.filter((d) => !/_opt\d*\b|optimi[sz]ed/.test(d) && !GENERATED.test(files[d]) && !/made by tools\/pipeline\.py/.test(files[d]));
 // onClose: the dialog is gone; what it still had checked in the background is no longer needed
 export function openWizard({ files, designs, el, current, onCreate, onClose, evaluate: evaluateDesign }) {
   const evaluate = evaluateDesign && ((...a) => (dlg.open ? evaluateDesign(...a) : Promise.reject(new Error("the wizard is closed"))));
@@ -703,7 +737,7 @@ export function openWizard({ files, designs, el, current, onCreate, onClose, eva
     const c = { ...cfg, [key]: value };
     const f = key === "mission" && value !== "plain" && feats.filter((x) => x.span === sizeOf(feats, c.span) && x[value]).sort((a, b) => a.path.length - b.path.length)[0];
     if (f) {
-      c.motor = f.motor; c.stab = f.fin && f.winglet ? "both" : f.winglet ? "winglet" : "fin";
+      c.motor = f.motor; c.stab = f.vtail ? "vtail" : f.fin && f.winglet ? "both" : f.winglet ? "winglet" : "fin";
       c.control = Object.keys(CONTROL).find((k) => CONTROL[k].servo === f.servo && CONTROL[k].eroot === f.eroot && CONTROL[k].flap === f.flap && !f.free && !blocked(feats, c, k)) || c.control;
     }
     return allowed(c);
@@ -791,7 +825,7 @@ export function openWizard({ files, designs, el, current, onCreate, onClose, eva
           choice("mission", "drop", "Payload drop", `a bay with a door in the belly${fit("drop")}`),
           choice("mission", "free", "Free flying", "no remote control: no servos, no elevons; it flies by itself")),
         group("Propulsion", choice("motor", true, "Electric motor", cfg.mission === "free" ? "folding propeller; a timer stops it" : "folding propeller at the tail"), choice("motor", false, "Glider", "hand launch, bungee or slope")),
-        group("Tail", choice("stab", "fin", "Vertical fin", "simple, fewest parts"), choice("stab", "winglet", "Winglets", "no fin; two more parts per side"), choice("stab", "both", "Fin and winglets", "steadiest")),
+        group("Tail", choice("stab", "fin", "Vertical fin", "simple, fewest parts"), choice("stab", "winglet", "Winglets", "no fin; two more parts per side"), choice("stab", "both", "Fin and winglets", "steadiest"), choice("stab", "vtail", "V-tail", "two fixed panels on a longer tail; airfoils with less reflex")),
         cfg.mission === "free" ? null : group("Control surfaces",
           choice("control", "wing", "Elevons, a servo in each wing", "on the outer wing", no("wing")),
           choice("control", "wingfull", "Full-span elevons, a servo in each wing", "from the fuselage to the tip"),

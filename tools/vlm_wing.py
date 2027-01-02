@@ -87,7 +87,8 @@ echo(str("VLMJSON ", [ST, [for (a = airfoils) a[2]],
    ST_CNDA, ST_CN_ROLL, ST_SPIRAL, ST_CMQ, LD_BUILT, DE_BUILT, CL_STALL, ETA_STALL, ll_e_trim(cl_design, CG_TGT),
    MX, M_EMPTY, battery_mass, ST_SIDE, tail_x - X_NOSE, elevon_throw, X_BATT_BUILT, wing_z, EL_S0, EL_S1, VT_S, VT_XAC, VT_ZAC, VT_A, motor ? 1 : 0,
    flaperon ? 1 : 0, FP_S0, FP_S1, winglet ? 1 : 0, FIN_S, FIN_XAC, FIN_ZAC, FIN_A, BAY[0], BAY[1]],
-  MP, winglet ? WLX : []]));
+  MP, winglet ? WLX : [],
+  v_tail ? [for (k = [0:8]) let(l = k == 0 ? 0 : k == 1 ? VEE_L1 : VEE_L1 + vt_h*sin(90*(k - 1)/7)) [vt_pt([vt_xl(l), 0, l]), vt_c(l), vt_dihedral, vt_inc]] : []]));
 """
 SC = ["AREA", "MAC", "span", "bw", "AUW", "cl_design", "NP", "CG_TGT", "CG_BUILT", "target_sm", "cd_rough", "CD_BASE",
       "NU", "sweep", "dihedral", "spar_pos", "LL_CLA", "LL_E", "DE_TRIM", "LD_TGT", "CLB", "CNB", "CNB_B", "CLP", "CLR",
@@ -110,14 +111,16 @@ def export(design, ns=48, loaded=True):
     m = re.search(r"VLMJSON (\[.*\])\"", open(echo).read())
     if not m:
         sys.exit(f"export of {design} failed, see {echo}")
-    st, pol, sc, mp, wl = json.loads(m.group(1))
+    st, pol, sc, mp, wl, vt = json.loads(m.group(1))
     for f in (scad, echo):
         if os.path.exists(f): os.remove(f)
     sc = dict(zip(SC, sc))
     # winglets as VLM surfaces: the equivalent vertical surface of the yaw terms is then the fin alone
     sc["WL"] = wl if sc.get("WL_ON") and wl else None
+    sc["VT"] = vt or None                                      # V-tail panel stations [LE point, chord, dihedral, incidence] from the centre out
     if sc["WL"]:
         sc["FIN_S"], sc["FIN_XAC"], sc["FIN_ZAC"], sc["FIN_A"] = sc["FIN_S1"], sc["FIN_XAC1"], sc["FIN_ZAC1"], sc["FIN_A1"]
+    if sc["VT"]: sc["FIN_S"] = 0.0                              # a V-tail is in the lattice: no strip terms for it
     # stations: sorted, generic ones near a breakpoint dropped
     sp = [r for r in st if r[11] == 1]
     gap = 0.45*(sc["span"]/2 - sc["bw"])/ns                   # generic stations this close to a breakpoint go
@@ -322,8 +325,19 @@ def airplane(st, sc, d_right=0.0, d_left=0.0, xcg=0.0, df=0.0):
         wr = winglet_xsecs(sc, xcg)
         xs = [asb.WingXSec(xyz_le=[q.xyz_le[0], -q.xyz_le[1], q.xyz_le[2]], chord=q.chord, twist=q.twist, airfoil=q.airfoil)
               for q in wr[::-1]] + xs + wr
-    return asb.Airplane(wings=[asb.Wing(xsecs=xs, symmetric=False)],
+    wings = [asb.Wing(xsecs=xs, symmetric=False)]
+    if sc.get("VT"): wings.append(asb.Wing(xsecs=vtail_xsecs(sc, xcg), symmetric=False))
+    return asb.Airplane(wings=wings,
                         s_ref=sc["AREA"]/1e6, c_ref=sc["MAC"]/1000, b_ref=sc["span"]/1000)
+
+
+def vtail_xsecs(sc, xcg):
+    """the V-tail from the left tip over the centre line to the right tip: flat symmetric sections at the panels' incidence, each
+    leading edge where lib/vtail.scad has it (z from the wing plane, as the wing's sections)"""
+    af = airfoil(np.zeros(NXC), 1.0, 0.0)
+    q = lambda P, c, inc, s: asb.WingXSec(xyz_le=[(P[0] - xcg)/1000, s*P[1]/1000, (P[2] - sc["wing_z"])/1000], chord=c/1000, twist=inc, airfoil=af)
+    R = [(r[0] if k else [r[0][0], 0.0, r[0][2]], r[1], r[3]) for k, r in enumerate(sc["VT"])]
+    return [q(*r, -1) for r in R[:0:-1]] + [q(*r, 1) for r in R]
 
 
 def winglet_xsecs(sc, xcg):
@@ -372,15 +386,19 @@ class Model:
                                       chordwise_resolution=self.nc, chordwise_spacing_function=anp.cosspace)
         r = vlm.run()
         na = len(vlm.areas)//self.nc
+        nv = 2*(len(sc["VT"]) - 1) if sc.get("VT") else 0             # the V-tail's strips, after the wing's
         nw = len(sc["WL"][2]) if sc.get("WL") else 0               # winglet strips at each end of the strip list
-        mn = slice(nw, na - nw)                                    # the wing's own strips (what the strip tools use)
-        F = vlm.forces_geometry.reshape(na, self.nc, 3).sum(1)[mn]
-        n = na - 2*nw
+        mn = slice(nw, na - nv - nw)                                    # the wing's own strips (what the strip tools use)
+        Fa = vlm.forces_geometry.reshape(na, self.nc, 3).sum(1); F = Fa[mn]
+        n = na - nv - 2*nw
         d = vlm.steady_freestream_direction; ez = np.array([0, 0, 1.0])
         ld = ez - ez.dot(d)*d; ld /= np.linalg.norm(ld)
         ctr = vlm.vortex_centers.reshape(na, self.nc, 3).mean(1)[mn]
         A = vlm.areas.reshape(na, self.nc).sum(1)[mn]
         q = 0.5*RHO*V*V
+        if nv:                                                     # the tail's lift (of the aircraft's CL) and its highest normal force coefficient
+            At = vlm.areas.reshape(na, self.nc).sum(1)[na - nv:]; Ft = Fa[na - nv:]
+            r["CL_VT"] = float(Ft.sum(0).dot(ld)/(q*sc["AREA"]/1e6)); r["CN_VT"] = float(np.max(np.linalg.norm(Ft - np.outer(Ft.dot(d), d), axis=1)/(q*At)))
         r["strip_y"] = ctr[:, 1]*1000; r["strip_A"] = A*1e6; r["strip_cl"] = F.dot(ld)/(q*A)
         # strip circulation / V and the Trefftz-plane downwash matrix (planar wake, trailing legs at the strip edges)
         Gf = vlm.vortex_strengths.reshape(na, self.nc).sum(1)/V

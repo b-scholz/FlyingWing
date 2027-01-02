@@ -137,10 +137,10 @@ def tops(L, cells, flip=()):
     return np.concatenate([np.array([c for c in cells if len(c) == 3], int).reshape(-1, 3), np.where(d, [a, b, c], [a, b, e]).T, np.where(d, [a, c, e], [b, c, e]).T])
 
 
-def march(V, T, S, h1, growth, n, log=print, edges=None, width=1.0, tries=40, test=None, quads=None, cells=None):
-    """_march; where cells fold although the normals give way, the layers are made lower there and the march starts again"""
+def march(V, T, S, h1, growth, n, log=print, edges=None, width=1.0, tries=40, test=None, quads=None, cells=None, most=None):
+    """_march; where cells fold although the normals give way, the layers are made lower there and the march starts again. most: the layers' greatest height per node"""
     full = h1*(growth**n - 1)/(growth - 1); N0, _ = _vnormals(V, T, S); E = _edges(T)
-    cap = np.minimum(full, 1.5*width + 0.6*room(V, N0, 3*full)); L_ = np.linalg.norm(V[E[:, 0]] - V[E[:, 1]], axis=1)
+    cap = np.minimum(full, 1.5*width + 0.6*room(V, N0, 3*full)); cap = cap if most is None else np.minimum(cap, np.maximum(most, 2*h1)); L_ = np.linalg.norm(V[E[:, 0]] - V[E[:, 1]], axis=1)
     for t in range(tries):
         for _ in range(60):                                              # the height changes by at most 0.6 mm per mm along the surface
             c0 = cap.copy(); np.minimum.at(cap, E[:, 0], c0[E[:, 1]] + 0.6*L_); np.minimum.at(cap, E[:, 1], c0[E[:, 0]] + 0.6*L_)
@@ -325,7 +325,7 @@ def _foam(fn, cls, obj, head, *blobs):
 def write_foam(d, X, layers, cells, parts, T, K, ts, tf, scale=1e-3):
     """OpenFOAM polyMesh in the folder d. X: nodes, the layers first (layers x N nodes each, then the front); cells: the surface's quads and
     triangles, one column of boundary-layer cells on each; T: the front's triangles (the outermost cells' tops are split into them),
-    K: tetrahedra, ts / tf: triangles on the symmetry plane / far field. Patches: body, wing, winglet, fin (as present), symmetry, far"""
+    K: tetrahedra, ts / tf: triangles on the symmetry plane / far field. Patches: body, wing, winglet, fin, vtail (as present), symmetry, far"""
     os.makedirs(d, exist_ok=True); N = len(X) if not layers else int(cells_max(cells)) + 1
     C = np.array([list(c) + [-1]*(4 - len(c)) for c in cells]); nc = len(C); n = layers; off = n*N
     own = []; F = []; kind = []                                          # outward faces of every cell
@@ -334,7 +334,7 @@ def write_foam(d, X, layers, cells, parts, T, K, ts, tf, scale=1e-3):
     def rev(f):                                                          # reversed order, the padding stays last
         t = f[:, 3] < 0; r = f[:, ::-1].copy(); r[t] = np.c_[f[t][:, [2, 1, 0]], np.full(t.sum(), -1)]; return r
     shift = lambda f, k: np.where(f < 0, -1, f + k*N)
-    names = [p for p in ("body", "wing", "winglet", "fin") if (parts == p).any()]
+    names = [p for p in ("body", "wing", "winglet", "fin", "vtail") if (parts == p).any()]
     pk = np.array([names.index(p) + 1 for p in parts])
     F.append(rev(C)); own.append(ids); kind.append(pk)                   # the wall
     for k in range(1, n):
@@ -398,7 +398,11 @@ def build(shape, grid, d, h1, growth=1.2, n=28, far=10.0, wake_size=None, wake=N
     tc = np.array([[c[(i + k) % len(c)] for k in (0, 1, 2)] for c in shape.cells for i in range(len(c) if len(c) == 4 else 1)])
     quads = np.array([c for c in shape.cells if len(c) == 4])
     V, moved = fair(V, tc, S)                                             # (every corner of the quads, not only the triangles' diagonals)
-    L, bad = march(V, tc, S, h1, growth, n, log=log, edges=ed, width=1.2*span/1000, test=tc, quads=quads, cells=shape.cells)
+    most = None
+    if getattr(shape, "corner", None) is not None:                        # a V-tail's mount on the thin tail cone: full layers from both sides of that
+        C, k = shape.corner; most = 2.5*span/1000 + 0.6*np.min([np.linalg.norm(V - q, axis=1) for q in C], axis=0)      # corner would meet in needles of cells
+        most[k:] = np.minimum(most[k:], 0.08*shape.vee["c0"])             # (its panels' boundary layer is some 0.03 chords thick)
+    L, bad = march(V, tc, S, h1, growth, n, most=most, log=log, edges=ed, width=1.2*span/1000, test=tc, quads=quads, cells=shape.cells)
     if bad: raise RuntimeError(f"{bad} nodes of folded boundary-layer cells")
     T = tops(L, shape.cells)
     F = L[-1]; N = len(V); ws = wake_size or 0.1*mac; x1 = V[:, 0].max()

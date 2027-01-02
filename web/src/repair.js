@@ -22,7 +22,7 @@ import { wider, balance as balanceDesign, BALANCE_VALUES, NP_TOL, npOff, FREE_TO
 export const DR_GOAL = 0.08, DR_WARN = 0.07, DR_FAIL = 0.02;    // Dutch roll damping: level 1; what is reported (the lattice is within 0.01 of AVL); level 2
 const SPIRAL = [12, 8], YAW_MIN = 0.003, ROLL_MIN = -0.02, ADVERSE = -0.055, STALL_ETA = 0.5, TRIM_MIN = 0, SM_MIN = 5, CLIMB = 1.5;
 const V_LOW = 0.95 * VREQ, REV_LOW = 0.9 * VREQ, HINGE = 1.1;                          // (reported from here on: within that of the limit the estimate cannot tell)
-export const REPAIR_VALUES = [...new Set([...BALANCE_VALUES, "np_shift", "span", "body_width", "cone_len", "fin", "fin_chord", "fin_h", "winglet", "winglet_h", "sweep", "washout", "load_shape", "dihedral", "root_thickness_scale", "tip_thickness_scale", "motor", "servo_place", "target_sm", "elevon_root", "flaperon", "cl_design", "CG_TGT", "trim_shift", "align_rod"])];
+export const REPAIR_VALUES = [...new Set([...BALANCE_VALUES, "np_shift", "span", "body_width", "cone_len", "fin", "fin_chord", "fin_h", "v_tail", "vt_chord", "vt_h", "vt_inc", "winglet", "winglet_h", "sweep", "washout", "load_shape", "dihedral", "root_thickness_scale", "tip_thickness_scale", "motor", "servo_place", "target_sm", "elevon_root", "flaperon", "cl_design", "CG_TGT", "trim_shift", "align_rod"])];
 export const REPAIR_SNIPPET = (reportScad) => `${reportScad}\nRD_TXT = str(RD);\n${LAT_SNIPPET}\n${SNIPPET}`;
 
 const subject = (l) => l.split(/[:(\d]/)[0].trim(), r2 = (x) => +x.toFixed(2);
@@ -43,9 +43,11 @@ const PROC = {
   finBigger: { name: "Larger fin", what: "scales the fin in height and chord",
     on: (m) => m.v.fin === true, candidates: (m) => F.filter((k) => k * m.v.fin_h <= FIN_MAX * m.v.span).map((k) => ({ fin_chord: `[${m.v.fin_chord.map((c) => Math.round(c * k)).join(", ")}]`, fin_h: String(Math.round(m.v.fin_h * k)) })) },
   finAdd: { name: "Add a centre fin", what: "one more printed part on the tail",
-    on: (m) => m.v.fin !== true, candidates: (m) => [0.045, 0.06, 0.08, 0.1, 0.12].map((k) => ({ fin: "true", fin_chord: `[${Math.round(k * m.v.span)}, ${Math.round(0.475 * k * m.v.span)}]`, fin_h: String(Math.round(0.97 * k * m.v.span)) })) },
-  tailLonger: { name: "Longer tail", what: "the fin further aft on a longer tail cone: more leverage for hardly any glide; the nose then grows to balance it", balanced: true,
-    on: (m) => m.v.fin === true && m.v.cone_len > 0, candidates: (m) => [0.04, 0.07, 0.1, 0.13, 0.16, 0.2].map((k) => ({ cone_len: String(Math.round(m.v.cone_len + k * m.v.span)) })) },
+    on: (m) => m.v.fin !== true && m.v.v_tail !== true, candidates: (m) => [0.045, 0.06, 0.08, 0.1, 0.12].map((k) => ({ fin: "true", fin_chord: `[${Math.round(k * m.v.span)}, ${Math.round(0.475 * k * m.v.span)}]`, fin_h: String(Math.round(0.97 * k * m.v.span)) })) },
+  vtailBigger: { name: "Larger V-tail", what: "scales its two panels in chord and length; also moves the neutral point, so the CG is set again", shape: true,
+    on: (m) => m.v.v_tail === true, candidates: (m) => F.slice(0, 5).filter((k) => k * m.v.vt_h <= FIN_MAX * m.v.span).map((k) => ({ vt_chord: `[${m.v.vt_chord.map((c) => Math.round(c * k)).join(", ")}]`, vt_h: String(Math.round(m.v.vt_h * k)) })) },
+  tailLonger: { name: "Longer tail", what: "the fin or V-tail further aft on a longer tail cone: more leverage for hardly any glide; the nose then grows to balance it", balanced: true,
+    on: (m) => (m.v.fin === true || m.v.v_tail === true) && m.v.cone_len > 0, candidates: (m) => [0.04, 0.07, 0.1, 0.13, 0.16, 0.2].map((k) => ({ cone_len: String(Math.round(m.v.cone_len + k * m.v.span)) })) },
   wingletTaller: { name: "Taller winglets", what: "also moves the neutral point, so the CG is set again", shape: true,
     on: (m) => m.v.winglet === true, candidates: (m) => [1.2, 1.4, 1.65, 1.9].map((k) => ({ winglet_h: String(Math.round(m.v.winglet_h * k)) })) },
   wingletShorter: { name: "Shorter winglets", what: "less roll with sideslip; also moves the neutral point", shape: true,
@@ -85,9 +87,9 @@ const RULES = [
     value: (m) => `Cl_β ${fx(m.lat.CLB, 3)} /rad`, need: `below ${ROLL_MIN}`, why: "The wing does not level itself out of a sideslip." },
   { id: "trim", title: "Trims only with a lot of up-elevon", procs: ["twistMore", "sweepMore"], miss: (m) => (m.free ? 0 : 1) * over((TRIM_MIN - m.sc.SM_ZERO) / 3), level: (m) => (m.sc.SM_ZERO < 0 ? "fail" : "warn"),
     value: (m) => `it flies hands-off only at ${fx(m.sc.SM_ZERO, 1)} % static margin`, need: `at least ${TRIM_MIN} %`, why: "Without enough washout or reflex the wing pitches down at a stable balance point; the elevons must hold it up and lose lift." },
-  { id: "yaw", title: "Too little yaw stability", procs: ["finBigger", "tailLonger", "finAdd", "wingletTaller", "sweepMore"], miss: (m) => over((YAW_MIN - cnb(m)) / 0.002), level: (m) => (cnb(m) <= 0 ? "fail" : "warn"),
+  { id: "yaw", title: "Too little yaw stability", procs: ["finBigger", "vtailBigger", "tailLonger", "finAdd", "wingletTaller", "sweepMore"], miss: (m) => over((YAW_MIN - cnb(m)) / 0.002), level: (m) => (cnb(m) <= 0 ? "fail" : "warn"),
     value: (m) => `Cn_β ${fx(cnb(m), 4)} /rad`, need: `at least ${YAW_MIN}`, why: "The nose does not turn back into the wind." },
-  { id: "dutch", title: "Dutch roll poorly damped", procs: ["finBigger", "tailLonger", "finAdd", "wingletShorter", "sweepLess"], miss: (m) => over((DR_WARN - m.lat.zeta) / 0.01), aim: (m) => over((DR_GOAL - m.lat.zeta) / 0.01),
+  { id: "dutch", title: "Dutch roll poorly damped", procs: ["finBigger", "vtailBigger", "tailLonger", "finAdd", "wingletShorter", "sweepLess"], miss: (m) => over((DR_WARN - m.lat.zeta) / 0.01), aim: (m) => over((DR_GOAL - m.lat.zeta) / 0.01),
     level: (m) => (m.lat.zeta < DR_FAIL ? "fail" : "warn"), value: (m) => `damping ζ ${fx(m.lat.zeta, 3)}, ${fx(m.lat.T, 1)} s per swing`, need: `ζ of ${DR_GOAL}`, why: "After a gust the aircraft keeps wagging its tail and rocking its wings." },
   { id: "spiral", title: "Spiral dive builds up quickly", procs: ["sweepMore", "wingletTaller"], miss: (m) => over(12 / m.lat.t2 - 1), level: (m) => (m.lat.t2 < SPIRAL[1] ? "fail" : "warn"),
     value: (m) => `a bank doubles in ${fx(m.lat.t2, 0)} s`, need: `${SPIRAL[0]} s or longer`, why: "Left alone, a bank tightens before you notice." },

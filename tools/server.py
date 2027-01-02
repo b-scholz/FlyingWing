@@ -461,7 +461,7 @@ def main():
     hosts = {f"{h}:{a.port}" for h in ("127.0.0.1", "localhost", "[::1]", a.host)}
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(jobs, hosts))
     srv.daemon_threads = True
-    print(f"FlyingWing server on http://{'localhost' if a.host in ('127.0.0.1', '0.0.0.0', '') else a.host}:{a.port}/  "
+    print(f"PlankCraft server on http://{'localhost' if a.host in ('127.0.0.1', '0.0.0.0', '') else a.host}:{a.port}/  "
           f"(designs in {os.path.join(ROOT, 'designs')}; Ctrl-C stops)", flush=True)
     # (Linux without a desktop: a text browser would take over the terminal)
     if a.open and (os.name == "nt" or sys.platform == "darwin" or os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):

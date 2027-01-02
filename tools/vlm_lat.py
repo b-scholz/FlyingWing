@@ -74,14 +74,13 @@ def _slope(af, x, h=2e-3):
 
 
 def _avl_geom(ap, nc):
-    """AVL's lattice of the airplane's (one-strip-per-interval) wing: flat strips from the section LEs along +x, the
+    """AVL's lattice of the airplane's (one-strip-per-interval) wing and V-tail: flat strips from the section LEs along +x, the
     incidence and camber only in the control-point normals (amake.f: ANG = AINC - atan(SLOPEC), chord-weighted
     interpolation to the strip centre)"""
-    xs = ap.wings[0].xsecs
     xv, xc = _cspace(nc)
     Lv, Rv, TL, TR, C, Nn = [], [], [], [], [], []
     ex = np.array([1.0, 0, 0])
-    for a, b in zip(xs[:-1], xs[1:]):
+    for a, b in [q for w in ap.wings for q in zip(w.xsecs[:-1], w.xsecs[1:])]:            # (the wing, then a V-tail)
         la, lb = np.asarray(a.xyz_le, float), np.asarray(b.xyz_le, float)
         ca, cb = a.chord, b.chord; cc = 0.5*(ca + cb); lc = 0.5*(la + lb)
         ta, tb = np.radians(a.twist), np.radians(b.twist)
@@ -99,7 +98,7 @@ def _avl_geom(ap, nc):
 
 
 class Lattice:
-    """vortex lattice of an AeroSandbox airplane (one wing, mesh as the AeroSandbox VLM)"""
+    """vortex lattice of an AeroSandbox airplane (the wing and a V-tail, mesh as the AeroSandbox VLM)"""
 
     def __init__(self, ap, nc, legs="avl"):
         P0, P1, P2, P3 = [], [], [], []

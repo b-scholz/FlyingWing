@@ -126,10 +126,34 @@ LL_RD = [for (th = LL_TH) let(y = LL_B/2*cos(th)) on_el(y) ? ll_mu(th)*sin(th)*l
 LL_AA = gauss(LL_M, LL_RA);
 LL_AT = gauss(LL_M, LL_RT);
 LL_AD = gauss(LL_M, LL_RD);
-LL_CLA   = PI*AR*LL_AA[0];                                     // 3D lift slope /rad
-LL_ALPHA = (cl_design/(PI*AR) - LL_AT[0])/LL_AA[0];            // root incidence for cl_design (rad)
+// ---- V-tail (lib/vtail.scad) in the lifting line: the lift of the two panels, in the wing's downwash at their quarter chord. The wing's loading is
+// taken as horseshoe vortices (the bound leg on the c/4 line, flat wake); what the tail does to the wing's own loading is left out (the
+// vortex lattice has it). Lift coefficient on AREA: VEL_0 + alpha VEL_A + elevon VEL_D (rad), at X = VEE_AC[0]. All zero without it.
+VEL_GR = !v_tail ? [] : [for (m = [0:39]) let(t1 = m*90/40, t2 = (m + 1)*90/40, th = (t1 + t2)/2, y1 = LL_B/2*cos(t2), y2 = LL_B/2*cos(t1),
+            G = function(A) 2*LL_B*sumv([for (j = [0:LL_N - 1]) A[j]*sin((2*j + 1)*th)]))   // circulation / V (mm)
+            [y1, y2, ll_x4((y1 + y2)/2), G(LL_AT), G(LL_AA), G(LL_AD)]];
+// velocity (/V) across the panel (along its normal, up) at P from unit circulation of the strip y1 .. y2 with its bound leg at x
+function vel_leg(dx, dy, dz) = (1 + dx/sqrt(dx*dx + dy*dy + dz*dz))/(4*PI*(dy*dy + dz*dz));
+function vel_w(P, x, y1, y2) = let(dx = P[0] - x, dz = P[2] - wing_z, a = P[1] - y1, b = P[1] - y2, ka = vel_leg(dx, a, dz), kb = vel_leg(dx, b, dz),
+    bound = -dx/(4*PI*(dx*dx + dz*dz))*(a/sqrt(dx*dx + a*a + dz*dz) - b/sqrt(dx*dx + b*b + dz*dz)))
+  (dz*(ka - kb))*-sin(vt_dihedral) + (b*kb - a*ka + bound)*cos(vt_dihedral);
+VEL_P = !v_tail ? [] : [for (k = [0:5]) let(l = VEE_L2*(k + 0.5)/6) [vt_pt([vt_xl(l) + vt_c(l)/4, 0, l]), vt_c(l)]];
+VEL_V = !v_tail ? [0, 0, 0] : [for (i = [3, 4, 5]) sumv([for (p = VEL_P) p[1]*sumv([for (q = VEL_GR) q[i]*(vel_w(p[0], q[2], q[0], q[1]) + vel_w(p[0], q[2], -q[1], -q[0]))])])
+                                              /sumv([for (p = VEL_P) p[1]])];       // [twist, alpha, elevon]: mean of a panel
+VEL_K = !v_tail ? 0 : 2*(VEE_SP + VEE_SI)*VEE_A/AREA;                // force normal to the panels per rad of incidence
+VEL_0 = VEL_K*cos(vt_dihedral)*(vt_inc*PI/180 + VEL_V[0]);
+VEL_A = VEL_K*cos(vt_dihedral)*(cos(vt_dihedral) + VEL_V[1]);
+VEL_D = VEL_K*cos(vt_dihedral)*VEL_V[2];
+VEL_EPS = -VEL_V[1]/max(0.1, cos(vt_dihedral));                      // downwash per incidence at the tail (d epsilon / d alpha)
+function vel_cl(al, de = 0) = VEL_0 + al*VEL_A + de*VEL_D;
+// its induced drag: the normal force leaning back in the wing's downwash, and its own vortices
+function vel_cdi(al, de = 0) = !v_tail ? 0 : let(cn = vel_cl(al, de)/cos(vt_dihedral)) cn*cn*AREA/(2*(VEE_SP + VEE_SI))/(PI*VEE_AR*0.9) - cn*(VEL_V[0] + al*VEL_V[1] + de*VEL_V[2]);
+LL_CLAW  = PI*AR*LL_AA[0];                                     // lift slope of the wing alone
+LL_CLA   = LL_CLAW + VEL_A;                                    // 3D lift slope /rad
+function ll_al(CL) = v_tail ? (CL - VEL_0 - PI*AR*LL_AT[0])/LL_CLA : (CL/(PI*AR) - LL_AT[0])/LL_AA[0];   // root incidence at CL, elevon 0 (rad)
+LL_ALPHA = ll_al(cl_design);                                   // ... for cl_design
 // span efficiency at any CL (the twist loading is fixed, the additional loading scales with alpha)
-function ll_e(CL) = let(al = (CL/(PI*AR) - LL_AT[0])/LL_AA[0], A = LL_AT + al*LL_AA)
+function ll_e(CL) = let(al = ll_al(CL), A = LL_AT + al*LL_AA)
   1/(1 + sumv([for (j = [1:LL_N - 1]) (2*j + 1)*pow(A[j]/A[0], 2)]));
 LL_A  = LL_AT + LL_ALPHA*LL_AA;                                // Fourier coefficients at cl_design
 LL_E  = 1/(1 + sumv([for (j = [1:LL_N - 1]) (2*j + 1)*pow(LL_A[j]/LL_A[0], 2)]));
@@ -140,10 +164,12 @@ LL_G = [for (m = [0:119]) let(th = (m + 0.5)*90/120, y = LL_B/2*cos(th), dy = LL
                               ai = function(A) sumv([for (j = [0:LL_N - 1]) (2*j + 1)*A[j]*sin((2*j + 1)*th)])/sin(th))
         [y, dy, c, ll_x4(y), g(LL_A), ai(LL_A), g(LL_AA), g(LL_AT), g(LL_AD), ai(LL_AT), ai(LL_AA), ai(LL_AD)]];
 function ll_int(f) = sumv([for (q = LL_G) f(q)*q[1]]);         // integral over the half span
-LL_NP  = ll_int(function(q) q[6]*q[2]*q[3])/ll_int(function(q) q[6]*q[2]);
-LL_XL  = ll_int(function(q) q[4]*q[2]*q[3])/ll_int(function(q) q[4]*q[2]);
+LL_NPW = ll_int(function(q) q[6]*q[2]*q[3])/ll_int(function(q) q[6]*q[2]);
+LL_NP  = v_tail ? (LL_NPW*LL_CLAW + VEE_AC[0]*VEL_A)/LL_CLA : LL_NPW;
+LL_XLW = ll_int(function(q) q[4]*q[2]*q[3])/ll_int(function(q) q[4]*q[2]);
+LL_XL  = v_tail ? LL_XLW + (VEE_AC[0] - LL_XLW)*vel_cl(LL_ALPHA)/cl_design : LL_XLW;
 function ll_cm(y) = y < bw ? b_cm(y) : af_blend(y - bw, function(i) airfoils[i][3]);
-LL_CG  = LL_XL - ll_int(function(q) ll_cm(q[0])*q[2]*q[2])/ll_int(function(q) q[4]*q[2]);
+LL_CG  = LL_XL - ll_int(function(q) ll_cm(q[0])*q[2]*q[2])/(v_tail ? cl_design*AREA/2 : ll_int(function(q) q[4]*q[2]));
 LL_SM  = (LL_NP - LL_CG)/MAC*100;
 // Free flight (FREE): nothing trims the wing but its own twist and the CG, so the CG belongs where the pitching moment is zero at
 // cl_design. That margin (LL_SM = cm at zero lift / cl_design) is the wing's; its distance counts from the design's neutral point (np_shift,
@@ -235,8 +261,7 @@ function wing_tf(s) = let(t = af_blend(s, function(i) airfoils[i][2][0])/100,
   cd_tf(t*k)/cd_tf(t);
 function sec_cd_w(s, re, cl) = sec_cd(s, re, cl)*wing_tf(s);
 function v_at(CL) = sqrt(2*(AUW/1000)*9.81/(1.225*(AREA/1e6)*CL));
-// lifting-line loading at any CL: twist loading + additional loading
-function ll_al(CL) = (CL/(PI*AR) - LL_AT[0])/LL_AA[0];
+// lifting-line loading at any CL: twist loading + additional loading (ll_al: above)
 function ll_cl(q, CL) = q[4] + (ll_al(CL) - LL_ALPHA)*q[6];
 // profile drag of a half-span strip q at CL (fuselage: thickness penalty of its section)
 function ll_cdp(q, CL) =
@@ -245,10 +270,11 @@ function ll_cdp(q, CL) =
 function cdp_at(CL) = cd_rough*2*ll_int(function(q) ll_cdp(q, CL)*q[2])/AREA;
 // trimmed flight at CL with the CG at xcg: root incidence and symmetric elevon deflection (rad,
 // + TE down) from CL and zero pitching moment (lift loadings + airfoil cm_ac + flap cm)
-function ll_mom(xcg, i) = 2*ll_int(function(q) q[i]*q[2]*(xcg - q[3]))/(AREA*MAC);        // nose-up +
+function ll_mom(xcg, i) = 2*ll_int(function(q) q[i]*q[2]*(xcg - q[3]))/(AREA*MAC)        // nose-up +
+  + (v_tail ? (i == 6 ? VEL_A : i == 7 ? VEL_0 : VEL_D)*(xcg - VEE_AC[0])/MAC : 0);
 LL_CM0 = 2*ll_int(function(q) ll_cm(q[0])*q[2]*q[2])/(AREA*MAC);
 LL_CMF = 2*ll_int(function(q) on_el(q[0]) ? ll_dcm(q[0])*q[2]*q[2] : 0)/(AREA*MAC);
-CL_T = PI*AR*LL_AT[0]; CL_A = PI*AR*LL_AA[0]; CL_D = PI*AR*LL_AD[0];
+CL_T = PI*AR*LL_AT[0] + VEL_0; CL_A = PI*AR*LL_AA[0] + VEL_A; CL_D = PI*AR*LL_AD[0] + VEL_D;
 // (free flight: no elevon; the wing then flies at the one CL where the moment is zero, ff_cl)
 function ll_trim(CL, xcg) = FREE ? [(CL - CL_T)/CL_A, 0] : let(mt = ll_mom(xcg, 7), ma = ll_mom(xcg, 6), md = ll_mom(xcg, 8) + LL_CMF,
                                 det = CL_A*md - CL_D*ma)
@@ -265,11 +291,11 @@ function ld_trim(CL, xcg) =
   let(t = ll_trim(CL, xcg), e = ll_e_trim(CL, xcg), t0 = polar_root[0]/100,
       cdp = cd_rough*2*ll_int(function(q) let(cl = q[7] + t[0]*q[6] + t[1]*q[8], re = v_at(CL)*q[2]/1000/NU_AIR)
               (q[0] < bw ? sec_cd(0, re, cl)*cd_tf(b_tr(q[0]))/cd_tf(t0) : sec_cd_w(q[0] - bw, re, cl))*q[2])/AREA)
-  CL/(CL*CL/(PI*AR*e) + cdp + CD_BASE);
-function cdi_at(CL) = CL*CL/(PI*AR*ll_e(CL));
+  CL/((v_tail ? pow(CL - vel_cl(t[0], t[1]), 2)/(PI*AR*e) + vel_cdi(t[0], t[1]) : CL*CL/(PI*AR*e)) + cdp + CD_BASE);
+function cdi_at(CL) = v_tail ? let(al = ll_al(CL)) pow(CL - vel_cl(al), 2)/(PI*AR*ll_e(CL)) + vel_cdi(al) : CL*CL/(PI*AR*ll_e(CL));
 // pod fin: both faces, laminar flat plate x 1.25 (transition allowance), NACA form factor, at the cruise Re
 FIN_RE  = v_at(cl_design)*FIN_MAC/1000/NU_AIR;
-CD_FIN  = fin ? cd_rough*2*1.25*1.328/sqrt(FIN_RE)*(1 + 2*fin_t + 60*pow(fin_t, 4))*FIN_S/AREA : 0;
+CD_FIN  = FIN_ON ? cd_rough*2*1.25*1.328/sqrt(FIN_RE)*(1 + 2*FN_T + 60*pow(FN_T, 4))*(v_tail ? 2*(VEE_SP + VEE_SI) : FIN_S)/AREA : 0;   // (V-tail: both panels)
 BASE_A  = motor ? PI*pow(cone_d/2, 2) - PI*14*14 : PI*pow(tail_tip_d/2, 2);   // cone end minus the motor (28 mm) behind it; glider: the blunt tip's flat end
 CONE_RE = v_at(cl_design)*(CONE_X2 - tail_x)/1000/NU_AIR;
 CD_CONE = cd_rough*1.25*1.328/sqrt(CONE_RE)*CONE_EST[2]/AREA;   // tail cone wetted area, laminar plate x 1.25
@@ -332,15 +358,15 @@ SM_BUILT_LL = (NP - CG_BUILT)/MAC*100;                   // ... on the lifting l
 EL_STRIPS = FREE ? [] : [for (i = [0:15]) let(s = lerp(EL_S0, EL_S1, (i + 0.5)/16), c = chord(s), cf = xte(s) - hinge_x_mm(s),
                                    th = acos(max(-1, min(1, 2*cf/c - 1))), tau = 1 - (th*PI/180 - sin(th))/PI)
              [tau, c, 2*(EL_S1 - EL_S0)/16, xle(s) + 0.45*c]];
-function cm_de(cg) = -CLA*sumv([for (q = EL_STRIPS) q[0]*q[1]*q[2]*(q[3] - cg)])/(AREA*MAC)*PI/180;   // per deg
-CL_DE   = CLA*sumv([for (q = EL_STRIPS) q[0]*q[1]*q[2]])/AREA*PI/180;                                // per deg
+function cm_de(cg) = -LL_CLAW*sumv([for (q = EL_STRIPS) q[0]*q[1]*q[2]*(q[3] - cg)])/(AREA*MAC)*PI/180;   // per deg
+CL_DE   = LL_CLAW*sumv([for (q = EL_STRIPS) q[0]*q[1]*q[2]])/AREA*PI/180;                                // per deg
 // flaperon strips (both sides, symmetric deflection as a camber flap): lift and moment per deg; the elevon that
 // trims one degree of flaperon at the CG cg
 FP_STRIPS = !flaperon ? [] : [for (i = [0:15]) let(s = lerp(FP_S0, FP_S1, (i + 0.5)/16), c = chord(s), cf = xte(s) - hinge_x_mm(s),
                                    th = acos(max(-1, min(1, 2*cf/c - 1))), tau = 1 - (th*PI/180 - sin(th))/PI)
              [tau, c, 2*(FP_S1 - FP_S0)/16, xle(s) + 0.45*c, cf]];
-function cm_df(cg) = -CLA*sumv([for (q = FP_STRIPS) q[0]*q[1]*q[2]*(q[3] - cg)])/(AREA*MAC)*PI/180;  // per deg
-CL_DF   = CLA*sumv([for (q = FP_STRIPS) q[0]*q[1]*q[2]])/AREA*PI/180;                                // per deg
+function cm_df(cg) = -LL_CLAW*sumv([for (q = FP_STRIPS) q[0]*q[1]*q[2]*(q[3] - cg)])/(AREA*MAC)*PI/180;  // per deg
+CL_DF   = LL_CLAW*sumv([for (q = FP_STRIPS) q[0]*q[1]*q[2]])/AREA*PI/180;                                // per deg
 FP_AREA = 2*sumv([for (q = FP_STRIPS) q[4]*q[2]/2]);                     // both flaperons aft of the axis (mm2)
 EL_AREA = FREE ? 0 : 2*sumv([for (i = [0:15]) let(s = lerp(EL_S0, EL_S1, (i + 0.5)/16)) (xte(s) - hinge_x_mm(s))*(EL_S1 - EL_S0)/16]);
 X_BATT_TGT = (CG_TGT*AUW - MX)/battery_mass;
@@ -406,5 +432,5 @@ ST_CNDA = -(2*LL_A2/(ST_S*ST_B))*ll_int(function(q) on_el(q[0]) ? ll_tau(q[0])*q
 ST_PHAT = -ST_CLDA/ST_CLP;                                    // steady roll rate per rad elevon
 ST_CN_ROLL = ST_CNDA + ST_CNP*ST_PHAT;                        // > 0: proverse (yaws into the roll)
 ST_SPIRAL = ST_CLB*ST_CNR - ST_CNB*ST_CLR;
-ST_CMQ = -(4*LL_A2/(ST_S*MAC*MAC))*ll_int(function(q) q[2]*pow(q[3] - LL_CG, 2));
+ST_CMQ = -(4*LL_A2/(ST_S*MAC*MAC))*ll_int(function(q) q[2]*pow(q[3] - LL_CG, 2)) - (v_tail ? 2*VEL_K*pow(cos(vt_dihedral)*(VEE_AC[0] - LL_CG)/MAC, 2) : 0);
 ST_CMA = -LL_CLA*LL_SM/100;

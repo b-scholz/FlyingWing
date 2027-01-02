@@ -6,15 +6,17 @@
 
 The shape comes from the library's own functions, not from the STLs (those carry the rib slits, hinge gaps and part joints): the
 fuselage sections with the servo bulges, the tail cone, the wing sections in 1 g flight (built twist + the design's elastic_twist,
-as the VLM), the winglets along their bent path, the fin. Smooth: no hatch or hinge gaps, no motor, propeller, pushrods or horns.
+as the VLM), the winglets along their bent path, the fin or the V-tail. Smooth: no hatch or hinge gaps, no motor, propeller, pushrods or horns.
 
 Grid: span stations (centre line, fuselage, wing, winglet path), each with n cells along the upper side from the LE to the TE, the same along the
 lower one and nb across the blunt TE. The tail cone continues the stations inboard of its side; their lines follow its narrowing to its end face.
-The fin's side is a patch of its own on the centre line. The wing (winglet) tip and the fin's tip are
+The fin's side is a patch of its own on the centre line; so is a V-tail: the side of its mount, the panel's lower side out to the tip, the
+upper side back in to the centre plane, where the two panels meet. The wing (winglet) tip and the fin's tip are
 closed by caps. Simplified:
   tips          cut where their closing leaves a third of the thickness
   tail cone     ends flat (the motor mount; a glider's rounded tail tip is left out), 5 mm per metre of span longer behind a fin
   fin           its 0.9 mm thick TE closes to an edge over the last cell; a fillet of about 2 mm at its root
+  V-tail        the mount is the panels' root section, straight up from the fuselage (its sockets' 0.9 mm walls are left out)
   servo box     where it stands proud of the wing at the root face, the step is eased over 1.6 x its height
 Units mm, the design's frame (X aft, Y right, Z up).
 """
@@ -39,11 +41,13 @@ part = "none";
 echo(str("CFDHEAD ", [bw, S, tail_x, CONE_X1, CONE_X2, BASE_Y, cone_d/2, THR_Z, wing_z, dihedral, fin ? 1 : 0, winglet ? 1 : 0, AREA, MAC, span,
   CG_TGT, AUW, EL_S0, EL_S1, NU_AIR, cl_design, elevon_throw, winglet ? WL_L0 : 0, winglet ? WL_L3 : 0, winglet ? WL_L4 : 0, CONE_X2 > CONE_X1 ? tail_tip_d/2 : cone_d/2,
   FREE ? 1 : 0, FS ? 1 : 0]));
-echo(str("CFDFIN ", fin ? [FIN_XTE, FIN_Z0, fin_h, FIN_CP, FIN_XE, FG_ZE, FG_CT ? 1 : 0, fin_chord[0], fin_chord[1], FIN_XLE, FIN_DX, fin_t] : []));
+echo(str("CFDFIN ", fin ? [FIN_XTE, FIN_Z0, fin_h, FIN_CP, FIN_XE, FG_ZE, FG_CT ? 1 : 0, fin_chord[0], fin_chord[1], FIN_XLE, FIN_DX, fin_t] : v_tail ? [FIN_XTE, FIN_Z0, 1e6, 1, FIN_XE, FG_ZE, FG_CT ? 1 : 0, vt_chord[0], vt_chord[0], FIN_XLE, 0, vt_t] : []));
+echo(str("CFDVEE ", v_tail ? [vt_chord[0], vt_chord[1], vt_h, vt_h*tan(vt_sweep), vt_t, vt_dihedral, vt_inc, VEE_L1, VEE_L2, VEE_CP, VEE_Z, VEE_XP] : []));
 """
 HK = ["bw", "S", "tail_x", "X1", "X2", "base_y", "cone_r", "thr_z", "wing_z", "dihedral", "fin", "winglet", "area", "mac", "span", "cg", "auw",
       "el0", "el1", "nu", "cl_design", "throw", "l0", "l3", "l4", "end_r", "free", "fs"]
 FK = ["xte", "z0", "h", "cap", "xe", "ze", "cut", "c0", "c1", "xle", "dx", "t"]
+VK = ["c0", "c1", "h", "dx", "t", "dih", "inc", "l1", "l2", "cap", "z", "xp"]
 BODY = """
 include <{design}>
 part = "none";
@@ -119,10 +123,11 @@ class Shape:
     def __init__(self, design, level="medium"):
         self.design = os.path.abspath(design); self.lv = LEVELS[level]
         q = scad(HEAD.format(design=self.design))
-        self.h = h = dict(zip(HK, q["CFDHEAD"])); self.f = dict(zip(FK, q["CFDFIN"])) if h["fin"] else None
+        self.h = h = dict(zip(HK, q["CFDHEAD"])); self.f = dict(zip(FK, q["CFDFIN"])) if q["CFDFIN"] else None      # (V-tail: its mount, a straight stub)
+        self.vee = dict(zip(VK, q["CFDVEE"])) if q["CFDVEE"] else None
         ds = h["span"]/2*self.lv["ds"]; bw = h["bw"]; yb = h["base_y"]
         k = ds/6.0                                                        # (6 mm: the 1 m design's medium grid)
-        h0 = 0.9*k if h["fin"] else 2.5*k
+        h0 = 0.9*k if self.f else 2.5*k
         ys = joined([spread(0, yb, h0, 1.2*k, 4*k), spread(yb, bw, 1.2*k, 2.5*k, 5*k)]); self.jc = int(np.argmin(np.abs(ys - yb)))
         if h["winglet"]: se, tip = h["S"], None
         else: se = h["S"] - 18*(1 - np.sqrt(1 - 0.3/0.96 + 0.04/0.96)); tip = 18
@@ -211,8 +216,9 @@ class Shape:
         dx = 0.018*(tx - XL)*56/n; X2 = h["X2"]; seg = lambda a, b, d0, d1, m: a + vinokur(m, d0/(b - a), d1/(b - a))*(b - a)
         cells = lambda a, b, d0, d1: max(4, int(np.ceil(1.25*(b - a)/np.sqrt(d0*d1)/(1 + 0.35*abs(np.log(d0/d1))))))
         if fin:
-            XF = self.fin_front(); xt = fin["xte"]; dte = 0.0045*56/n*fin["c0"]; dle = 0.006*56/n*fin["c0"]; dm = min(dx, (X2 - xt)/2)
-            back = lambda a, d: joined([seg(a, xt, d, dte, cells(a, xt, d, dte)), seg(xt, X2, dte, dm, cells(xt, X2, dte, dm))])
+            XF = self.fin_front(); xt = fin["xte"]; c_ = max(fin["c0"], 0.08*h["span"]) if self.vee else fin["c0"]; dte = 0.0045*56/n*c_; dle = 0.006*56/n*c_; dm = min(dx, (X2 - xt)/2)
+            on = lambda a, d: spread(a, xt, d, dte, 0.06*56/n*fin["c0"]) if self.vee else seg(a, xt, d, dte, cells(a, xt, d, dte))      # (a V-tail's short chord: no more cells than it needs)
+            back = lambda a, d: joined([on(a, d), seg(xt, X2, dte, dm, cells(xt, X2, dte, dm))])
             if XF < tx - 4*dle:                                           # the fin starts on the fuselage
                 nF = n - int(np.clip(cells(XF, tx, dle, dx), 4, round(n*0.45))); cX = back(tx, dx); mF = 0
                 fc = (joined([seg(XL, XF, 0.0022*56/n*(tx - XL), dle, nF), seg(XF, tx, dle, dx, n - nF)]) - XL)/(tx - XL)
@@ -292,14 +298,15 @@ class Shape:
         jn[TE] = np.arange(jc, J)[:, None]
         for G in (KU, KL, SD, BD): jn[G[1:] if G is SD else G] = 0
         jn[TE[0]] = jc
-        if fin: V = self._fin(V, Q, tri, sym, root)
+        if fin: V = (self._vtail if self.vee else self._fin)(V, Q, tri, sym, root)
         if fin: self._fillet(V, Q + tri, sym, root)
+        self.corner = (V[root], ntip) if self.vee else None                   # (cfd_mesh.py: lower layers there and on the small panels, the nodes from ntip on)
         # quads -> triangles along the shorter diagonal (the cells on the surface stay quads: self.cells)
         self.cells = [tuple(int(x) for x in t) for t in tri] + [tuple(int(x) for x in q) for q in Q]
         jn = np.r_[jn, np.full(len(V) - ntip, 10**6)]; jb, jw = len(self.ys) - 1, len(self.ys) - 1 + len(self.ss)
         def part(c):
             a = jn[list(c)]
-            return "fin" if min(c) >= ntip or (a >= 10**6).any() and max(c) >= ntip else "tip" if (a >= 10**6).any() else "body" if a.max() <= jb else "winglet" if a.max() >= jw else "wing"
+            return ("vtail" if self.vee else "fin") if min(c) >= ntip or (a >= 10**6).any() and max(c) >= ntip else "tip" if (a >= 10**6).any() else "body" if a.max() <= jb else "winglet" if a.max() >= jw else "wing"
         pt = [part(c) for c in self.cells]; self.parts = np.array([("winglet" if h["winglet"] else "wing") if q == "tip" else q for q in pt])
         for a, b, c, d in Q:
             if np.sum((V[a] - V[c])**2) <= np.sum((V[b] - V[d])**2): tri += [(a, b, c), (a, c, d)]
@@ -338,6 +345,41 @@ class Shape:
         c = [prev[0]] + ids + [prev[m]]
         tri += [(prev[1], prev[0], c[1]), (prev[m], prev[m - 1], c[m - 1])]
         for i in range(1, m - 1): Q.append((prev[i + 1], prev[i], c[i], c[i + 1]))
+        return np.concatenate(W)
+
+    def vee_pt(self, x, n, l):
+        """a point of the V-tail's right panel in the aircraft (vt_pt of lib/vtail.scad)"""
+        v = self.vee; i, g = np.radians(v["inc"]), np.radians(v["dih"]); x = x - v["c0"]/4; N = -np.sin(i)*x + np.cos(i)*n
+        return np.stack(np.broadcast_arrays(v["xp"] + np.cos(i)*x + np.sin(i)*n, l*np.cos(g) - N*np.sin(g), v["z"] + l*np.sin(g) + N*np.cos(g)), -1)
+
+    def _vtail(self, V, Q, tri, sym, root):
+        """the V-tail on the body nodes root (front .. TE): up the side of the mount, out along the panel's lower side, round the tip and back in
+        along the upper side to the centre plane. Lower and upper side share the nodes on the LE and the TE"""
+        v, lv = self.vee, self.lv; R = V[root]; m = len(root) - 1; W = [V]; cnt = len(V); g, i_ = np.radians(v["dih"]), np.radians(v["inc"])
+        u = np.clip((R[:, 0] - R[0, 0])/(R[-1, 0] - R[0, 0]), 0, 1); lt = v["l2"] - v["cap"] + v["cap"]*np.sqrt(0.66)
+        def sec(l):                                                           # x and half thickness at the stations u, l: one value per station
+            t = np.clip((l - v["l1"])/v["h"], 0, 1); c = v["c0"] + (v["c1"] - v["c0"])*t; k = np.clip((l - (v["l2"] - v["cap"]))/v["cap"], 0, 1); th = (0.04 + 0.96*(1 - k*k))*v["t"]*c
+            h = np.maximum(np.minimum(np.minimum(0.45, 9*u*c), 0.35*th), self.fin_half(u, th)); h[0] = h[-1] = 0.0
+            return v["dx"]*t + c*u, h
+        # where each side starts: the lower one at the mount's half thickness, the upper one on the centre plane
+        x0, h0 = sec(np.zeros(m + 1)); N = lambda s: -np.sin(i_)*(x0 - v["c0"]/4) + s*np.cos(i_)*h0
+        la, lb = (h0 + N(-1)*np.sin(g))/np.cos(g), N(1)*np.sin(g)/np.cos(g)
+        side = lambda a, s: (lambda l: self.vee_pt(*(lambda q: (q[0], s*q[1]))(sec(l)), l))((la if s < 0 else lb)*(1 - a) + lt*a)
+        def row(P, ends=None):                                                # ends: the two nodes that are there already
+            nonlocal cnt
+            if ends is None: ids = list(range(cnt, cnt + m + 1)); W.append(P)
+            else: ids = [ends[0]] + list(range(cnt, cnt + m - 1)) + [ends[1]]; W.append(P[1:-1])
+            cnt += len(W[-1]); return ids
+        def join(a, b):
+            if a[0] == b[0]: tri.extend([(a[1], a[0], b[1]), (a[m], a[m - 1], b[m - 1])])
+            for i in range(a[0] == b[0], m - (a[0] == b[0])): Q.append((a[i + 1], a[i], b[i], b[i + 1]))
+        k = lt/lv["fin"]; J = side(0.0, -1); prev = [int(x) for x in root]; d = float(np.linalg.norm(J - R, axis=1).mean())
+        for a in spread(0, d, 0.35*k, 0.35*k, 0.6*k)[1:]/d:                   # the mount
+            P = R + (J - R)*a; P[[0, m], 1] = 0.0; ids = row(P); sym.update((ids[0], ids[m])); join(prev, ids); prev = ids
+        foot = prev; rows = []; A = spread(0, lt, 0.35*k, 0.5*k, 1.7*k)[1:]/lt
+        for a in A: ids = row(side(a, -1)); join(prev, ids); prev = ids; rows.append(ids)
+        for a, low in zip(A[::-1], rows[::-1]): ids = row(side(a, 1), (low[0], low[m])); join(prev, ids); prev = ids
+        P = side(0.0, 1); P[:, 1] = 0.0; ids = row(P, (foot[0], foot[m])); sym.update(ids); join(prev, ids)
         return np.concatenate(W)
 
     @staticmethod

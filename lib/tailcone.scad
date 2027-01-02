@@ -100,7 +100,7 @@ module cn_ledge() let(xa = tail_x - ledge_len, xb = tail_x) difference() {
   intersection() { cav_loft(xa, xb + 0.01, -ledge_clear, false); y_slab(xa - 1, xb + 1, LH_Y); }
   intersection() { cav_loft(xa - 1, xb + 1, -LG_I, false); y_slab(xa - 2, xb + 2, LH_Y - LG_T); }
   keel(xa - 1, xb + 1, CONE_X2);
-  if (fin && FG_X0 < xb) fin_shell(xa - 1, xb + 1, ledge_clear);   // (open round the fin's pocket in body_tail)
+  if (FIN_ON && FG_X0 < xb) fin_shell(xa - 1, xb + 1, ledge_clear);   // (open round the fin's pocket in body_tail)
 }
 // the cone's cavity under the ledge: the same flat sides at the base (the ledge's side walls stand on its line, not
 // on air), widening back to the full cavity at 45 deg from 2 mm behind the base (as the joint inset cn_ins)
@@ -118,7 +118,7 @@ module body_end() union() {
     cn_keel();
     ar_voids(tail_x, CONE_X2 + 1);                       // (not into the ledge)
     ar_end(1);                                           // (its aft end, the print floor)
-    if (fin) fin_slot();
+    if (FIN_ON) fin_slot();
     if (body_ribs) cn_slits();
   }
   cn_ledge();
@@ -137,7 +137,7 @@ module motor_mount_local() difference() {
     difference() {
       cylinder(h = mount_sleeve + 0.01, r = CN_RC - mount_clear, $fn = 72);
       translate([0, 0, -1]) cylinder(h = mount_sleeve + 2, r = CN_RC - mount_clear - mount_wall, $fn = 72);
-      if (fin) translate([-mt_sw(), 0, -1]) cube([2*mt_sw(), 100, mount_sleeve + 1]);      // the slot over the fin's pocket
+      if (FIN_ON) translate([-mt_sw(), 0, -1]) cube([2*mt_sw(), 100, mount_sleeve + 1]);      // the slot over the fin's pocket
     }
   }
   translate([0, 0, mount_sleeve - 1]) {
@@ -166,7 +166,7 @@ MOUNT_MASS = !motor ? 0 : (PI*pow(cone_d/2, 2)*mount_t + 2*PI*(CN_RC - mount_cle
 //  edges without support).
 // ---------------------------------------------------------------------
 FIN_XTE = CONE_X1;
-FIN_XLE = FIN_XTE - fin_chord[0];
+FIN_XLE = FIN_XTE - FN_C[0];
 // skin and the cavity's top and bottom on the centre line (body_tail ahead of tail_x, the cone behind it)
 function fin_top(X) = X < tail_x ? b_up(X, 0) : cn_top(X);
 function fin_cav(X) = X < tail_x ? [cav_floor(X, 0), cav_ceil(X, 0) + gr_p(X)] : let(z = [for (p = cone_cav(X)) p[1]]) [min(z), max(z)];
@@ -199,7 +199,7 @@ function fg_fit(S, g) = let(bs = S[0][0] > FIN_XLE ? [0] : [for (k = [0:90]) -k*
 function fg_grow(S, g, best) = let(t = fg_fit(S, g), n = best == undef || t[0] > best[0] + 0.05 ? t : best)
   n[0] >= fin_groove_min || g >= fin_groove_d + 30 ? n : fg_grow(S, g + 1, n);
 // ... and if that is not enough, the root is cut off behind the joiner
-FG_F = let(f = fg_grow(fg_smp(FIN_XE1), fin_groove_d), x2 = max(FIN_XE1, JOINER_X1 + 5)) !fin || f[0] >= fin_groove_min || x2 <= FIN_XE1 || x2 > FIN_XTE - 40 ? f
+FG_F = let(f = fg_grow(fg_smp(FIN_XE1), fin_groove_d), x2 = max(FIN_XE1, JOINER_X1 + 5)) !FIN_ON || f[0] >= fin_groove_min || x2 <= FIN_XE1 || x2 > FIN_XTE - 40 ? f
        : let(f2 = fg_grow(fg_smp(x2), fin_groove_d)) f2[0] > f[0] + 0.5 ? f2 : f;
 FIN_XE  = FG_F[3];
 FG_CT   = FIN_XE > FIN_XLE;                                  // the root is cut off there (45 deg)
@@ -227,18 +227,18 @@ function fin_xl(z) = FIN_XLE + FIN_DX*clamp01(z/fin_h);
 function fin_k(z)  = let(u = clamp01((z - (fin_h - FIN_CP))/FIN_CP)) 0.04 + 0.96*(1 - u*u);   // closing tip
 // (less the corner cut off ahead of the hatch's end: a triangle between the LE, the root reference and the 45 deg edge)
 FIN_CUT = let(L = FIN_XE - (FIN_Z0 - FG_ZE) - FIN_XLE) !FG_CT || L <= 0 ? 0 : L*L/(tan(fin_sweep) + 1)/2;
-FIN_S   = fin ? (fin_chord[0] + fin_chord[1])/2*fin_h - FIN_CUT : 0;   // exposed area (mm2)
-FIN_MAC = 2/3*(pow(fin_chord[0], 2) + fin_chord[0]*fin_chord[1] + pow(fin_chord[1], 2))/(fin_chord[0] + fin_chord[1]);
+FIN_S0  = fin ? (fin_chord[0] + fin_chord[1])/2*fin_h - FIN_CUT : 0;   // exposed area (mm2)
+FIN_MAC0 = 2/3*(pow(fin_chord[0], 2) + fin_chord[0]*fin_chord[1] + pow(fin_chord[1], 2))/(fin_chord[0] + fin_chord[1]);
 FIN_ZM  = fin_h/3*(fin_chord[0] + 2*fin_chord[1])/(fin_chord[0] + fin_chord[1]);
-FIN_XAC = fin_xl(FIN_ZM) + FIN_MAC/4;
-FIN_ZAC = FIN_Z0 + FIN_ZM;
-FIN_AR  = 1.3*fin_h*fin_h/max(1, FIN_S);                            // effective: the fuselage end-plates the root
-FIN_A   = 2*PI*FIN_AR/(2 + sqrt(FIN_AR*FIN_AR + 4));
+FIN_XAC0 = fin_xl(FIN_ZM) + FIN_MAC0/4;
+FIN_ZAC0 = FIN_Z0 + FIN_ZM;
+FIN_AR  = 1.3*fin_h*fin_h/max(1, FIN_S0);                           // effective: the fuselage end-plates the root
+FIN_A0  = 2*PI*FIN_AR/(2 + sqrt(FIN_AR*FIN_AR + 4));
 // (the space above the bottom edge, as a prism across Y)
 module fin_bottom_cut() rotate([90, 0, 0]) translate([0, 0, -500]) linear_extrude(height = 1000)
   polygon(concat(FG_CT ? [[FIN_XF - 300, fg_z(FIN_XF) + 300]] : [[FIN_XF - 300, fg_p(FIN_XF)]], [[FIN_XF, fg_z(FIN_XF)], [FIN_XR, fg_z(FIN_XR)],
           [FIN_XR + 300, fg_z(FIN_XR) + 300], [FIN_XR + 300, 1000], [FIN_XF - 300, 1000]]));
-function fin_y(x) = 5*fin_t*(0.2969*sqrt(x) - 0.1260*x - 0.3516*x*x + 0.2843*x*x*x - 0.1036*x*x*x*x);
+function fin_y(x) = 5*FN_T*(0.2969*sqrt(x) - 0.1260*x - 0.3516*x*x + 0.2843*x*x*x - 0.1036*x*x*x*x);
 FIN_U = [for (i = [0:24]) (1 - cos(180*i/24))/2];
 // section at height z above FIN_Z0 (z < 0: the root section, the tab), placed at height zz
 function fin_ring(z, zz) = let(c = fin_c(z), x0 = fin_xl(z), k = fin_k(z))
@@ -260,9 +260,9 @@ module fin_ac() if (fin) intersection() {
 }
 // the pocket: the fin's root section + fin_clear down to the floor, closing within 0.5 mm ahead of the LE (a short bridge over the
 // narrow nose); a cut root's runs out with its 45 deg edge
-function fin_hw(X) = X < FIN_XLE ? 0 : max(0.45, fin_y(clamp01((X - FIN_XLE)/fin_chord[0]))*fin_chord[0]);
+function fin_hw(X) = X < FIN_XLE ? 0 : max(0.45, fin_y(clamp01((X - FIN_XLE)/FN_C[0]))*FN_C[0]);
 function fin_sw(X) = X >= FIN_XLE ? fin_hw(X) + fin_clear : max(0.05, 0.45 + fin_clear - (FIN_XLE - X));
-FIN_BP = concat([for (u = FIN_U) FIN_XLE + fin_chord[0]*u], [FIN_XE, FIN_XF, FIN_XR, tail_x]);
+FIN_BP = concat([for (u = FIN_U) FIN_XLE + FN_C[0]*u], [FIN_XE, FIN_XF, FIN_XR, tail_x]);
 FG_W = max([for (X = FIN_BP) if (X >= FIN_XE - 1) fin_sw(X)]);         // widest half width
 FG_X0 = max(FIN_XLE - 1, FIN_XE - 2);                                  // its front end (void)
 function fg_box(w, z) = [[w, z], [w, 200], [-w, 200], [-w, z]];
@@ -270,14 +270,14 @@ module fin_slot() ring_loft(x_seq(FG_X0, CONE_X1 + 1, 0, FIN_BP), function(X) fg
 // its shell, left standing in the cavity: BR_B round the void (along the 45 deg edges too: sqrt(2) BR_B below them), m more for
 // what has to clear it (the cone's ledge, the motor mount's plug)
 function fg_s(X) = max(fg_p(X) - BR_B, fg_r(X) - sqrt(2)*BR_B);
-module fin_shell(xa, xb, m = 0) let(x0 = max(xa, FG_X0 - BR_B - m)) if (fin && xb > x0)
+module fin_shell(xa, xb, m = 0) let(x0 = max(xa, FG_X0 - BR_B - m)) if (FIN_ON && xb > x0)
   ring_loft(x_seq(x0, xb, 0, concat(FIN_BP, [FG_X0])), function(X) fg_box(fin_sw(max(X, FG_X0)) + BR_B + m, fg_s(X) - m));
 // no ribs within |Y| <= FG_ZW (bodyribs.scad): their webs grow beside the pocket's walls
 FG_ZW = FG_W + BR_B;
 // the pocket's extra lines below the cavity's ceiling (2 sides, 2 lines): mass (g)
-FG_M = !fin ? 0 : sumv([for (q = FG_S) max(0, fin_cav(q[0])[1] - fg_s(q[0]))])/len(FG_S)*(FIN_XTE - FIN_XE)*4*body_lw*rho_body/1000;
+FG_M = !FIN_ON ? 0 : sumv([for (q = FG_S) max(0, fin_cav(q[0])[1] - fg_s(q[0]))])/len(FG_S)*(FIN_XTE - FIN_XE)*4*body_lw*rho_body/1000;
 // vase fin: shell (1 line) + rib webs (2 lines, web area = section area x 2 sqrt2 / fin_ribgrid), rho_wing
-FIN_M = fin ? sumv([for (k = [0:len(FIN_ZS) - 2]) let(z = (FIN_ZS[k] + FIN_ZS[k + 1])/2, r = [for (p = fin_ring(z, 0)) [p[0], p[1]]])
+FIN_M0 = fin ? sumv([for (k = [0:len(FIN_ZS) - 2]) let(z = (FIN_ZS[k] + FIN_ZS[k + 1])/2, r = [for (p = fin_ring(z, 0)) [p[0], p[1]]])
                  (perim(r)*line_width + area2d(r)*2*sqrt(2)/fin_ribgrid*2*line_width)*(FIN_ZS[k + 1] - FIN_ZS[k])])*rho_wing/1000 : 0;
 // tail cone (vase): shell + cavity line (1 line each) + rib webs + the ledge: [mass g, X of the centroid, wetted area mm2]
 CONE_EST = let(n = 16, dx = (CONE_X2 - tail_x)/n,

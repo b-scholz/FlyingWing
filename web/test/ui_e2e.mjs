@@ -54,7 +54,7 @@ await until(`!!document.querySelector("dialog.wizard")?.open`, "the first visit'
 if (await js(`document.querySelectorAll(".wzsteps li").length`) !== 2) fail("the wizard's pages");
 await js(`[...document.querySelectorAll(".wzfoot button")].find((b) => b.textContent === "Next").click(); const n = document.querySelector("#wzName"); n.value = "ui test"; n.dispatchEvent(new Event("change")); document.querySelector('.choice input[value="winglet"]').focus(); document.querySelector('.choice input[value="winglet"]').click(); true`);
 const wz = await js(`[document.querySelectorAll(".choice").length, document.querySelectorAll(".choice .ic svg").length, document.querySelector("#wzName").value, document.activeElement.value, document.querySelector("#wzCreate").disabled].join()`);
-if (wz !== "13,13,ui_test,winglet,true") fail("the wizard's second page: " + wz);
+if (wz !== "14,14,ui_test,winglet,true") fail("the wizard's second page: " + wz);
 await until(`!document.querySelector("#wzCreate").disabled`, "the wizard's check", 180);
 if (!/All design checks pass/.test(await text("#wzVerdict"))) fail("the wizard's verdict: " + await text("#wzVerdict"));
 await js(`document.querySelector("#wzCreate").click(); true`); await settled("the new design");

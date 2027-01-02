@@ -283,7 +283,7 @@ PRINTED = {"wing panels": "wing_left/right", "root sections": "root_left/right",
            "tip sections": "tip_left/right", "outer sections": "outer_left/right",
            "elevons": "elevon + elevon_tip, left/right",
            "fuselage + hatches": "body_nose, body_tail, hatch_nose, hatch_tail", "joiner": "joiner left/right, joiner_base",
-           "tail cone, mount, fin": "body_end, motor_mount, fin", "tail cone, fin": "body_end, fin", "ballast": "lead / steel (tail_ballast)", "servo boxes": "servo_box, servo_cover, servo_horn",
+           "tail cone, mount, fin": "body_end, motor_mount, fin", "tail cone, fin": "body_end, fin", "tail cone, mount, V-tail": "body_end, motor_mount, vtail_mount, vtail left/right", "tail cone, V-tail": "body_end, vtail_mount, vtail left/right", "ballast": "lead / steel (tail_ballast)", "servo boxes": "servo_box, servo_cover, servo_horn",
            "servo cradles": "servo_cradle, servo_foot left/right",
            "TPU hinges": "hinges", "winglets": "winglet_root + winglet, left/right",
            "elevons + flaperons": "elevon + elevon_tip, flaperon + flaperon2 ..., left/right",
@@ -459,11 +459,14 @@ def main():
                 "a medium wing loading (allround)" if WL < 55 else "a high wing loading (fast, needs speed)")
     md += ["## 1 Overview", "", img("assembly.png", "assembly", out), "",
            table(["", "value"], key), "",
+           (f"*A flying wing with a V-tail shares the work of pitch stability between its swept wing and the tail: the two fixed "
+           f"panels behind the CG hold the nose up, so the airfoils need less reflex. The washout ({sc['washout']:g}°) lets the "
+           f"tips carry less lift than an untwisted wing would need, and the elevons trim the rest. " if sc.get("v_tail") else
            f"*A tailless flying wing has to provide pitch stability without a tail: the swept wing places the outer "
            f"panels behind the CG and the washout ({sc['washout']:g}°) lets them carry less lift, so a nose-up "
            f"disturbance raises the lift behind the CG more than ahead of it and pushes the nose back down. The price "
            f"is that the tips fly at a lower lift coefficient than an untwisted wing would need: some induced drag "
-           f"and some of the elevon travel go into trim. With {WL:.1f} g/dm² the wing loading is that of {wl_class}; "
+           f"and some of the elevon travel go into trim. ") + f"With {WL:.1f} g/dm² the wing loading is that of {wl_class}; "
            f"the aspect ratio {sc['AR']:.1f} is high for a flying wing (induced drag ∝ CL²/(π·AR·e)).*", "",
            "### Exploded views", "", img("exploded.png", "exploded view", out), "",
            *([] if sc.get("free") else [img("exploded_flap.png", "flap section, exploded", out), ""]),
@@ -518,7 +521,7 @@ def main():
                                           ("battery position needed for the target", f"{sc['X_BATT_TGT']:.1f}"),
                                           ("battery bay", f"{sc['BAY0']:.0f} … {sc['BAY1']:.0f}")]), "",
            img("mass.png", "mass breakdown", out), "",
-           f"*The static margin is (X_NP − X_CG)/MAC. A flying wing has no tail lever, so its pitch stability rests "
+           f"*The static margin is (X_NP − X_CG)/MAC. {'Even with the V-tail a flying wing has a short tail lever' if sc.get('v_tail') else 'A flying wing has no tail lever'}, so its pitch stability rests "
            f"entirely on this margin: 5–15 % is the usual range; below about 5 % the wing becomes very sensitive to "
            f"elevator and gusts, at 0 % it is neutral and behind that it diverges. As built the margin is "
            f"**{sm_b:.1f} %** ({sm_src}" + (f"; {sm_ll:.1f} % on the lifting line's neutral point, which lies "
@@ -557,7 +560,7 @@ def main():
            f"trimmed VLM value includes the elevon deflection that trim needs at that CL.*", "",
            "### Polars", "", img("polar.png", "polars", out), "",
            f"*Drag breakdown at the design point (CL {cld:g}): induced {cdi:.4f} ({cdi/cd_tot*100:.0f} %), profile "
-           f"{cdp:.4f} ({cdp/cd_tot*100:.0f} %), fin, tail cone and base {cdb:.4f} ({cdb/cd_tot*100:.0f} %). Induced "
+           f"{cdp:.4f} ({cdp/cd_tot*100:.0f} %), {'V-tail' if sc.get('v_tail') else 'fin'}, tail cone and base {cdb:.4f} ({cdb/cd_tot*100:.0f} %). Induced "
            f"drag grows with CL², profile drag only slowly: the L/D maximum lies where they are of similar size (at "
            f"best glide, CL {clb:.2f}: induced {cdi_b:.4f}, profile {cdp_b:.4f}). Trimming costs little here because "
            f"the bell loading is designed to be self-trimming near the design CL; the trimmed curves differ from the "
@@ -608,14 +611,14 @@ def main():
                                        f"{sc['SM_ZERO'] + sm_sh:.1f} / {sc['target_sm']:g} / {sc['SM_BUILT']:.1f} %"
                                        + (f" (VLM as built {vlm_sm:.1f} %)" if vlm_sm is not None else "")),
                                       ("lift slope CL_α", f"{sc['CLA']:.2f} /rad"), ("pitch damping Cm_q", f"{sc['CMQ']:.2f}")]), "",
-           f"*Pitch damping Cm_q ({sc['CMQ']:.2f}) resists pitch rate: a tailless wing has little of it (no tail "
+           f"*Pitch damping Cm_q ({sc['CMQ']:.2f}) resists pitch rate: a {'flying wing with a V-tail has more of it than without, but still little (a short' if sc.get('v_tail') else 'tailless wing has little of it (no'} tail "
            f"arm), which makes its short-period mode quick and its response to elevator crisp. The zero-trim static "
            f"margin ({sc['SM_ZERO'] + sm_sh:.1f} %) is where the CG would sit for zero elevon deflection at the design CL.*", "",
            img("stability.png", "stability", out), "",
            f"*Lateral-directional: **Cl_β** (rolling moment from sideslip, negative = stable, the \"dihedral effect\") "
            f"is {clbt:+.4f} /rad, almost all from the {sc['sweep']:g}° sweep: in a sideslip the forward-moving wing "
            f"sees more lift. **Cn_β** (yawing moment, positive = weathercock stable) is only {cnbt:+.4f}: the wing's "
-           f"sweep {sc['CNB_W']:+.4f}, the fuselage destabilises ({sc['CNB_B']:+.4f}), the fin adds {sc['CNB_F']:+.4f}. "
+           f"sweep {sc['CNB_W']:+.4f}, the fuselage destabilises ({sc['CNB_B']:+.4f}), the {'V-tail' if sc.get('v_tail') else 'fin'} adds {sc['CNB_F']:+.4f}. "
            f"Directional stability is the weak axis of every flying wing. A large |Cl_β/Cn_β| ({ratio:.0f}) means "
            f"the wing rolls strongly in response to a small sideslip: the classic origin of Dutch roll (wing rocking). "
            f"**Cn_δa** ({sc['CNDA']:+.4f}) is the yaw from aileron: positive is proverse. In a steady roll the "

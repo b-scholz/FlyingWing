@@ -45,13 +45,13 @@ def say(s): print("[openfoam] " + s, flush=True)
 
 
 def fetch(src, to):
-    """download src = (url, sha256) into the file to; a wrong checksum is an error"""
+    """download src = (url, sha256) into the file to; a wrong checksum is an error (SourceForge, which has the Windows package, turns away programs that call themselves a browser)"""
     url, want = src; ctx = ssl.create_default_context(); h = hashlib.sha256()
     try:                                                            # (python.org's Python on macOS comes without certificates)
         from pip._vendor import certifi
         ctx.load_verify_locations(certifi.where())
     except ImportError: pass
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60, context=ctx) as r, open(to, "wb") as f:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "openfoam-installer/1.0"}), timeout=60, context=ctx) as r, open(to, "wb") as f:
         n, all_, mark = 0, int(r.headers.get("Content-Length") or 0), 0
         while b := r.read(1 << 20):
             f.write(b); h.update(b); n += len(b)

@@ -302,7 +302,7 @@ def study(design, out, level="medium", cls=None, np_=None, trim=True, keep=False
             except Exception: continue
             if q["stall"] < 1: vt.append({k: float(q[k]) for k in ("CL", "CD", "LD", "V", "alpha", "de")})
     R = dict(design=design, level=level, cells=P0[0]["cells"], S=sw.S, c=sw.c, W=sw.W, cg=cg, mac=h["mac"], cl_design=cld, p0=P0, p1=P1, de1=de, vlm=vlm, vlm_trim=vt,
-             lost=sw.lost, raw=sw.raw, trim=trimmed(P0, P1, sw.W, sw.S) if len(P1) > 1 else [], fin=bool(h["fin"]), winglet=bool(h["winglet"]), free=free, re=[min(p["V"] for p in P0)*sw.c/h["nu"], max(p["V"] for p in P0)*sw.c/h["nu"]], minutes=(time.time() - t0)/60)
+             lost=sw.lost, raw=sw.raw, trim=trimmed(P0, P1, sw.W, sw.S) if len(P1) > 1 else [], fin=bool(h["fin"]), vtail=sw.shape.vee is not None, winglet=bool(h["winglet"]), free=free, re=[min(p["V"] for p in P0)*sw.c/h["nu"], max(p["V"] for p in P0)*sw.c/h["nu"]], minutes=(time.time() - t0)/60)
     R["cla"], k = slope(P0); R["np"] = cg - k*h["mac"]; x, a = m.np_x(cg); R["cla_vlm"], R["np_vlm"] = float(L["da"]["CL"]), float(x)
     return R
 
@@ -345,7 +345,7 @@ def flow_figure(raw, fn, alpha, shape):
     plt = PA.plt; q = np.loadtxt(raw); x, y, z = (q[:, i]*1000 for i in range(3)); cp, cf = 2*q[:, 3], -2*(q[:, 4]*np.cos(np.radians(alpha)) + q[:, 6]*np.sin(np.radians(alpha)))*1000
     zm = np.zeros_like(z); yb = np.round(y/8); xb = np.round(x/12)                 # upper / lower side: against the mean height of the neighbourhood
     _, inv = np.unique(np.c_[yb, xb], axis=0, return_inverse=True); inv = inv.ravel(); hi = np.full(inv.max() + 1, -1e9); lo = -hi; np.maximum.at(hi, inv, z); np.minimum.at(lo, inv, z); zm = (hi + lo)[inv]/2
-    ok = z < shape.h["wing_z"] + 0.35*shape.h["bw"] + 30 if shape.f else np.ones(len(z), bool)
+    ok = z < shape.h["wing_z"] + 0.35*shape.h["bw"] + 30 if shape.f and not shape.vee else np.ones(len(z), bool)
     div = LinearSegmentedColormap.from_list("d", ["#1c5cab", "#86b6ef", "#f0efec", "#f0a58c", "#b5371f"]); fig, ax = plt.subplots(1, 2, figsize=(13, 4.4), sharey=True)
     for a, v, cm, lim, t, l in ((ax[0], cp, div, (-1, 1), "Pressure coefficient Cp", "Cp"), (ax[1], cf, div, (-10, 10), "Skin friction (below 0: separated)", "1000 Cf")):
         for sg, m in ((1, z >= zm), (-1, z < zm)):
@@ -378,7 +378,7 @@ def report(R):
     if R.get("lost"): L += ["", "Left out, no steady solution: " + ", ".join(f"{a:.1f}° with the elevon at {d:+.1f}°" for d, a in R["lost"]) + "."]
     L += ["", "±: scatter over the last steps (separation bubbles do not stand quite still). *: the drag was still drifting by more than 2 %."]
     q = min(R["p0"], key=lambda p: abs(p["CL"] - cld)); L += ["", f"## Drag by part (elevon 0°, CL {q['CL']:.2f})", "", "| part | CD | share | CL |", "|---|---:|---:|---:|"]
-    nm = dict(body="fuselage and tail cone", wing="wing", winglet="winglets", fin="fin")
+    nm = dict(body="fuselage and tail cone", wing="wing", winglet="winglets", fin="fin", vtail="V-tail and its mount")
     for k, c in q["parts"].items(): L.append(f"| {nm[k]} | {c[1]:.4f} | {100*c[1]/q['CD']:.0f} % | {c[0]:.3f} |")
     if R.get("raw"): L += ["", "![Surface flow](cfd_flow.png)", "", f"Surface at elevon 0°, {R['raw'][1]:.1f}°. Blue friction values are separated flow: the bands on the wing are laminar separation bubbles."]
     L += ["", "## Verdict", ""]; V = []

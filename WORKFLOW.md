@@ -1,6 +1,6 @@
 ## Design-to-manufacturing workflow
 
-FlyingWing takes an aircraft from an interactive browser design to an analysed, validated and 3D-printed aircraft. The workflow uses a single parametric OpenSCAD design throughout: the browser makes exploration accessible, while the desktop toolchain provides the detailed engineering analysis and manufacturing checks.
+PlankCraft takes an aircraft from an interactive browser design to an analysed, validated and 3D-printed aircraft. The workflow uses a single parametric OpenSCAD design throughout: the browser makes exploration accessible, while the desktop toolchain provides the detailed engineering analysis and manufacturing checks.
 
 ```mermaid
 flowchart TD
@@ -25,7 +25,7 @@ flowchart TD
 
 ### 1. Design in the web browser
 
-Start with the browser-based FlyingWing designer. No OpenSCAD or Python installation is needed to use the application.
+Start with PlankCraft, the browser-based designer. No OpenSCAD or Python installation is needed to use the application.
 
 - Select the aircraft configuration, wingspan, mission, propulsion and control surfaces.
 - Adjust aerodynamic, geometric, structural and weight-and-balance parameters.

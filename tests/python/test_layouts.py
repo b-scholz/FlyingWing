@@ -22,6 +22,8 @@ CASES = {
     "free_two": ("wing1000_fin_freeflight.scad", {}, {"root", "outer", "joiner", "hatch_tail"}, {"elevon", "elevon_tip", "hinges", "servo_box", "servo_cradle", "motor_mount"}),
     "free_three": (BASE3, {"servo_place": '"none"'}, {"root", "flap", "tip", "motor_mount"}, {"elevon", "elevon_tip", "hinges", "servo_horn"}),
     "free_four": ("wing1860_fin_motor.scad", {"servo_place": '"none"'}, {"mid", "flap", "tip"}, {"elevon", "elevon_tip", "hinges", "servo_cover"}),
+    "vtail": ("wing1000_vtail_motor.scad", {}, {"vtail", "vtail_mount", "motor_mount"}, {"fin"}),
+    "vtail_winglet": ("wing1000_fin_winglet.scad", {"fin": "false", "v_tail": "true"}, {"vtail", "vtail_mount", "winglet"}, {"fin", "motor_mount"}),
     "five": ("wing2500_winglet_motor_flaperon.scad", {}, {"mid", "mid2", "flaperon2"}, {"mid3", "outer"}),
 }
 
@@ -33,7 +35,7 @@ def test_parts(case, tmp_path):
     design = tmp_path/f"{case}.scad"
     design.write_text(f"include <{ROOT}/designs/{base}>\n" + "".join(f"{k} = {v};\n" for k, v in ov.items()
                       ) + "".join(l + "\n" for l in open(f"{ROOT}/designs/{base}") .read().splitlines()
-                                  if (m := re.match(r"(wing_sections|elevon_root|servo_place|mid_count|flaperon|flaperon_sections|winglet|motor|fin|body_mid_len|body_width|drop_bay)\s*=", l)) and m[1] not in ov))
+                                  if (m := re.match(r"(wing_sections|elevon_root|servo_place|mid_count|flaperon|flaperon_sections|winglet|motor|fin|v_tail|body_mid_len|body_width|drop_bay)\s*=", l)) and m[1] not in ov))
     echo = tmp_path/"echo.txt"
     subprocess.run(["node", "web/cli.mjs", str(design), "-o", str(echo), "-D", 'part="none"'], cwd=ROOT, check=True, timeout=120)
     text = echo.read_text()

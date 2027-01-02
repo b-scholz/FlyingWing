@@ -26,7 +26,7 @@ ALL_PARTS = concat([for (w = WING_PARTS) [w[0], true]],
                    FS ? [["servo_cradle", true], each drop_bay ? [] : [["servo_foot", true]]] : [], WS ? [["servo_box", true], ["servo_cover", true], ["servo_horn", true]] : [],
                    [each FREE ? [] : [["hinges", false]], ["body_nose", false], each BM_ON ? [["body_mid", false]] : [], ["body_tail", false], ["body_end", false], ["hatch_nose", false], ["hatch_tail", false]],
                    drop_bay ? [["drop_door", false]] : [], RL_ON ? [["release_mount", false], ["drop_latch", false]] : [], cam_mount ? [["cam_mount", true]] : [],
-                   motor ? [["motor_mount", false]] : [], fin ? [["fin", false]] : [], [["joiner", true], ["joiner_base", false]], len(JC_K) ? [["joiner_collar", true]] : []);
+                   motor ? [["motor_mount", false]] : [], fin ? [["fin", false]] : [], v_tail ? [["vtail", true], ["vtail_mount", false]] : [], [["joiner", true], ["joiner_base", false]], len(JC_K) ? [["joiner_collar", true]] : []);
 
 // the wing part p in the panel frame (left wing)
 module wing_part_model(p) {
@@ -72,6 +72,8 @@ module print_part(p) {
   else if (p == "drop_latch" && RL_ON) drop_latch_print();                         // flat outboard face down
   else if (p == "body_end")    body_print(CONE_X2) body_end();                    // round end (glider: the blunt tip's flat end) down, ledge up
   else if (p == "fin")         rotate([0, atan(FG_B), 0]) translate([-FIN_XF, 0, -fg_p(FIN_XF)]) fin_ac();   // on its flat bottom plane
+  else if (p == "vtail" && v_tail) translate([0, 0, -VEE_L0]) vtail_local();          // on its flat root (left = right)
+  else if (p == "vtail_mount" && v_tail) rotate([0, atan(FG_B), 0]) translate([-FIN_XF, 0, -fg_p(FIN_XF)]) vtail_mount_ac();   // on the tab's flat bottom
   else if (p == "motor_mount" && motor) translate([0, 0, mount_sleeve + mount_t]) rotate([180, 0, 0]) motor_mount_local();
   else if (p == "joiner")      translate([0, 0, JOINER_T]) rotate([180, 0, 0]) joiner_half(side == "left" ? -1 : 1);   // flat top down
   else if (p == "joiner_collar") joiner_collars_print(side == "left" ? -1 : 1);                                  // standing on the mouth faces

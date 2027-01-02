@@ -6,7 +6,7 @@
 //
 //  Swept elliptic flying wing with a Prandtl (1933) bell-shaped lift distribution
 //  (Gamma ~ (1 - eta^2)^(3/2)) and a blended lifting body, optimised for glide ratio:
-//  a pusher motor or a glider tail cone, a small fin, winglets or neither, elevons
+//  a pusher motor or a glider tail cone, a small fin, a V-tail, winglets or neither, elevons
 //  (optionally flaperons), wing or fuselage servos; or for free flight, without
 //  elevons and servos (servo_place = "none"): trimmed by its washout and its CG alone.
 //
@@ -27,7 +27,7 @@
 //    elevon, elevon_tip, flaperon (flaperon2, ...)   control surfaces (vase), slotted flat hinges, hinges (TPU)
 //    winglet_root, winglet         winglets (vase)
 //    servo_box, servo_cover, servo_horn (wing servos), servo_cradle (fuselage servos; pushrod: servo_mount)
-//    body_nose, body_tail, body_end, hatch_nose, hatch_tail, drop_door (drop_bay), release_mount and drop_latch (drop_bay with drop_release), cam_mount (cam_mount), fin, motor_mount, joiner (left/right), joiner_base
+//    body_nose, body_tail, body_end, hatch_nose, hatch_tail, drop_door (drop_bay), release_mount and drop_latch (drop_bay with drop_release), cam_mount (cam_mount), fin, vtail and vtail_mount (v_tail), motor_mount, joiner (left/right), joiner_base
 //    assembly, exploded, exploded_flap (servo installation in the flap), report
 //
 //  Coordinates
@@ -61,6 +61,7 @@
 //                 payload       payload in the drop bay: model and fit
 //                 release       payload release: servo, wire, strap mount, the door's latch
 //                 tailcone      tail cone (body_end), motor mount, fin
+//                 vtail         V-tail: panels and their mount in the fin's pocket
 //                 alignrods     alignment rod channels across the fuselage joints
 //                 fservo_mount  fuselage servos in the cavity: fits, servo cradles
 //                 winglet       winglets (stub, bend, winglet)
@@ -113,6 +114,7 @@ include <joiners.scad>
 include <payload.scad>
 include <release.scad>
 include <tailcone.scad>
+include <vtail.scad>
 include <alignrods.scad>
 include <fservo_mount.scad>
 include <winglet.scad>

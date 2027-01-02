@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Bernhard Scholz
-"""Stop every running FlyingWing server of this user (tools/server.py), whatever its port, version or folder (make shutdown).
+"""Stop every running PlankCraft server of this user (tools/server.py), whatever its port, version or folder (make shutdown).
 
     python tools/stop_server.py [--list]        --list: only show them
 
@@ -101,7 +101,7 @@ def main():
             continue
         port = port_of(command)
         if not is_ours(port):
-            print(f"left alone: process {pid}, port {port}: no FlyingWing server answers there ({command[-60:]})")
+            print(f"left alone: process {pid}, port {port}: no PlankCraft server answers there ({command[-60:]})")
             continue
         n += 1
         if a.list:
@@ -112,7 +112,7 @@ def main():
         left += bool(bad)
         print(f"server on port {port} (process {pid}): " + (f"STILL RUNNING {bad}" if bad else "stopped" + (", with its running job" if jobs else "")))
     if not n:
-        print("no FlyingWing server is running")
+        print("no PlankCraft server is running")
     sys.exit(1 if left else 0)
 
 

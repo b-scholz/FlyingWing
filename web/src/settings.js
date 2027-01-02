@@ -5,7 +5,7 @@
 //  tail). The wingspan and the printer cut the wing anew (fitWing in wizard.js).
 //  settingRows(api) -> [[group, rows]]; api: values, start: the present and the starting design's { name: expression }, set({name: expression}).
 // =====================================================================
-import { CONTROL, PRINTERS, STAB, fitWing } from "./wizard.js";
+import { CONTROL, PRINTERS, STAB, fitWing, vtailCone } from "./wizard.js";
 
 const nums = (s) => (String(s).match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
 const isTrue = (s) => String(s).trim() === "true";
@@ -21,10 +21,10 @@ const NUMBERS = {
   align_clear: { label: "Hole clearance", unit: "mm", step: 0.05, min: 0, max: 0.5, tip: "the holes are this much wider than the pin; more if your printer prints small holes tight" },
   battery_cells: { label: "Battery cells", unit: "S", step: 1, min: 1, max: 12 },
 };
-export const TAIL = { fin: "Vertical fin", winglet: "Winglets", both: "Fin and winglets" };
+export const TAIL = { fin: "Vertical fin", winglet: "Winglets", both: "Fin and winglets", vtail: "V-tail" };
 export const CONTROLS = { wing: "Elevons, servos in the wings", wingfull: "Full-span elevons, servos in the wings", fuselage: "Full-span elevons, servos in the fuselage", flaperon: "Elevons and flaperons", free: "None: free flying (no remote control)" };
 
-const tailOf = (v) => Object.keys(STAB).find((k) => STAB[k].fin === isTrue(v("fin")) && STAB[k].winglet === isTrue(v("winglet")));
+const tailOf = (v) => Object.keys(STAB).find((k) => STAB[k].fin === isTrue(v("fin")) && STAB[k].winglet === isTrue(v("winglet")) && STAB[k].vtail === isTrue(v("v_tail") ?? "false"));
 const isFree = (v) => unq(v("servo_place")) === "none";
 const controlOf = (v) => (isFree(v) ? "free" : Object.keys(CONTROL).find((k) => (isTrue(v("flaperon")) ? CONTROL[k].flap
   : !CONTROL[k].flap && CONTROL[k].servo === unq(v("servo_place")) && CONTROL[k].eroot === isTrue(v("elevon_root")))));
@@ -90,7 +90,9 @@ export function settingRows({ el, values, start, set }) {
       number("span"),
       select("bed", "Printer", ["bed"], beds, printer ? printer[1] : value("bed"), (v) => set(plainSpan ? fitWing(values, start, +value("span"), v) : { bed: v }), "the wing is cut into as few parts as its height allows"),
       select("motor", "Propulsion", ["motor"], [["true", "Electric motor"], ["false", "Glider"]], String(motor), (v) => set({ motor: v })),
-      select("tail", "Tail", ["fin", "winglet"], Object.entries(TAIL), tailOf(value), (v) => v && set({ fin: String(STAB[v].fin), winglet: String(STAB[v].winglet) })),
+      select("tail", "Tail", ["fin", "winglet", "v_tail", ...(has("cone_len") ? ["cone_len"] : [])], Object.entries(TAIL), tailOf(value), (v) => v && set({ fin: String(STAB[v].fin), winglet: String(STAB[v].winglet), v_tail: String(STAB[v].vtail),
+        // (a V-tail needs a longer lever arm)
+        ...(!has("cone_len") || isTrue(value("v_tail") ?? "false") === STAB[v].vtail ? {} : { cone_len: STAB[v].vtail && !isTrue(base("v_tail") ?? "false") ? String(Math.max(+base("cone_len") || 0, vtailCone(nums(value("span"))[0], nums(value("bed"))[2]))) : base("cone_len") }) })),
       select("controls", "Control surfaces", ["servo_place", "elevon_root", "flaperon"], Object.entries(CONTROLS).map(([k, t]) => [k, t, noControl(k, value)]), controlOf(value),
         (v) => v && set({ flaperon: String(CONTROL[v].flap), elevon_root: String(CONTROL[v].eroot), servo_place: `"${CONTROL[v].servo}"`, ...hinges(v) })),
     ]],
